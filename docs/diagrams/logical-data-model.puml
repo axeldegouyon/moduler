@@ -1,0 +1,411 @@
+@startuml logical-data-model
+title Moduler v1 - Logical data model (engine-independent, 3NF; one database per store)
+hide circle
+hide empty members
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontSize 11
+left to right direction
+
+package "Medusa core (referenced, owned by Medusa modules)" #F7F7F7 {
+  entity "product" as product {
+    *id : identifier <<PK>>
+    --
+    *handle : text <<unique>>
+    *status : text
+  }
+  entity "product_variant" as variant {
+    *id : identifier <<PK>>
+    --
+    *product_id : identifier <<FK>>
+    *sku : text <<unique>>
+    *weight_g : integer  ' required to publish (shipping)
+  }
+  entity "cart" as cart {
+    *id : identifier <<PK>>
+    --
+    email : text <<PII>>
+    completed_at : datetime
+  }
+  entity "order" as order {
+    *id : identifier <<PK>>
+    --
+    *display_id : integer <<unique>>
+    customer_id : identifier <<FK>>
+    *email : text <<PII>>
+    *total : decimal
+    *currency_code : text
+  }
+  entity "order_line_item" as line {
+    *id : identifier <<PK>>
+    --
+    *order_id : identifier <<FK>>
+    *variant_id : identifier <<FK>>
+    *quantity : integer
+  }
+  entity "customer" as customer {
+    *id : identifier <<PK>>
+    --
+    *email : text <<PII, unique>>
+    *has_account : boolean
+  }
+  entity "promotion" as promotion {
+    *id : identifier <<PK>>
+    --
+    *code : text <<unique>>
+    *type : text
+    campaign_id : identifier <<FK>>
+  }
+}
+
+package "Product information (core plugin)" {
+  entity "product_safety_info" as psi {
+    *id : identifier <<PK>>
+    --
+    *product_id : identifier <<FK, unique>>
+    *manufacturer_name : text
+    *manufacturer_address : text
+    responsible_person_name : text
+    responsible_person_address : text
+    *product_identifier : text
+    warnings : text  ' localized JSON
+    *verified_at : datetime
+  }
+  entity "approved_claim" as claim {
+    *id : identifier <<PK>>
+    --
+    *product_id : identifier <<FK>>
+    *locale : text
+    *claim_text : text
+    *evidence_ref : text
+    *approved_by : identifier
+    *approved_at : datetime
+  }
+}
+
+package "Supply (core plugin)" {
+  entity "supplier" as supplier {
+    *id : identifier <<PK>>
+    --
+    *name : text
+    *adapter_key : text  ' api:<name> | manual (fallback)
+    *ship_from_country : text
+    *handling_days_min : integer
+    *handling_days_max : integer
+    *is_active : boolean
+  }
+  entity "supplier_shipping_method" as smethod {
+    *id : identifier <<PK>>
+    --
+    *supplier_id : identifier <<FK>>
+    *supplier_code : text  ' e.g. STANDARD, EXPRESS
+    *name : text
+    *is_active : boolean
+  }
+  entity "shipping_rate" as srate {
+    *id : identifier <<PK>>
+    --
+    *shipping_method_id : identifier <<FK>>
+    *country_code : text
+    *weight_from_g : integer
+    *weight_to_g : integer
+    *cost_amount : decimal
+    *currency_code : text
+    *transit_days_min : integer
+    *transit_days_max : integer
+    *synced_at : datetime
+  }
+  entity "supplier_product" as sprod {
+    *id : identifier <<PK>>
+    --
+    *supplier_id : identifier <<FK>>
+    *variant_id : identifier <<FK>>
+    *supplier_sku : text
+    *unit_cost : decimal
+    *currency_code : text
+    stock_qty : integer
+    *priority : integer
+    synced_at : datetime
+  }
+  entity "supplier_order" as sorder {
+    *id : identifier <<PK>>
+    --
+    *order_id : identifier <<FK>>
+    *supplier_id : identifier <<FK>>
+    *shipping_method_id : identifier <<FK>>
+    *handoff_status : text  ' PENDING | SUBMITTED | IN_MANUAL_QUEUE | CANCELLED
+    stage : text  ' RECEIVED | PREPARING | SHIPPED | DELIVERED | CANCELLED
+    supplier_status : text  ' raw, for operators only
+    *on_hold : boolean
+    hold_reason : text
+    planned_delivery_at : date
+    *idempotency_key : text <<unique>>
+    supplier_ref : text
+    *attempts : integer
+    last_error : text
+    submitted_at : datetime
+  }
+  entity "supplier_order_line" as sline {
+    *supplier_order_id : identifier <<PK, FK>>
+    *order_line_item_id : identifier <<PK, FK>>
+    --
+    *quantity : integer
+  }
+  entity "order_stage_event" as stageev {
+    *id : identifier <<PK>>
+    --
+    *supplier_order_id : identifier <<FK>>
+    *stage : text
+    supplier_status : text
+    *source : text  ' callback | poll | operator
+    *occurred_at : datetime
+  }
+  entity "shipment" as shipment {
+    *id : identifier <<PK>>
+    --
+    *supplier_order_id : identifier <<FK>>
+    *carrier : text
+    *tracking_number : text
+    tracking_url : text
+    *status : text
+    shipped_at : datetime
+    delivered_at : datetime
+  }
+  entity "inbound_webhook" as webhook {
+    *id : identifier <<PK>>
+    --
+    *source : text
+    *external_event_id : text <<unique per source>>
+    *received_at : datetime
+    processed_at : datetime
+  }
+}
+
+package "Promotions and affiliates (core plugin)" {
+  entity "affiliate" as affiliate {
+    *id : identifier <<PK>>
+    --
+    *handle : text <<unique>>
+    *display_name : text
+    *contact_email : text <<PII>>
+    *commission_rate : decimal
+    *status : text
+    *created_at : datetime
+  }
+  entity "affiliate_promotion" as apromo {
+    *affiliate_id : identifier <<PK, FK>>
+    *promotion_id : identifier <<PK, FK, unique>>
+  }
+  entity "cart_attribution" as cattr {
+    *cart_id : identifier <<PK, FK>>
+    --
+    *affiliate_id : identifier <<FK>>
+    *source : text  ' LINK (consented) | CODE
+    *captured_at : datetime
+  }
+  entity "order_attribution" as oattr {
+    *order_id : identifier <<PK, FK>>
+    --
+    *affiliate_id : identifier <<FK>>
+    *source : text  ' CODE | LINK
+    *attributed_at : datetime
+  }
+  entity "commission_entry" as commission {
+    *id : identifier <<PK>>
+    --
+    *order_id : identifier <<FK>>
+    *affiliate_id : identifier <<FK>>
+    *base_amount : decimal
+    *rate : decimal
+    *amount : decimal
+    *currency_code : text
+    *status : text  ' PENDING | APPROVED | VOIDED | PAID
+    *approve_after : date
+    paid_at : datetime
+    payout_ref : text
+  }
+  entity "issued_coupon" as icoupon {
+    *promotion_id : identifier <<PK, FK>>
+    --
+    *recipient_email : text <<PII>>
+    *reason : text  ' cart.lost | customer.inactive
+    *expires_at : datetime
+    redeemed_at : datetime
+  }
+}
+
+package "Events, consent and privacy (core plugin)  [PII / pseudonymous]" {
+  entity "event_outbox" as outbox {
+    *event_id : identifier <<PK>>
+    --
+    *name : text
+    *schema_version : integer
+    *subject_id : text <<pseudonymous>>
+    customer_id : identifier <<FK>>
+    properties : text  ' JSON, allow-listed keys
+    *occurred_at : datetime
+  }
+  entity "event_delivery" as delivery {
+    *event_id : identifier <<PK, FK>>
+    *sink : text <<PK>>  ' dittofeed | meta
+    --
+    *status : text  ' PENDING | SENT | SKIPPED_NO_CONSENT | FAILED
+    *attempts : integer
+    sent_at : datetime
+  }
+  entity "consent_record" as consent {
+    *id : identifier <<PK>>
+    --
+    *subject_id : text <<pseudonymous>>
+    customer_id : identifier <<FK>>
+    *purpose : text  ' ANALYTICS | MARKETING
+    *granted : boolean
+    *policy_version : text
+    *recorded_at : datetime
+  }
+  entity "privacy_request" as privacy {
+    *id : identifier <<PK>>
+    --
+    *email_hash : text <<secret>>
+    *kind : text  ' EXPORT | ERASE
+    *status : text
+    verified_at : datetime
+    completed_at : datetime
+  }
+}
+
+package "Reviews (core plugin)" {
+  entity "review_invite" as invite {
+    *id : identifier <<PK>>
+    --
+    *order_id : identifier <<FK>>
+    *token_hash : text <<secret>>
+    *expires_at : datetime
+    used_at : datetime
+  }
+  entity "review" as review {
+    *id : identifier <<PK>>
+    --
+    *order_line_item_id : identifier <<FK, unique>>
+    *rating : integer
+    title : text
+    *body : text
+    *display_name : text <<PII>>
+    *locale : text
+    *publish_consent : boolean
+    *status : text  ' PENDING | PUBLISHED | REJECTED
+    *created_at : datetime
+  }
+  entity "review_photo" as rphoto {
+    *id : identifier <<PK>>
+    --
+    *review_id : identifier <<FK>>
+    *file_key : text
+    *position : integer
+  }
+}
+
+package "Reporting (core plugin)" {
+  entity "ad_spend_day" as adspend {
+    *id : identifier <<PK>>
+    --
+    *day : date
+    *channel : text  ' meta | google | tiktok | other
+    *amount : decimal
+    *currency_code : text
+    *source : text  ' manual | csv | api
+  }
+  entity "pnl_day_note" as pnlnote {
+    *day : date <<PK>>
+    --
+    *cause : text
+    *updated_by : identifier
+  }
+}
+
+' ---------- relationships (both cardinalities) ----------
+product ||--|{ variant : has
+customer |o--o{ order : places
+order ||--|{ line : contains
+variant ||--o{ line : "sold as"
+product ||--o| psi : "described by"
+product ||--o{ claim : "may state"
+supplier ||--o{ sprod : offers
+variant ||--o{ sprod : "sourced as"
+order ||--o{ sorder : "routed as"
+supplier ||--o{ sorder : receives
+sorder ||--|{ sline : covers
+line ||--o{ sline : "fulfilled by"
+sorder ||--o{ shipment : produces
+supplier ||--o{ smethod : offers
+smethod ||--|{ srate : "priced by"
+smethod ||--o{ sorder : "ships"
+sorder ||--o{ stageev : "moves through"
+affiliate ||--o{ apromo : owns
+promotion ||--o| apromo : "is creator code"
+cart ||--o| cattr : "carries"
+affiliate ||--o{ cattr : "referred"
+order ||--o| oattr : "attributed by"
+affiliate ||--o{ oattr : earns
+order ||--o{ commission : "generates"
+affiliate ||--o{ commission : "is owed"
+promotion ||--o| icoupon : "issued as"
+customer |o--o{ outbox : "subject of"
+outbox ||--|{ delivery : "delivered to"
+customer |o--o{ consent : gives
+order ||--o{ invite : triggers
+line ||--o| review : "reviewed in"
+review ||--o{ rphoto : shows
+
+note bottom of affiliate
+  Retention: contact_email erased 3 years after the
+  last commission paid; handle kept for accounting.
+end note
+note bottom of commission
+  Kept 10 years with accounting records (FR).
+  approve_after = delivery date + return window.
+end note
+note bottom of cattr
+  Written only with MARKETING consent (link) or when
+  the shopper applies a code. Deleted with the cart.
+end note
+note bottom of icoupon
+  Purged 90 days after expiry or redemption.
+end note
+note bottom of outbox
+  No free-text PII in properties (allow-list per event).
+  Purged 30 days after every delivery is final.
+end note
+note bottom of consent
+  Proof of consent; kept 5 years (to confirm with counsel).
+end note
+note bottom of privacy
+  Email kept only as a hash; request log kept 3 years
+  as proof of compliance.
+end note
+note bottom of invite
+  Purged once used or 30 days after expiry.
+end note
+note bottom of rphoto
+  Re-encoded, EXIF/GPS stripped; deleted with the review.
+end note
+note bottom of adspend
+  One row per day and channel (unique). Daily P&L is
+  computed from orders + this table, never stored.
+end note
+note bottom of webhook
+  Idempotency inbox; purged after 30 days.
+end note
+note bottom of srate
+  Local copy of the supplier's rate table, refreshed daily;
+  checkout reads only this. Not personal data.
+end note
+note bottom of stageev
+  Timeline of the status page. Stage only moves forward.
+  Shares the order's legal retention.
+end note
+note bottom of sorder
+  Supplier receives name, address, phone, items only.
+  Shares the order's legal retention.
+end note
+@enduml
