@@ -1,13 +1,40 @@
 @startuml logical-data-model
-title Moduler v1 - Logical data model (engine-independent, 3NF; one database per store)
+' Moduler: logical data model (conception, draft; open to revision during development)
+' Engine-independent, third normal form, surrogate identifiers; one database per store.
+' Reading order: Medusa's own tables (referenced) at the start, Moduler's areas after them.
+
+left to right direction
+skinparam linetype ortho
+skinparam nodesep 18
+skinparam ranksep 70
+skinparam shadowing false
+skinparam legendBackgroundColor #FFFFFF
+skinparam legendBorderColor #B0BEC5
+skinparam packageStyle rectangle
+skinparam defaultFontSize 12
+skinparam packageFontSize 14
+skinparam ArrowColor #546E7A
+skinparam ArrowThickness 1.1
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #546E7A
+  StereotypeFontColor #37474F
+}
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #546E7A
+  StereotypeFontColor #37474F
+}
+skinparam note {
+  BackgroundColor #FFFDE7
+  BorderColor #BDBDBD
+}
 hide circle
 hide empty members
-skinparam linetype ortho
-skinparam shadowing false
-skinparam defaultFontSize 11
-left to right direction
 
-package "Medusa core (referenced, owned by Medusa modules)" #F7F7F7 {
+title Moduler: logical data model, personal data and retention
+
+package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
   entity "product" as product {
     *id : identifier <<PK>>
     --
@@ -49,6 +76,13 @@ package "Medusa core (referenced, owned by Medusa modules)" #F7F7F7 {
     *email : text <<PII, unique>>
     *has_account : boolean
   }
+  entity "account_holder" as aholder {
+    *id : identifier <<PK>>
+    --
+    *customer_id : identifier <<FK>>
+    *provider_id : text
+    *external_id : text  ' Stripe customer id; cards stay at Stripe
+  }
   entity "promotion" as promotion {
     *id : identifier <<PK>>
     --
@@ -58,7 +92,7 @@ package "Medusa core (referenced, owned by Medusa modules)" #F7F7F7 {
   }
 }
 
-package "Product information (core plugin)" {
+package "Product information" as PI #FFF8E1 {
   entity "product_safety_info" as psi {
     *id : identifier <<PK>>
     --
@@ -83,7 +117,7 @@ package "Product information (core plugin)" {
   }
 }
 
-package "Supply (core plugin)" {
+package "Supply   order data shared with suppliers" as SU #FFF3E0 {
   entity "supplier" as supplier {
     *id : identifier <<PK>>
     --
@@ -181,7 +215,7 @@ package "Supply (core plugin)" {
   }
 }
 
-package "Promotions and affiliates (core plugin)" {
+package "Promotions and affiliates   personal data" as PA #FFEBEE {
   entity "affiliate" as affiliate {
     *id : identifier <<PK>>
     --
@@ -234,7 +268,7 @@ package "Promotions and affiliates (core plugin)" {
   }
 }
 
-package "Events, consent and privacy (core plugin)  [PII / pseudonymous]" {
+package "Events, consent and privacy   personal or pseudonymous data" as EC #FFEBEE {
   entity "event_outbox" as outbox {
     *event_id : identifier <<PK>>
     --
@@ -274,7 +308,25 @@ package "Events, consent and privacy (core plugin)  [PII / pseudonymous]" {
   }
 }
 
-package "Reviews (core plugin)" {
+package "Orders   personal data" as OR #FFEBEE {
+  entity "withdrawal_statement" as withdrawal {
+    *id : identifier <<PK>>
+    --
+    *order_id : identifier <<FK>>
+    *customer_name : text <<PII>>
+    *confirmation_email : text <<PII>>
+    *submitted_at : datetime
+    acknowledged_at : datetime
+  }
+  entity "withdrawal_statement_line" as wline {
+    *withdrawal_id : identifier <<PK, FK>>
+    *line_item_id : identifier <<PK, FK>>
+    --
+    *quantity : integer
+  }
+}
+
+package "Reviews   personal data" as RV #FFEBEE {
   entity "review_invite" as invite {
     *id : identifier <<PK>>
     --
@@ -305,7 +357,7 @@ package "Reviews (core plugin)" {
   }
 }
 
-package "Reporting (core plugin)" {
+package "Reporting" as RP #FFF8E1 {
   entity "ad_spend_day" as adspend {
     *id : identifier <<PK>>
     --
@@ -325,6 +377,10 @@ package "Reporting (core plugin)" {
 
 ' ---------- relationships (both cardinalities) ----------
 product ||--|{ variant : has
+customer ||--o| aholder : "pays through"
+order ||--o{ withdrawal : "withdrawn by"
+withdrawal ||--|{ wline : covers
+line ||--o{ wline : "withdrawn in"
 customer |o--o{ order : places
 order ||--|{ line : contains
 variant ||--o{ line : "sold as"
@@ -369,6 +425,10 @@ note bottom of cattr
   Written only with MARKETING consent (link) or when
   the shopper applies a code. Deleted with the cart.
 end note
+note bottom of withdrawal
+  Legal proof: kept for the order's legal retention.
+  Submitted by guests too (order number + email).
+end note
 note bottom of icoupon
   Purged 90 days after expiry or redemption.
 end note
@@ -408,4 +468,22 @@ note bottom of sorder
   Supplier receives name, address, phone, items only.
   Shares the order's legal retention.
 end note
+legend right
+  <b>Reading the diagram</b>
+  <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa's own tables, referenced through module links; not owned by Moduler
+  <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Moduler tables with no personal data
+  <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Moduler tables holding personal or pseudonymous data
+  <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Data shared with a third party (suppliers receive fulfilment fields only)
+  ----
+  <b>Notation</b>
+  * mandatory attribute; PK primary key; FK foreign key
+  <<PII>> personal data; <<secret>> stored only hashed or encrypted
+  Cardinalities on both sides of every relationship; many-to-many resolved by an association entity
+  ----
+  <b>Rules</b>
+  Surrogate identifiers only: no email or phone as a key
+  Card data never stored: account_holder links a customer to the Stripe customer
+  Daily P&L is computed from orders and ad_spend_day, never stored
+  Retention per entity in the notes and in database.md
+endlegend
 @enduml

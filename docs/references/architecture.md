@@ -12,7 +12,7 @@ Source: [diagrams/class-diagram.puml](../diagrams/class-diagram.puml).
 | --- | --- | --- |
 | Store inputs | Store repo | StoreConfig (composition root input), seed catalog, MDX pages, Next.js views |
 | Presentation | Storefront kit, admin extensions | **Storefront kit:** data client, checkout with shipping options, consent banner, event tracker, affiliate link handler, page renderer, order status page, conversion components. **Admin:** supplier queue, affiliates, commissions, product safety, reviews, unit economics |
-| Application | Medusa plugin | API routes; workflows (order routing, order status sync, returns); services (shipping quotes, attribution, commissions, coupons, consent, reviews, privacy, unit economics); scheduled jobs (event dispatch, lifecycle, catalog sync, shipping rate sync) |
+| Application | Medusa plugin | API routes; workflows (order routing, order status sync, returns, withdrawal); services (shipping quotes, saved payment methods, attribution, commissions, coupons, consent, reviews, privacy, unit economics); scheduled jobs (event dispatch, lifecycle, catalog sync, shipping rate sync) |
 | Domain | Medusa plugin | Supplier order with hand-off status and fulfilment stage; shipping rate and price policy; affiliate and commission rules; commerce event; product safety info; the ports |
 | Infrastructure | Medusa plugin, adapter packages, Medusa modules | Supplier adapters (one package each), Medusa fulfillment provider, Dittofeed and Meta sinks, Stripe and Promotion modules, repositories |
 
@@ -98,6 +98,8 @@ Variant weight is mandatory to publish. v1 allows one supplier per cart.
 | US-42 | SupplierFulfillmentProvider, ShippingQuoteService, ShippingRateSyncJob, ShippingRate, ShippingPricePolicy and its implementations, DeliveryEstimator, ShippingRateRepository |
 | US-43 | ConversionComponents, CheckoutFlow |
 | US-44 | UnitEconomicsPage, UnitEconomicsService |
+| US-45 | WithdrawalForm, WithdrawalWorkflow, WithdrawalStatement, ReturnWorkflow |
+| US-46 | OneClickBuy, SavedPaymentMethodService, CheckoutFlow, MedusaStripeProvider |
 
 ## Platform facts the design relies on
 
@@ -110,11 +112,8 @@ Checked against the official documentation in December 2026.
 | Promotions | [Medusa promotions](https://docs.medusajs.com/resources/commerce-modules/promotion) and [campaigns](https://docs.medusajs.com/resources/commerce-modules/promotion/campaign) give amount or percentage off items, shipping or order, with usage limits globally or per customer (2.11+) | Coupons and creator codes without a custom engine (US-20, US-21) |
 | Volume tiers | Medusa prices support minimum and maximum quantities | "Buy more, save more" without coupons (US-06) |
 | Shipping | A [fulfillment provider](https://docs.medusajs.com/resources/references/fulfillment/provider) lists options and prices calculated options; the price is recomputed on every cart refresh and an error blocks the cart | Prices come from a local rate cache, never a live supplier call (US-42) |
+| Saved cards | Medusa's Payment Module keeps an [account holder](https://docs.medusajs.com/resources/how-to-tutorials/tutorials/saved-payment-methods) per customer at the provider; the Stripe provider saves a card with `setup_future_usage` and lists it with `listPaymentMethods`; the listing route needs customer authentication | One-click buy without storing card data (US-46) |
+| Withdrawal | Since 19 June 2026, EU online sellers must offer a [withdrawal function](https://www.hoganlovells.com/en/publications/eu-consumer-protection-law-update-new-mandatory-withdrawal-button-what-online-traders-need-to-know): an unambiguous label, a confirmation step, and an acknowledgement on a durable medium with the date and time | Online withdrawal function (US-45) |
 | Events | Medusa's event bus is not part of the database transaction | Transactional outbox (US-13) |
 | Affiliation | [CNIL](https://donneespersonnelles.fr/affiliation-attribution-refus-cookies): trackers used to bill affiliation need consent; promo codes attribute by contract | Consent-gated links with a code fallback (US-22) |
 | Self-hosted tools | Dittofeed and Umami are open source and self-hostable; Dittofeed serves several stores through workspaces | Both run beside each store's stack (US-24, US-27) |
-
-## Still to verify before build
-
-- [ ] Medusa admin second factor: built-in option, or an IP allow-list at the reverse proxy.
-- [ ] Retention periods for consent proof, privacy-request log and affiliate data, with counsel.

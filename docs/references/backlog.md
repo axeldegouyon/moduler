@@ -6,7 +6,7 @@ Releases: **C1** = Moduler v1, ready for the first store's soft launch (end of F
 
 ## Objective (summary)
 
-Moduler v1 lets us open a new EU store by writing only config, products, pages and views, and carries the first store's soft launch in France in March 2027. It ships as two versioned packages (a Medusa v2 plugin and a Next.js storefront kit) consumed by a thin store repo created from a starter. Payments: Stripe (cards, Apple Pay, Google Pay, PayPal). Coupons on Medusa promotions. Affiliates by code and consent-gated links. One event pipeline to Dittofeed and Meta, plus Umami in the browser. Suppliers connect only by API (official or integrated by us), behind a swappable port, with a manual queue as fallback. Conversion building blocks (product page, bundles, trust and delivery information, email capture) and unit-economics reporting follow the team's e-commerce and website playbooks. Shipping methods, rates and order stages are supplier-neutral: changing supplier means writing a new adapter, never touching checkout, the status page or the workflows. Full statement: [overview.md](overview.md).
+Moduler v1 lets us open a new store by writing only config, products, pages and views, and carries the first store's soft launch in France in March 2027. It ships as two versioned packages (a Medusa v2 plugin and a Next.js storefront kit) consumed by a thin store repo created from a starter. Payments: Stripe (cards, Apple Pay, Google Pay, PayPal). Coupons on Medusa promotions. Affiliates by code and consent-gated links. One event pipeline to Dittofeed and Meta, plus Umami in the browser. Suppliers connect only by API (official or integrated by us), behind a swappable port, with a manual queue as fallback. Conversion building blocks (product page, bundles, trust and delivery information, email capture) and unit-economics reporting follow the team's e-commerce and website playbooks. Shipping methods, rates and order stages are supplier-neutral: changing supplier means writing a new adapter, never touching checkout, the status page or the workflows.
 
 ## Story index
 
@@ -55,6 +55,8 @@ Moduler v1 lets us open a new EU store by writing only config, products, pages a
 | US-42 | Supplier shipping methods and rates at checkout | Must | C1 | US-11, US-14 |
 | US-43 | Conversion components in the storefront kit | Must | C1 | US-08, US-29, US-42 |
 | US-44 | Unit economics and daily P&L report | Should | C2 | US-31, US-42 |
+| US-45 | Online withdrawal function | Must | C1 | US-18, US-19, US-25 |
+| US-46 | Saved cards and one-click buy | Should | C2 | US-12, US-32 |
 
 
 ## Design decisions
@@ -64,7 +66,7 @@ Decisions that shape Moduler live in the stories below. Store-specific decisions
 | Decision | Status | Carried by |
 | --- | --- | --- |
 | Moduler ships as versioned packages (`@moduler/medusa-plugin`, `@moduler/storefront-kit`) plus a starter store repo | Validated | US-01 |
-| Moduler is built on Medusa's extension points and never forks Medusa core; upstream contributions only for bugs, generic hooks and standalone packages | Validated | US-01, [Contributing upstream](../guides/contributing-upstream.md) |
+| Moduler is built on Medusa's extension points and never forks Medusa core; upstream contributions only for bugs, generic hooks and standalone packages | Validated | US-01, contributing-upstream policy |
 | One isolated stack per store: own backend, database, Stripe account and Dittofeed workspace | Proposed | US-01 |
 | PayPal offered through Stripe's Payment Element, next to cards, wallets and buy-now-pay-later | Proposed | US-12 |
 | Suppliers connect only through API adapters behind one port; a manual queue is the fallback when an API call fails | Proposed | US-14, US-15 |
@@ -72,6 +74,9 @@ Decisions that shape Moduler live in the stories below. Store-specific decisions
 | Store pages are MDX files in the store repo | Proposed | US-09 |
 | One server-side event pipeline fanned out by consent; Umami in the browser | Proposed | US-13, US-27 |
 | Dittofeed and Umami are self-hosted next to each store's stack | Proposed | US-24, US-27 |
+| Withdrawal is an online two-step function open to guests, reusing cancellation and returns | Proposed | US-45 |
+| Saved cards are opt-in, stored only at Stripe, and used only when the customer clicks; charging without a click belongs to subscriptions | Proposed | US-46, US-38 |
+| Lifecycle delays (abandoned cart, review request, repurchase, inactivity) are store settings with Moduler defaults | Proposed | US-26 |
 | Moduler includes what every EU store needs beyond the original list: guest checkout, transactional emails, consent, GDPR rights, returns, product safety info, reviews, supplier-neutral shipping and status, conversion components, unit-economics report | Proposed | Scope of this backlog |
 
 ---
@@ -285,6 +290,7 @@ Acceptance criteria:
 - Given an order not yet SHIPPED, when the operator cancels it, then the supplier order is cancelled (or flagged in the queue) and the payment refunded.
 - Given a delivered order within the store's return window (default 14 days), then a return request is created, the supplier return initiated or queued, and the refund issued on receipt.
 - Given a refund, then `order.refunded` is emitted and any affiliate commission on the refunded amount is reversed.
+- Given an online withdrawal statement (US-45), then it starts the cancellation (not yet SHIPPED) or the return (SHIPPED or DELIVERED) above.
 Technical notes: Medusa returns and refunds; `SupplierGateway.createReturn` with manual fallback.
 Security/privacy: refund only to the original payment method.
 Priority: Must. Depends on: US-17, US-12.
@@ -360,7 +366,7 @@ Acceptance criteria:
 - Given a cart with an email and no order, then `cart.abandoned` is emitted at 1 hour, 24 hours and 72 hours (step 1, 2, 3: reminder, proof, offer), the third with a single-use code from US-20; `cart.lost` is emitted after 7 days.
 - Given an identified visitor who viewed a product with marketing consent and added nothing to cart within 24 hours, then `product.browse_abandoned` is emitted once per product per 14 days.
 - Given an order, then a post-purchase sequence is emitted: `order.delivered` (how to use), `review.requested` after the store's delay (default 14 days, signed review link with photo upload), and `order.cross_sell_due` after the store's repurchase delay with the products bought.
-- Given no purchase for the store's inactivity window (default 30 days), then `customer.inactive` is emitted once per window; a second event after 7 more days carries a single-use code.
+- Given no purchase for the store's inactivity window (default 30 days; each store may set its own, e.g. to match how long its products last), then `customer.inactive` is emitted once per window; a second event after 7 more days carries a single-use code.
 - Given a marketing contact with no open or click for 90 days, then it is suppressed from campaigns (deliverability) and a `contact.suppressed` event is logged.
 - Given a purchase, then every pending cart-recovery journey for that cart stops.
 - Given Moduler, then journey definitions for these flows are documented as templates to recreate in each store's Dittofeed workspace.
@@ -427,7 +433,7 @@ Priority: Should. Depends on: US-14, US-06.
 As a returning customer, I want an optional account with order history and reorder, so that buying again takes seconds.
 Acceptance criteria:
 - Given a guest order, then the customer can create an account later and see past orders linked to the same verified email.
-Technical notes: Medusa customer auth (email and password, or magic link).
+Technical notes: Medusa customer auth (email and password, or magic link). Saved cards and one-click buying build on the account (US-46).
 Security/privacy: no account enumeration on sign-up or reset.
 Priority: Should. Depends on: US-11.
 
@@ -513,3 +519,32 @@ Acceptance criteria:
 Technical notes: admin page and scheduled aggregation; ad-platform APIs (Meta Marketing API) for spend are a later addition behind the same import.
 Security/privacy: admin only; no personal data in the report.
 Priority: Should. Depends on: US-31, US-42.
+
+### US-45 Online withdrawal function
+As a customer, I want to withdraw from my order online in two steps during the withdrawal period, so that I can use my legal right without writing to the store, as EU law requires since 19 June 2026.
+Acceptance criteria:
+- Given an order within its withdrawal period (from the order until 14 days after delivery, or the store's longer window), then a function labelled "Withdraw from contract here" (localised, with the exact wording a member state prescribes) is available on the order status page, in the account's order history, in every order email and in the footer, for guest orders too (order number and email, or the signed link). It stays available for the whole period.
+- Given the function, then the customer gives or confirms only their name, the order (all items by default, or chosen items) and the email for the confirmation; a second step shows one button labelled "Confirm withdrawal" (localised), with no other content, pre-ticked box or bundled consent.
+- Given a confirmed statement, then a `withdrawal_statement` is stored and an acknowledgement is emailed within 5 minutes (US-25), with the content of the statement and the date and time it was submitted.
+- Given an order not yet SHIPPED, then the withdrawal cancels it through US-19 (supplier order cancelled or queued, payment refunded); given a SHIPPED or DELIVERED order, then a return is opened through US-19 and the acknowledgement carries the return instructions. The refund is issued within 14 days of the statement and may wait until the goods, or proof of their dispatch, are received.
+- Given the period has ended, then the function is no longer offered, and an old link explains why and points to the contact page.
+- Given a statement, then `order.withdrawn` is emitted; the commission is reversed when the refund is issued (US-19).
+Technical notes: `WithdrawalWorkflow` and a store API route; `WithdrawalForm` kit component with store-supplied labels; reuses `ReturnWorkflow`. Exceptions to the right (for example a sealed hygiene product unsealed after delivery) are the store's to state before purchase; the statement is still accepted and the operator settles it on receipt.
+Decision (proposed): one online function for cancelling and returning within the period, open to guests, rather than a separate cancel button.
+Security/privacy: lookup needs order number and email, or a signed token; a wrong pair gets a neutral message (no order enumeration); rate-limited. The statement is kept for the order's legal retention as proof.
+Priority: Must. Release: C1 (the rule already applies). Depends on: US-18, US-19, US-25.
+
+### US-46 Saved cards and one-click buy
+As a returning customer with an account, I want to pay with a card I saved before in one click, so that buying again takes seconds, as on Amazon.
+Acceptance criteria:
+- Given a signed-in customer at checkout, then an unticked option "Save this card for my next orders" is shown; when ticked, the card is saved at Stripe under the customer's Medusa account holder, and nothing but Stripe's ids is stored by Moduler.
+- Given a customer with a saved card and a default address, then the product page, the account's "Buy again" and reorder links show "Buy now in one click": one tap opens a summary (items, address, shipping method and price, total, card brand and last 4 digits) with one button labelled "Order and pay" (localised; EU law requires the order button to state the obligation to pay), which places the order.
+- Given Strong Customer Authentication is requested, then the 3-D Secure challenge shows in place; on failure, the cart stays open and the customer continues in the normal checkout.
+- Given a click, then exactly one order is created (idempotency key), through the same order workflow, events and emails as a normal checkout.
+- Given the account page, then the customer sees saved cards (brand, last 4, expiry) and can remove any; removing detaches it at Stripe.
+- Given a guest, then no card is saved; Apple Pay, Google Pay, PayPal and Stripe Link stay the fast path.
+- Given a reorder link in an email, then it opens the summary only once the customer is signed in (a magic link is allowed); an email link never pays by itself.
+Technical notes: Medusa Payment Module account holders and the Stripe provider's saved payment methods (`setup_future_usage` on the payment session, `listPaymentMethods`); store API routes to list and remove saved methods behind customer authentication; `OneClickBuy` kit component; `SavedPaymentMethodService`.
+Decision (proposed): customer-initiated payments only in v1: the customer always clicks. Charging a saved card without a click (automatic refills) is a merchant-initiated payment and belongs to subscriptions (US-38), with its own mandate.
+Security/privacy: card data stays at Stripe; endpoints require customer authentication and check the account holder belongs to the customer; a session older than 30 days asks to sign in again before a one-click payment.
+Priority: Should. Release: C2. Depends on: US-12, US-32.

@@ -1,6 +1,6 @@
-# Moduler – Database (logical data model)
+# Moduler – Database
 
-Moduler adds 26 entities to Medusa's own:
+Moduler adds 28 entities to Medusa's own:
 - in third normal form;
 - with surrogate identifiers;
 - with no email or phone as a key.
@@ -19,6 +19,7 @@ Source: [diagrams/logical-data-model.puml](../diagrams/logical-data-model.puml).
 | Supply | supplier, supplier_product, supplier_shipping_method, shipping_rate, supplier_order, supplier_order_line, order_stage_event, shipment, inbound_webhook | SupplierOrder, SupplierProduct, ShippingRate, OrderStatusSyncWorkflow |
 | Promotions and affiliates | affiliate, affiliate_promotion, cart_attribution, order_attribution, commission_entry, issued_coupon | Affiliate, Attribution, CommissionEntry, CouponIssuer |
 | Events, consent, privacy | event_outbox, event_delivery, consent_record, privacy_request | CommerceEvent, ConsentService, PrivacyService |
+| Orders | withdrawal_statement, withdrawal_statement_line | WithdrawalStatement, WithdrawalWorkflow |
 | Reviews | review_invite, review, review_photo | Review, ReviewService |
 | Reporting | ad_spend_day, pnl_day_note | UnitEconomicsService |
 
@@ -26,6 +27,7 @@ Source: [diagrams/logical-data-model.puml](../diagrams/logical-data-model.puml).
 - **supplier_order_line:** an order line split across suppliers.
 - **affiliate_promotion:** an affiliate's creator codes.
 - **event_delivery:** one row per event per sink, so a retry never sends twice.
+- **withdrawal_statement_line:** the order lines a withdrawal covers.
 
 **Key rules**
 - **supplier_order** holds two separate states:
@@ -34,6 +36,7 @@ Source: [diagrams/logical-data-model.puml](../diagrams/logical-data-model.puml).
 
   `supplier_status` keeps the supplier's raw code for operators only.
 - **shipping_rate** is the local copy of each supplier's rate table, refreshed daily. Checkout reads only this table.
+- **Saved cards** are never stored: Medusa's `account_holder` links a customer to the Stripe customer, and Stripe keeps the cards (US-46).
 - **Daily P&L** is computed from orders and `ad_spend_day`. It is never stored.
 
 ## Personal and sensitive data
@@ -47,6 +50,7 @@ Source: [diagrams/logical-data-model.puml](../diagrams/logical-data-model.puml).
 | event_outbox | subject_id | Pseudonymous id; allow-listed properties, no free-text PII | Purged 30 days after final delivery |
 | consent_record | subject_id | Pseudonymous | Proof kept 5 years (to confirm with counsel) |
 | privacy_request | email_hash | Hash only | 3 years as compliance proof |
+| withdrawal_statement | customer_name, confirmation_email | Shown only to the operator and the customer | Order's legal retention (legal proof) |
 | review_invite | token_hash | Hashed, single use | Purged at use or 30 days after expiry |
 | review | display_name | Publish consent; removable on request | Life of the product page |
 | review_photo | image file | Re-encoded, EXIF and GPS stripped, moderated | Deleted with the review |
