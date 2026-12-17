@@ -33,7 +33,7 @@ title Moduler: layers, ports, adapters and trust boundaries
 ' =====================================================================
 package "Clients  (outside the server)" as CL #FFF3E0 {
   class ShopperBrowser <<mobile first>>
-  class OperatorBrowser <<Medusa admin, MFA or IP allow-list>>
+  class OperatorBrowser <<Medusa admin, MFA required>>
   class SupplierSystem <<supplier API, callbacks>>
 }
 
@@ -115,6 +115,11 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
       +importAdSpend(csv)
     }
     class ProductSafetyWidget
+    class WebhookEndpointsPage {
+      +create(url, eventTypes, purpose)
+      +deliveries(endpointId): Delivery[]
+      +resend(deliveryId) / rotateSecret(endpointId)
+    }
     class ReviewModerationWidget
   }
   class StoreApiRoutes <<API routes, @moduler/medusa-plugin>> {
@@ -397,10 +402,19 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
     }
     class DittofeedSink <<Adapter>>
     class MetaCapiSink <<Adapter>>
+    class OutgoingWebhookSink <<Adapter, HMAC-signed>> {
+      -endpoints: WebhookEndpointRepository
+    }
     class DittofeedNotificationProvider <<Medusa notification provider>>
   }
-  package "Payments   TB4: Stripe" as PAY #FFF3E0 {
-    class MedusaStripeProvider <<Medusa module, account holders>>
+  package "Payments   TB4: Stripe, PayPal" as PAY #FFF3E0 {
+    class MedusaStripeProvider <<Medusa payment provider, account holders>>
+    class PayPalProvider <<Medusa payment provider, @moduler/payment-paypal>> {
+      +initiatePayment / authorizePayment
+      +capturePayment / refundPayment
+      +getWebhookActionAndData(payload)
+    }
+    class OtherPaymentProvider <<one package per provider, per store>>
   }
   package "PostgreSQL   sensitive data" as PG #FFEBEE {
     class PgRepositories <<Medusa data models, one per repository port>>
@@ -425,6 +439,8 @@ StoreConfig <.. CommerceClient : reads
 
 ' Presentation
 CheckoutFlow ..> MedusaStripeProvider : Payment Element
+CheckoutFlow ..> PayPalProvider : PayPal buttons
+CheckoutFlow ..> OtherPaymentProvider : renderer registry
 CheckoutFlow ..> ShippingQuoteService : via Medusa shipping options
 EventTracker ..> StoreApiRoutes : POST /store/events
 ConsentManager ..> StoreApiRoutes : POST /store/consent
@@ -450,6 +466,7 @@ AffiliateAdminPage --> CommissionService
 UnitEconomicsPage --> UnitEconomicsService
 ProductSafetyWidget --> SafetyInfoService
 ReviewModerationWidget --> ReviewService
+WebhookEndpointsPage --> EventDispatcherJob : resend, test
 
 ' Application, internal
 WithdrawalWorkflow --> ReturnWorkflow
@@ -501,6 +518,8 @@ ShippingPricePolicy <|........ FreeOverThresholdPolicy
 AnalyticsSink <|........ ConsentGuardSink
 AnalyticsSink <|........ DittofeedSink
 AnalyticsSink <|........ MetaCapiSink
+AnalyticsSink <|........ OutgoingWebhookSink
+ConsentGuardSink o-- OutgoingWebhookSink : MARKETING endpoints
 MarketingGateway <|........ DittofeedSink
 ConsentGuardSink o-- MetaCapiSink
 DittofeedNotificationProvider ..> DittofeedSink : transactional API
@@ -522,8 +541,9 @@ legend right
   <b>Trust boundaries</b>
   TB1  Internet to storefront, API routes and admin: validation, rate limits, signed tokens, admin MFA
   TB2  Moduler to suppliers: fulfilment fields only; callbacks verified (signature or constant-time token)
-  TB3  Moduler to Dittofeed and Meta: ConsentGuardSink drops events without consent; no PII in properties
-  TB4  Moduler to Stripe: card data never touches our servers; webhooks signed
+  TB3  Moduler to Dittofeed, Meta and webhook endpoints: ConsentGuardSink drops marketing events without consent;
+       webhooks HTTPS only, HMAC-signed, no private addresses
+  TB4  Moduler to Stripe and PayPal: card data never touches our servers; webhooks verified
   ----
   <b>Patterns and why</b>
   SupplierGateway: Port + Strategy; one adapter per supplier, manual queue as fallback

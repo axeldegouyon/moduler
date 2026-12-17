@@ -1,6 +1,6 @@
-# Moduler – Database
+# Moduler – Database (logical data model)
 
-Moduler adds 28 entities to Medusa's own:
+Moduler adds 29 entities to Medusa's own:
 - in third normal form;
 - with surrogate identifiers;
 - with no email or phone as a key.
@@ -18,7 +18,7 @@ Source: [diagrams/logical-data-model.puml](../diagrams/logical-data-model.puml).
 | Product information | product_safety_info, approved_claim | ProductSafetyInfo, ApprovedClaim |
 | Supply | supplier, supplier_product, supplier_shipping_method, shipping_rate, supplier_order, supplier_order_line, order_stage_event, shipment, inbound_webhook | SupplierOrder, SupplierProduct, ShippingRate, OrderStatusSyncWorkflow |
 | Promotions and affiliates | affiliate, affiliate_promotion, cart_attribution, order_attribution, commission_entry, issued_coupon | Affiliate, Attribution, CommissionEntry, CouponIssuer |
-| Events, consent, privacy | event_outbox, event_delivery, consent_record, privacy_request | CommerceEvent, ConsentService, PrivacyService |
+| Events, consent, privacy | event_outbox, event_delivery, webhook_endpoint, consent_record, privacy_request | CommerceEvent, ConsentService, PrivacyService, OutgoingWebhookSink |
 | Orders | withdrawal_statement, withdrawal_statement_line | WithdrawalStatement, WithdrawalWorkflow |
 | Reviews | review_invite, review, review_photo | Review, ReviewService |
 | Reporting | ad_spend_day, pnl_day_note | UnitEconomicsService |
@@ -48,6 +48,7 @@ Source: [diagrams/logical-data-model.puml](../diagrams/logical-data-model.puml).
 | cart_attribution | affiliate link on a cart | Written only with marketing consent or a shopper-applied code | Deleted with the cart |
 | issued_coupon | recipient_email | Single-use, expiring | Purged 90 days after expiry or redemption |
 | event_outbox | subject_id | Pseudonymous id; allow-listed properties, no free-text PII | Purged 30 days after final delivery |
+| webhook_endpoint | secret_encrypted | Encrypted at rest; never shown after creation | Deleted with the endpoint; deliveries purged with the outbox |
 | consent_record | subject_id | Pseudonymous | Proof kept 5 years (to confirm with counsel) |
 | privacy_request | email_hash | Hash only | 3 years as compliance proof |
 | withdrawal_statement | customer_name, confirmation_email | Shown only to the operator and the customer | Order's legal retention (legal proof) |

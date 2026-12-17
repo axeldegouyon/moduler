@@ -6,7 +6,7 @@ Releases: **C1** = Moduler v1, ready for the first store's soft launch (end of F
 
 ## Objective (summary)
 
-Moduler v1 lets us open a new store by writing only config, products, pages and views, and carries the first store's soft launch in France in March 2027. It ships as two versioned packages (a Medusa v2 plugin and a Next.js storefront kit) consumed by a thin store repo created from a starter. Payments: Stripe (cards, Apple Pay, Google Pay, PayPal). Coupons on Medusa promotions. Affiliates by code and consent-gated links. One event pipeline to Dittofeed and Meta, plus Umami in the browser. Suppliers connect only by API (official or integrated by us), behind a swappable port, with a manual queue as fallback. Conversion building blocks (product page, bundles, trust and delivery information, email capture) and unit-economics reporting follow the team's e-commerce and website playbooks. Shipping methods, rates and order stages are supplier-neutral: changing supplier means writing a new adapter, never touching checkout, the status page or the workflows.
+Moduler v1 lets us open a new EU store by writing only config, products, pages and views, and carries the first store's soft launch in France in March 2027. It ships as two versioned packages (a Medusa v2 plugin and a Next.js storefront kit) consumed by a thin store repo created from a starter. Payments: Stripe (cards, Apple Pay, Google Pay, buy-now-pay-later) and PayPal, through pluggable providers. Coupons on Medusa promotions. Affiliates by code and consent-gated links. One event pipeline to Dittofeed and Meta, plus Umami in the browser. Suppliers connect only by API (official or integrated by us), behind a swappable port, with a manual queue as fallback. Conversion building blocks (product page, bundles, trust and delivery information, email capture) and unit-economics reporting follow the team's e-commerce and website playbooks. Shipping methods, rates and order stages are supplier-neutral: changing supplier means writing a new adapter, never touching checkout, the status page or the workflows. Full statement: the project overview (`.claude/overview.md`).
 
 ## Story index
 
@@ -23,7 +23,7 @@ Moduler v1 lets us open a new store by writing only config, products, pages and 
 | US-09 | MDX pages and required legal pages | Must | C1 | US-01 |
 | US-10 | Consent management | Must | C1 | US-08 |
 | US-11 | Cart and guest checkout | Must | C1 | US-05, US-08 |
-| US-12 | Stripe payments: cards, wallets and PayPal | Must | C1 | US-11 |
+| US-12 | Payments: Stripe and PayPal, open to other providers | Must | C1 | US-11 |
 | US-13 | Commerce event schema and outbox pipeline | Must | C1 | US-01, US-10 |
 | US-14 | Supplier port and adapter registry | Must | C1 | US-02 |
 | US-15 | Manual fallback queue | Must | C1 | US-14 |
@@ -57,6 +57,8 @@ Moduler v1 lets us open a new store by writing only config, products, pages and 
 | US-44 | Unit economics and daily P&L report | Should | C2 | US-31, US-42 |
 | US-45 | Online withdrawal function | Must | C1 | US-18, US-19, US-25 |
 | US-46 | Saved cards and one-click buy | Should | C2 | US-12, US-32 |
+| US-47 | Admin interface: Medusa screens and Moduler extensions | Must | C1 | US-03 |
+| US-48 | Outgoing webhooks for CRMs and other tools | Should | C2 | US-13, US-10 |
 
 
 ## Design decisions
@@ -66,9 +68,9 @@ Decisions that shape Moduler live in the stories below. Store-specific decisions
 | Decision | Status | Carried by |
 | --- | --- | --- |
 | Moduler ships as versioned packages (`@moduler/medusa-plugin`, `@moduler/storefront-kit`) plus a starter store repo | Validated | US-01 |
-| Moduler is built on Medusa's extension points and never forks Medusa core; upstream contributions only for bugs, generic hooks and standalone packages | Validated | US-01, contributing-upstream policy |
+| Moduler is built on Medusa's extension points and never forks Medusa core; upstream contributions only for bugs, generic hooks and standalone packages | Validated | US-01, contributing-upstream policy (`.claude/contributing-upstream.md`) |
 | One isolated stack per store: own backend, database, Stripe account and Dittofeed workspace | Proposed | US-01 |
-| PayPal offered through Stripe's Payment Element, next to cards, wallets and buy-now-pay-later | Proposed | US-12 |
+| Stripe and a direct PayPal provider behind Medusa's payment provider interface; any other provider is a package plus config | Proposed | US-12 |
 | Suppliers connect only through API adapters behind one port; a manual queue is the fallback when an API call fails | Proposed | US-14, US-15 |
 | Affiliate codes always attribute; affiliate links attribute only with marketing consent | Proposed | US-22 |
 | Store pages are MDX files in the store repo | Proposed | US-09 |
@@ -76,6 +78,8 @@ Decisions that shape Moduler live in the stories below. Store-specific decisions
 | Dittofeed and Umami are self-hosted next to each store's stack | Proposed | US-24, US-27 |
 | Withdrawal is an online two-step function open to guests, reusing cancellation and returns | Proposed | US-45 |
 | Saved cards are opt-in, stored only at Stripe, and used only when the customer clicks; charging without a click belongs to subscriptions | Proposed | US-46, US-38 |
+| The admin is Medusa's own dashboard, extended with Moduler's widgets and pages; no separate back office | Proposed | US-47 |
+| Any CRM or automation tool connects through signed outgoing webhooks fed by the same event pipeline; Dittofeed stays the built-in marketing tool | Proposed | US-48 |
 | Lifecycle delays (abandoned cart, review request, repurchase, inactivity) are store settings with Moduler defaults | Proposed | US-26 |
 | Moduler includes what every EU store needs beyond the original list: guest checkout, transactional emails, consent, GDPR rights, returns, product safety info, reviews, supplier-neutral shipping and status, conversion components, unit-economics report | Proposed | Scope of this backlog |
 
@@ -88,6 +92,7 @@ As a store developer, I want Moduler as two versioned packages plus a starter st
 Acceptance criteria:
 - Given the Moduler monorepo, when a release is tagged, then `@moduler/medusa-plugin` and `@moduler/storefront-kit` are published to a private npm registry with a semantic version and changelog.
 - Given the starter, when a developer creates a store from it, adds config and seed data and runs it, then a paid test order (Stripe test mode) completes in under one working day with no change inside Moduler packages.
+- Given the starter storefront, then its views form a complete, neutral default theme (home, category, product, bundle landing, cart, checkout, order confirmation, order status, account, withdrawal, legal pages) built only from kit components and one design-tokens file (colours, type, spacing, radius), meeting WCAG 2.2 AA and the US-08 performance budget, so that a new store starts by replacing tokens, copy and images rather than writing views from scratch.
 - Given any change to Moduler packages, when CI runs, then a brand-neutrality check fails the build on any store name, domain, colour or copy listed in a deny-list, and lint, type check, unit and contract tests pass.
 Technical notes: monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `apps/starter-backend`, `apps/starter-storefront`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, Dittofeed lite, Umami) behind a reverse proxy with TLS; nightly off-server Postgres and ClickHouse backups with a monthly restore test; uptime alerts.
 Decisions: versioned packages plus a starter (validated); no fork of Medusa core (validated); one isolated stack per store (proposed): brands stay isolated in customers, GDPR controller, admin and payouts.
@@ -106,7 +111,7 @@ Priority: Must. Depends on: US-01.
 ### US-03 Security baseline
 As an operator, I want every store hardened by default, so that customer data and the admin stay protected.
 Acceptance criteria:
-- Given the admin, then it is reachable only over HTTPS with strong passwords and either a second factor through the auth provider or an IP allow-list.
+- Given the admin, then it is reachable only over HTTPS, and every admin user signs in with a strong password and a second factor (TOTP from Medusa's Auth Module, with recovery codes); an admin user without a second factor cannot reach any admin screen.
 - Given more than N requests per minute from one IP on login, checkout, coupon, review, tracking or affiliate-link endpoints, then requests are throttled with a neutral error.
 - Given a dependency with a known critical vulnerability, when CI runs, then the build fails.
 Technical notes: rate limiter middleware, CSP and security headers in the kit, CORS limited to the store origin, bot protection on public forms.
@@ -198,16 +203,18 @@ Technical notes: Medusa cart and checkout workflows; shipping options from confi
 Security/privacy: cart cookie is strictly necessary and carries only the cart id.
 Priority: Must. Depends on: US-05, US-08.
 
-### US-12 Stripe payments: cards, wallets and PayPal
-As a shopper, I want to pay by card, Apple Pay, Google Pay or PayPal, so that I use the method I trust.
+### US-12 Payments: Stripe and PayPal, open to other providers
+As a shopper, I want to pay by card, Apple Pay, Google Pay, PayPal or buy-now-pay-later, so that I use the method I trust.
 Acceptance criteria:
-- Given the checkout, then the Stripe Payment Element shows the methods enabled in the store's Stripe payment method configuration, including PayPal and, when enabled, a buy-now-pay-later method (e.g. Klarna) above the store's configured cart value.
+- Given the checkout, then the Stripe Payment Element shows the methods enabled in the store's Stripe payment method configuration (cards, Apple Pay, Google Pay, Link and, above the store's configured cart value, a buy-now-pay-later method such as Klarna), and a PayPal button from Moduler's own PayPal provider sits next to it.
+- Given PayPal, then the shopper approves in PayPal's window; the order is created on PayPal (Orders v2 API), captured once our order is completed, and PayPal Pay Later appears where PayPal offers it.
 - Given the checkout page on mobile, then accepted payment methods are visible above the fold.
-- Given a payment succeeded webhook, then the payment is captured and the order completed once; given a failed payment, then the cart stays open.
-- Given a refund from the admin, then Stripe refunds the original method (card or PayPal), fully or partially.
-Technical notes: official Medusa Stripe provider with automatic payment methods and `paymentMethodConfiguration`; webhook per provider; 3-D Secure by Stripe.
-Decision (proposed): PayPal through Stripe rather than a direct PayPal provider: one provider, one webhook, one refund path; a direct PayPal adapter stays possible later.
-Security/privacy: card data never touches our servers; webhook signatures verified; Stripe secret only in the backend environment.
+- Given a payment confirmed by either provider (webhook or capture response), then the payment is captured and the order completed exactly once; given a failed or cancelled payment, then the cart stays open.
+- Given a refund from the admin, then it goes back through the provider that took the payment (Stripe or PayPal), fully or partially.
+- Given a store that needs another provider (for example Mollie or Adyen), then it is added as a Medusa payment provider package and enabled per region in the store config, with no change to checkout, orders, refunds or events; the kit renders it through a payment-method renderer registered by that provider.
+Technical notes: official Medusa Stripe provider with automatic payment methods and `paymentMethodConfiguration`; `@moduler/payment-paypal`, a Medusa payment module provider on PayPal's REST Orders v2 API (create, authorize, capture, refund, webhooks), with PayPal's JS SDK buttons in the kit; providers enabled per region from `StoreConfig.payments`; one webhook route per provider; 3-D Secure by Stripe.
+Decision (proposed): Stripe and a direct PayPal provider, both behind Medusa's payment provider interface. Medusa has no official PayPal provider; Moduler builds its own rather than depend on a community package, and may publish it under the upstream policy.
+Security/privacy: card data never touches our servers (Stripe Elements, PayPal window); webhook signatures verified (Stripe signature, PayPal webhook verification); provider secrets only in the backend environment.
 Priority: Must. Depends on: US-11.
 
 ## Event pipeline
@@ -548,3 +555,44 @@ Technical notes: Medusa Payment Module account holders and the Stripe provider's
 Decision (proposed): customer-initiated payments only in v1: the customer always clicks. Charging a saved card without a click (automatic refills) is a merchant-initiated payment and belongs to subscriptions (US-38), with its own mandate.
 Security/privacy: card data stays at Stripe; endpoints require customer authentication and check the account holder belongs to the customer; a session older than 30 days asks to sign in again before a one-click payment.
 Priority: Should. Release: C2. Depends on: US-12, US-32.
+
+### US-47 Admin interface: Medusa screens and Moduler extensions
+As an operator, I want one admin where I manage orders, products, customers, reviews, suppliers, affiliates and reports, so that running a store never needs database access or a second back office.
+Acceptance criteria:
+- Given Medusa's built-in admin, then the operator can manage, with no Moduler code:
+  - orders: list and filters, detail, fulfilment, cancellations, returns, exchanges, claims, order edits, refunds;
+  - products: products, variants, options, prices and quantity tiers, inventory, categories, collections, tags, images;
+  - customers and customer groups;
+  - promotions, campaigns and price lists;
+  - settings: regions, tax, currencies, sales channels, shipping options, store details;
+  - users: invitations, profiles and second factor (US-03), publishable and secret API keys.
+- Given Moduler's admin extensions (widgets and pages in the plugin), then the operator also has:
+  - supplier manual queue and on-demand rate and catalog sync (US-15, US-42, US-31);
+  - supplier status and tracking on the order detail page (US-18);
+  - product safety information and claim approval on the product page (US-07);
+  - review moderation (US-29);
+  - affiliates, creator codes, commission report and payouts marked paid (US-21, US-23);
+  - issued single-use coupons (US-20);
+  - withdrawal statements on the order detail page (US-45);
+  - unit economics and daily P&L (US-44);
+  - outgoing webhook endpoints and their delivery log (US-48).
+- Given any operator task described in this backlog, then it is reachable from the admin.
+- Given a change made through a Moduler extension (claim approved, review moderated, queue order placed by hand, commission paid, webhook endpoint edited), then who did it and when is recorded.
+Technical notes: Medusa admin dashboard; Moduler extensions are admin widgets (injected into Medusa pages) and admin routes (new pages) shipped in `@moduler/medusa-plugin`; Moduler adds no separate admin app.
+Decision (proposed): Medusa's dashboard plus extensions, not a custom back office: less to build, and upgrades come with Medusa.
+Security/privacy: admin users only, second factor required (US-03); admin API routes check the authenticated admin user; personal data shown only where the task needs it.
+Priority: Must. Release: C1. Depends on: US-03.
+
+### US-48 Outgoing webhooks for CRMs and other tools
+As an operator, I want to send chosen commerce events to any HTTPS endpoint, so that a CRM or an automation tool (for example HubSpot, Brevo, n8n or Zapier) can use them without a Moduler code change.
+Acceptance criteria:
+- Given the admin, then the operator creates an endpoint with an HTTPS URL, the event types it receives (from the US-13 schema), and a purpose: OPERATIONS (order and fulfilment events) or MARKETING (behaviour and profile events).
+- Given an event in the outbox, then each subscribed endpoint receives one POST with a versioned JSON payload, the `event_id`, and a signature header (HMAC-SHA256 over timestamp and body, secret per endpoint), so the receiver can verify it and drop duplicates.
+- Given an endpoint with purpose MARKETING, then events reach it only for subjects with marketing consent (through `ConsentGuardSink`).
+- Given a non-2xx response or a timeout (10 s), then delivery retries with exponential backoff for 24 hours, then is marked FAILED; after 50 consecutive failures the endpoint is disabled and the operator alerted.
+- Given the admin, then the operator sees each endpoint's delivery log (status, attempts, response code), can resend a failed delivery, send a test event and rotate the secret.
+- Given a payload, then it holds only the event's allow-listed properties; an endpoint gets email and name only when its event type needs them and its purpose allows it.
+Technical notes: `OutgoingWebhookSink` implements `AnalyticsSink` and reuses the outbox, `event_delivery` and dispatcher (US-13); `webhook_endpoint` table; secrets encrypted at rest. Dittofeed stays the built-in marketing tool (US-24); webhooks serve any other tool.
+Decision (proposed): one generic, signed webhook sink on the existing event pipeline rather than one adapter per CRM.
+Security/privacy: HTTPS only; destinations resolving to private or local addresses are refused (no server-side request forgery); each new endpoint is a new data recipient and is listed in the store's privacy policy; secrets never shown again after creation.
+Priority: Should. Release: C2. Depends on: US-13, US-10.

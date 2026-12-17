@@ -281,11 +281,22 @@ package "Events, consent and privacy   personal or pseudonymous data" as EC #FFE
   }
   entity "event_delivery" as delivery {
     *event_id : identifier <<PK, FK>>
-    *sink : text <<PK>>  ' dittofeed | meta
+    *sink : text <<PK>>  ' dittofeed | meta | webhook:<endpoint id>
     --
     *status : text  ' PENDING | SENT | SKIPPED_NO_CONSENT | FAILED
     *attempts : integer
     sent_at : datetime
+  }
+  entity "webhook_endpoint" as whendpoint {
+    *id : identifier <<PK>>
+    --
+    *url : text
+    *event_types : text  ' list from the event schema
+    *purpose : text  ' OPERATIONS | MARKETING
+    *secret_encrypted : text <<secret>>
+    *is_active : boolean
+    *consecutive_failures : integer
+    *created_at : datetime
   }
   entity "consent_record" as consent {
     *id : identifier <<PK>>
@@ -408,6 +419,7 @@ affiliate ||--o{ commission : "is owed"
 promotion ||--o| icoupon : "issued as"
 customer |o--o{ outbox : "subject of"
 outbox ||--|{ delivery : "delivered to"
+whendpoint |o--o{ delivery : receives
 customer |o--o{ consent : gives
 order ||--o{ invite : triggers
 line ||--o| review : "reviewed in"

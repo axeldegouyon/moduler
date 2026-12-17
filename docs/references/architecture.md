@@ -14,7 +14,7 @@ Source: [diagrams/class-diagram.puml](../diagrams/class-diagram.puml).
 | Presentation | Storefront kit, admin extensions | **Storefront kit:** data client, checkout with shipping options, consent banner, event tracker, affiliate link handler, page renderer, order status page, conversion components. **Admin:** supplier queue, affiliates, commissions, product safety, reviews, unit economics |
 | Application | Medusa plugin | API routes; workflows (order routing, order status sync, returns, withdrawal); services (shipping quotes, saved payment methods, attribution, commissions, coupons, consent, reviews, privacy, unit economics); scheduled jobs (event dispatch, lifecycle, catalog sync, shipping rate sync) |
 | Domain | Medusa plugin | Supplier order with hand-off status and fulfilment stage; shipping rate and price policy; affiliate and commission rules; commerce event; product safety info; the ports |
-| Infrastructure | Medusa plugin, adapter packages, Medusa modules | Supplier adapters (one package each), Medusa fulfillment provider, Dittofeed and Meta sinks, Stripe and Promotion modules, repositories |
+| Infrastructure | Medusa plugin, adapter packages, Medusa modules | Supplier adapters (one package each), Medusa fulfillment provider, Dittofeed and Meta sinks, Stripe provider, Moduler's PayPal provider, Promotion module, repositories |
 
 ## Patterns, each with its reason
 
@@ -32,6 +32,27 @@ Source: [diagrams/class-diagram.puml](../diagrams/class-diagram.puml).
 | Workflow with compensation | Order routing, returns | Medusa workflows roll back steps when a supplier or refund call fails mid-way |
 | Composition root | StoreConfig loaded at boot | The only place brand identity and adapter choices enter; validated at boot, fails fast |
 
+## How the storefront talks to Moduler
+
+![How a storefront talks to Moduler](../images/storefront-communication.png)
+
+Source: [diagrams/storefront-communication.puml](../diagrams/storefront-communication.puml).
+
+| Path | From | To | Credential | Caching |
+| --- | --- | --- | --- | --- |
+| Catalog, pages | Next.js server components | Medusa store API | Publishable API key (ties the storefront to its sales channel) | Cached; revalidated on product events (US-08) |
+| Cart, checkout, account | Server actions and route handlers, per visitor | Medusa store API | Publishable key + cart id; customer session once signed in | Never cached |
+| Moduler routes: events, consent, order status, reviews, withdrawal, one-click buy, privacy | Browser or server, through kit helpers | Moduler's API routes in the plugin | Publishable key; signed tokens for order links; customer session where an account is needed | Never cached |
+| Card and wallet payment | Browser | Stripe (Payment Element) | Stripe publishable key; card data never reaches our servers | – |
+| PayPal payment | Browser | PayPal (JS SDK buttons) | PayPal client id; approval happens in PayPal's window | – |
+| Webhooks and callbacks | Stripe, PayPal, suppliers | Moduler's webhook routes | Signature or token, checked in constant time; inbox for exactly-once | – |
+| Admin | Operator's browser | Medusa admin API | Admin session with second factor (US-03) | – |
+
+- Views never call an API directly: they call the storefront kit's helpers, and the kit calls the Medusa JS SDK (`@medusajs/js-sdk`) for Medusa's routes and Moduler's own routes alike. There is no separate Moduler SDK: the kit is that layer.
+- Secret keys (Medusa secret API keys, Stripe and PayPal secrets, supplier keys) stay in the backend environment; the storefront holds only publishable values.
+- CORS allows only the store's own domain; public routes are rate-limited and validated server-side (US-03).
+- The storefront learns about changes through cache revalidation and page loads, not live connections.
+
 ## Trust boundaries
 
 **Public internet to storefront and store API**
@@ -41,16 +62,17 @@ Source: [diagrams/class-diagram.puml](../diagrams/class-diagram.puml).
 - The status page uses signed links (HMAC with an expiry) or an order number plus email.
 
 **Third parties to Moduler**
-- Stripe webhooks and supplier callbacks are signature- or token-checked (constant-time compare) or IP allow-listed.
+- Stripe and PayPal webhooks and supplier callbacks are signature- or token-checked (constant-time compare) or IP allow-listed.
 - Each is recorded in an inbox so it is processed exactly once.
 
 **Moduler to third parties**
 - Each adapter receives only the fields its purpose needs.
+- Outgoing webhooks go to HTTPS endpoints only, are signed per endpoint, and never to private or local addresses.
 - Secrets come from the environment.
 - Consent-gated sinks pass through ConsentGuardSink.
 
 **Operators**
-- The admin is behind strong passwords plus a second factor or an IP allow-list.
+- The admin requires a strong password and a second factor (TOTP, Medusa Auth Module) for every admin user.
 - Supplier addresses are visible only for orders in the manual queue.
 
 ## Shipping and order status: supplier-neutral
@@ -100,6 +122,8 @@ Variant weight is mandatory to publish. v1 allows one supplier per cart.
 | US-44 | UnitEconomicsPage, UnitEconomicsService |
 | US-45 | WithdrawalForm, WithdrawalWorkflow, WithdrawalStatement, ReturnWorkflow |
 | US-46 | OneClickBuy, SavedPaymentMethodService, CheckoutFlow, MedusaStripeProvider |
+| US-47 | Medusa admin, SupplierQueueWidget, ProductSafetyWidget, ReviewModerationWidget, AffiliateAdminPage, CommissionReportPage, UnitEconomicsPage, WebhookEndpointsPage |
+| US-48 | OutgoingWebhookSink, WebhookEndpointsPage, EventDispatcherJob, ConsentGuardSink |
 
 ## Platform facts the design relies on
 
@@ -108,12 +132,17 @@ Checked against the official documentation in December 2026.
 | Area | Fact | Consequence for Moduler |
 | --- | --- | --- |
 | Packaging | [Medusa plugins](https://docs.medusajs.com/learn/fundamentals/plugins/create) carry modules, providers, workflows, routes, subscribers, jobs, links, admin extensions and migrations (Medusa 2.3+) and install from npm or a private registry | Moduler ships as `@moduler/medusa-plugin`; no fork |
-| Payments | The [Medusa Stripe provider](https://docs.medusajs.com/resources/commerce-modules/payment/payment-provider/stripe) accepts automatic payment methods and a payment method configuration; [PayPal on Stripe](https://docs.stripe.com/payments/paypal) is available to businesses in most EU countries, with full and partial refunds | Cards, wallets, PayPal and BNPL through one Payment Element (US-12) |
+| Payments | The [Medusa Stripe provider](https://docs.medusajs.com/resources/commerce-modules/payment/payment-provider/stripe) accepts automatic payment methods and a payment method configuration. Medusa's payment module takes any provider through one interface; Medusa ships no official PayPal provider, only community packages | Stripe through the official provider; PayPal through Moduler's own provider package; other providers per store (US-12) |
 | Promotions | [Medusa promotions](https://docs.medusajs.com/resources/commerce-modules/promotion) and [campaigns](https://docs.medusajs.com/resources/commerce-modules/promotion/campaign) give amount or percentage off items, shipping or order, with usage limits globally or per customer (2.11+) | Coupons and creator codes without a custom engine (US-20, US-21) |
 | Volume tiers | Medusa prices support minimum and maximum quantities | "Buy more, save more" without coupons (US-06) |
 | Shipping | A [fulfillment provider](https://docs.medusajs.com/resources/references/fulfillment/provider) lists options and prices calculated options; the price is recomputed on every cart refresh and an error blocks the cart | Prices come from a local rate cache, never a live supplier call (US-42) |
 | Saved cards | Medusa's Payment Module keeps an [account holder](https://docs.medusajs.com/resources/how-to-tutorials/tutorials/saved-payment-methods) per customer at the provider; the Stripe provider saves a card with `setup_future_usage` and lists it with `listPaymentMethods`; the listing route needs customer authentication | One-click buy without storing card data (US-46) |
 | Withdrawal | Since 19 June 2026, EU online sellers must offer a [withdrawal function](https://www.hoganlovells.com/en/publications/eu-consumer-protection-law-update-new-mandatory-withdrawal-button-what-online-traders-need-to-know): an unambiguous label, a confirmation step, and an acknowledgement on a durable medium with the date and time | Online withdrawal function (US-45) |
+| Admin security | Medusa's Auth Module provides [multi-factor authentication](https://medusajs.com/blog/announcing-mfa) (TOTP and recovery codes), set up from the admin dashboard | Second factor required for every admin user (US-03); no IP allow-list |
 | Events | Medusa's event bus is not part of the database transaction | Transactional outbox (US-13) |
 | Affiliation | [CNIL](https://donneespersonnelles.fr/affiliation-attribution-refus-cookies): trackers used to bill affiliation need consent; promo codes attribute by contract | Consent-gated links with a code fallback (US-22) |
 | Self-hosted tools | Dittofeed and Umami are open source and self-hostable; Dittofeed serves several stores through workspaces | Both run beside each store's stack (US-24, US-27) |
+
+## Still to verify before build
+
+- [ ] Retention periods for consent proof, privacy-request log and affiliate data, with counsel.
