@@ -1,7 +1,4 @@
 @startuml logical-data-model
-' Moduler: logical data model (conception, draft; open to revision during development)
-' Engine-independent, third normal form, surrogate identifiers; one database per store.
-' Reading order: Medusa's own tables (referenced) at the start, Moduler's areas after them.
 
 left to right direction
 skinparam linetype ortho
@@ -117,7 +114,7 @@ package "Product information" as PI #FFF8E1 {
   }
 }
 
-package "Supply   order data shared with suppliers" as SU #FFF3E0 {
+package "Supply   order data shared with suppliers" as SU #FFE0B2 {
   entity "supplier" as supplier {
     *id : identifier <<PK>>
     --
@@ -215,7 +212,7 @@ package "Supply   order data shared with suppliers" as SU #FFF3E0 {
   }
 }
 
-package "Promotions and affiliates   personal data" as PA #FFEBEE {
+package "Promotions and affiliates   personal data" as PA #F8BBD0 {
   entity "affiliate" as affiliate {
     *id : identifier <<PK>>
     --
@@ -268,7 +265,7 @@ package "Promotions and affiliates   personal data" as PA #FFEBEE {
   }
 }
 
-package "Events, consent and privacy   personal or pseudonymous data" as EC #FFEBEE {
+package "Events, consent and privacy   personal or pseudonymous data" as EC #E1BEE7 {
   entity "event_outbox" as outbox {
     *event_id : identifier <<PK>>
     --
@@ -308,7 +305,7 @@ package "Events, consent and privacy   personal or pseudonymous data" as EC #FFE
   }
 }
 
-package "Orders   personal data" as OR #FFEBEE {
+package "Orders   personal data" as OR #FFCDD2 {
   entity "withdrawal_statement" as withdrawal {
     *id : identifier <<PK>>
     --
@@ -326,7 +323,7 @@ package "Orders   personal data" as OR #FFEBEE {
   }
 }
 
-package "Reviews   personal data" as RV #FFEBEE {
+package "Reviews   personal data" as RV #C5CAE9 {
   entity "review_invite" as invite {
     *id : identifier <<PK>>
     --
@@ -357,7 +354,7 @@ package "Reviews   personal data" as RV #FFEBEE {
   }
 }
 
-package "Reporting" as RP #FFF8E1 {
+package "Reporting" as RP #DCEDC8 {
   entity "ad_spend_day" as adspend {
     *id : identifier <<PK>>
     --
@@ -375,7 +372,6 @@ package "Reporting" as RP #FFF8E1 {
   }
 }
 
-' ---------- relationships (both cardinalities) ----------
 product ||--|{ variant : has
 customer ||--o| aholder : "pays through"
 order ||--o{ withdrawal : "withdrawn by"
@@ -413,67 +409,16 @@ order ||--o{ invite : triggers
 line ||--o| review : "reviewed in"
 review ||--o{ rphoto : shows
 
-note bottom of affiliate
-  Retention: contact_email erased 3 years after the
-  last commission paid; handle kept for accounting.
-end note
-note bottom of commission
-  Kept 10 years with accounting records (FR).
-  approve_after = delivery date + return window.
-end note
-note bottom of cattr
-  Written only with MARKETING consent (link) or when
-  the shopper applies a code. Deleted with the cart.
-end note
-note bottom of withdrawal
-  Legal proof: kept for the order's legal retention.
-  Submitted by guests too (order number + email).
-end note
-note bottom of icoupon
-  Purged 90 days after expiry or redemption.
-end note
-note bottom of outbox
-  No free-text PII in properties (allow-list per event).
-  Purged 30 days after every delivery is final.
-end note
-note bottom of consent
-  Proof of consent; kept 5 years (to confirm with counsel).
-end note
-note bottom of privacy
-  Email kept only as a hash; request log kept 3 years
-  as proof of compliance.
-end note
-note bottom of invite
-  Purged once used or 30 days after expiry.
-end note
-note bottom of rphoto
-  Re-encoded, EXIF/GPS stripped; deleted with the review.
-end note
-note bottom of adspend
-  One row per day and channel (unique). Daily P&L is
-  computed from orders + this table, never stored.
-end note
-note bottom of webhook
-  Idempotency inbox; purged after 30 days.
-end note
-note bottom of srate
-  Local copy of the supplier's rate table, refreshed daily;
-  checkout reads only this. Not personal data.
-end note
-note bottom of stageev
-  Timeline of the status page. Stage only moves forward.
-  Shares the order's legal retention.
-end note
-note bottom of sorder
-  Supplier receives name, address, phone, items only.
-  Shares the order's legal retention.
-end note
 legend right
   <b>Reading the diagram</b>
-  <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa's own tables, referenced through module links; not owned by Moduler
-  <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Moduler tables with no personal data
-  <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Moduler tables holding personal or pseudonymous data
-  <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Data shared with a third party (suppliers receive fulfilment fields only)
+  <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa core: Medusa's own tables, referenced through module links; not owned by Moduler
+  <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Product information: no personal data
+  <back:#FFE0B2><color:#FFE0B2>MMMM</color></back> Supply: data shared with suppliers (fulfilment fields only)
+  <back:#F8BBD0><color:#F8BBD0>MMMM</color></back> Promotions and affiliates: personal data
+  <back:#E1BEE7><color:#E1BEE7>MMMM</color></back> Events, consent and privacy: personal or pseudonymous data
+  <back:#FFCDD2><color:#FFCDD2>MMMM</color></back> Orders: personal data
+  <back:#C5CAE9><color:#C5CAE9>MMMM</color></back> Reviews: personal data
+  <back:#DCEDC8><color:#DCEDC8>MMMM</color></back> Reporting: no personal data
   ----
   <b>Notation</b>
   * mandatory attribute; PK primary key; FK foreign key
@@ -484,6 +429,6 @@ legend right
   Surrogate identifiers only: no email or phone as a key
   Card data never stored: account_holder links a customer to the Stripe customer
   Daily P&L is computed from orders and ad_spend_day, never stored
-  Retention per entity in the notes and in database.md
+  Retention per entity in database.md
 endlegend
 @enduml

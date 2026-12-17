@@ -31,14 +31,14 @@ hide empty members
 title Moduler: layers, ports, adapters and trust boundaries
 
 ' =====================================================================
-package "Clients  (outside the server)" as CL #FFF3E0 {
+package "Clients  (outside the server)" as CL #FFE0B2 {
   class ShopperBrowser <<mobile first>>
   class OperatorBrowser <<Medusa admin, MFA or IP allow-list>>
   class SupplierSystem <<supplier API, callbacks>>
 }
 
 ' =====================================================================
-package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
+package "Store repo  (per brand: the only place a brand appears)" as S #E1BEE7 {
   class StoreConfig <<Composition root input>> {
     +identity: StoreIdentity
     +regions: RegionConfig[1..*]
@@ -57,7 +57,7 @@ package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
 
 ' =====================================================================
 package "Presentation   TB1: untrusted input" as P #E3F2FD {
-  package "Storefront kit  (@moduler/storefront-kit)" as K #F5FAFF {
+  package "Storefront kit  (@moduler/storefront-kit)" as K #B3E5FC {
     class CommerceClient {
       +getProduct(handle): ProductView
       +getCart() / addItem(variantId, qty)
@@ -98,7 +98,7 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
     }
     class UmamiScript <<client script, cookieless>>
   }
-  package "Admin extensions  (operators)" as AD #F5FAFF {
+  package "Admin extensions  (operators)" as AD #C5CAE9 {
     class SupplierQueueWidget {
       +listPending(): SupplierOrder[]
       +markPlacedByHand(id, ref)
@@ -235,7 +235,7 @@ package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A 
 
 ' =====================================================================
 package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
-  package "Model" as DM #FFFDF4 {
+  package "Model" as DM #FFECB3 {
     class SupplierOrder <<Aggregate root>> {
       -handoff: HandoffStatus
       -stage: FulfilmentStage
@@ -333,7 +333,7 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
     }
   }
 
-  package "Ports (interfaces owned by the domain)" as DP #FFFDF4 {
+  package "Ports (interfaces owned by the domain)" as DP #F0F4C3 {
     interface SupplierGateway <<Strategy>> {
       +placeOrder(request): SupplierRef
       +cancelOrder(ref)
@@ -365,7 +365,7 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
 
 ' =====================================================================
 package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
-  package "Suppliers   TB2: order data leaves" as SU #FFF3E0 {
+  package "Suppliers   TB2: order data leaves" as SU #FFCCBC {
     class SupplierGatewayRegistry <<Factory>> {
       +forSupplier(supplierId): SupplierGateway
     }
@@ -381,7 +381,7 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
       +verify(source, body, signature): bool
     }
   }
-  package "Shipping pricing" as SP #ECEFF1 {
+  package "Shipping pricing" as SP #D7CCC8 {
     class PassThroughPolicy
     class MarkupPolicy
     class FlatPolicy
@@ -390,7 +390,7 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
       -threshold: Money
     }
   }
-  package "Events and marketing   TB3: consent-gated" as EV #FFF3E0 {
+  package "Events and marketing   TB3: consent-gated" as EV #F8BBD0 {
     class ConsentGuardSink <<Decorator>> {
       -inner: AnalyticsSink
       -consent: ConsentService
@@ -399,10 +399,10 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
     class MetaCapiSink <<Adapter>>
     class DittofeedNotificationProvider <<Medusa notification provider>>
   }
-  package "Payments   TB4: Stripe" as PAY #FFF3E0 {
+  package "Payments   TB4: Stripe" as PAY #B2DFDB {
     class MedusaStripeProvider <<Medusa module, account holders>>
   }
-  package "PostgreSQL   sensitive data" as PG #FFEBEE {
+  package "PostgreSQL   sensitive data" as PG #FFCDD2 {
     class PgRepositories <<Medusa data models, one per repository port>>
     class MedusaPromotionModule <<Medusa module>>
   }
@@ -511,13 +511,21 @@ CommissionRepository <|........ PgRepositories
 
 legend right
   <b>Reading the diagram</b>
-  <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Outside the server, or data crossing a trust boundary
-  <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Store repo: config, seed, pages, views; the only place a brand and adapter choices appear
-  <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Presentation: storefront kit, admin extensions, API routes
+  <back:#FFE0B2><color:#FFE0B2>MMMM</color></back> Clients: outside the server
+  <back:#E1BEE7><color:#E1BEE7>MMMM</color></back> Store repo: config, seed, pages, views; the only place a brand and adapter choices appear
+  <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Presentation: API routes (TB1: untrusted input)
+  <back:#B3E5FC><color:#B3E5FC>MMMM</color></back> Storefront kit
+  <back:#C5CAE9><color:#C5CAE9>MMMM</color></back> Admin extensions (operators)
   <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Application: workflows, services, jobs; depend on ports through field types
   <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Domain: rules and ports; depends on nothing outside
+  <back:#FFECB3><color:#FFECB3>MMMM</color></back> Domain model
+  <back:#F0F4C3><color:#F0F4C3>MMMM</color></back> Ports: interfaces owned by the domain
   <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Infrastructure: adapters implementing the ports
-  <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Stores sensitive data (personal data, orders)
+  <back:#FFCCBC><color:#FFCCBC>MMMM</color></back> Suppliers (TB2: order data leaves)
+  <back:#D7CCC8><color:#D7CCC8>MMMM</color></back> Shipping pricing
+  <back:#F8BBD0><color:#F8BBD0>MMMM</color></back> Events and marketing (TB3: consent-gated)
+  <back:#B2DFDB><color:#B2DFDB>MMMM</color></back> Payments (TB4: Stripe)
+  <back:#FFCDD2><color:#FFCDD2>MMMM</color></back> PostgreSQL: stores sensitive data (personal data, orders)
   ----
   <b>Trust boundaries</b>
   TB1  Internet to storefront, API routes and admin: validation, rate limits, signed tokens, admin MFA
