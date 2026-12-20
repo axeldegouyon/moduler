@@ -18,7 +18,7 @@ Source: [diagrams/class-diagram.puml](../diagrams/class-diagram.puml).
 
 ## Patterns, each with its reason
 
-| Pattern | Where | Reason (abstraction test) |
+| Pattern | Where | Reason |
 | --- | --- | --- |
 | Port + Strategy | SupplierGateway | Two implementations in v1 (sandbox adapter, manual fallback); each store adds its real supplier adapter as its own package |
 | Factory | SupplierGatewayRegistry | Picks the adapter per supplier from StoreConfig; a backup supplier takes over without a deploy |
