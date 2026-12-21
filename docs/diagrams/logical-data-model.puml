@@ -5,8 +5,6 @@ skinparam linetype ortho
 skinparam nodesep 18
 skinparam ranksep 70
 skinparam shadowing false
-skinparam legendBackgroundColor #FFFFFF
-skinparam legendBorderColor #B0BEC5
 skinparam packageStyle rectangle
 skinparam defaultFontSize 12
 skinparam packageFontSize 14
@@ -418,7 +416,7 @@ line ||--o| review : "reviewed in"
 review ||--o{ rphoto : shows
 
 legend right
-  <b>Reading the diagram</b>
+  <b>Color</b>
   <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa core: Medusa's own tables, referenced through module links; not owned by Moduler
   <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Product information: no personal data
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Supply: data shared with suppliers (fulfilment fields only)

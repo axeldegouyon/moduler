@@ -9,8 +9,6 @@ skinparam linetype polyline
 skinparam nodesep 18
 skinparam ranksep 70
 skinparam shadowing false
-skinparam legendBackgroundColor #FFFFFF
-skinparam legendBorderColor #B0BEC5
 skinparam packageStyle rectangle
 skinparam classAttributeIconSize 0
 skinparam defaultFontSize 12
@@ -522,7 +520,7 @@ EventOutboxRepository <|........ PgRepositories
 CommissionRepository <|........ PgRepositories
 
 legend right
-  <b>Reading the diagram</b>
+  <b>Color</b>
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Outside the server, or data crossing a trust boundary
   <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Store repo: config, seed, pages, views; the only place a brand and adapter choices appear
   <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Presentation: storefront kit, admin extensions, API routes

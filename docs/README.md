@@ -17,9 +17,9 @@
 
 | Diagram | Image | Source |
 | --- | --- | --- |
+| Architecture | [images/architecture.png](images/architecture.png) | [diagrams/architecture.puml](diagrams/architecture.puml) |
 | Class diagram | [images/class-diagram.png](images/class-diagram.png) | [diagrams/class-diagram.puml](diagrams/class-diagram.puml) |
 | Logical data model | [images/logical-data-model.png](images/logical-data-model.png) | [diagrams/logical-data-model.puml](diagrams/logical-data-model.puml) |
-| Storefront communication | [images/storefront-communication.png](images/storefront-communication.png) | [diagrams/storefront-communication.puml](diagrams/storefront-communication.puml) |
 
 To render diagrams:
 
