@@ -42,7 +42,7 @@ package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
   entity "cart" as cart {
     *id : identifier <<PK>>
     --
-    email : text <<PII>>
+    email : text
     completed_at : datetime
   }
   entity "order" as order {
@@ -50,7 +50,7 @@ package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
     --
     *display_id : integer <<unique>>
     customer_id : identifier <<FK>>
-    *email : text <<PII>>
+    *email : text
     *total : decimal
     *currency_code : text
   }
@@ -64,7 +64,7 @@ package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
   entity "customer" as customer {
     *id : identifier <<PK>>
     --
-    *email : text <<PII, unique>>
+    *email : text <<unique>>
     *has_account : boolean
   }
   entity "account_holder" as aholder {
@@ -212,7 +212,7 @@ package "Promotions and affiliates   personal data" as PA #FFEBEE {
     --
     *handle : text <<unique>>
     *display_name : text
-    *contact_email : text <<PII>>
+    *contact_email : text
     *commission_rate : decimal
     *status : text
     *created_at : datetime
@@ -252,7 +252,7 @@ package "Promotions and affiliates   personal data" as PA #FFEBEE {
   entity "issued_coupon" as icoupon {
     *promotion_id : identifier <<PK, FK>>
     --
-    *recipient_email : text <<PII>>
+    *recipient_email : text
     *reason : text  ' cart.lost | customer.inactive
     *expires_at : datetime
     redeemed_at : datetime
@@ -315,8 +315,8 @@ package "Orders   personal data" as OR #E3F2FD {
     *id : identifier <<PK>>
     --
     *order_id : identifier <<FK>>
-    *customer_name : text <<PII>>
-    *confirmation_email : text <<PII>>
+    *customer_name : text
+    *confirmation_email : text
     *submitted_at : datetime
     acknowledged_at : datetime
   }
@@ -344,7 +344,7 @@ package "Reviews   personal data" as RV #E8F5E9 {
     *rating : integer
     title : text
     *body : text
-    *display_name : text <<PII>>
+    *display_name : text
     *locale : text
     *publish_consent : boolean
     *status : text  ' PENDING | PUBLISHED | REJECTED
@@ -425,6 +425,11 @@ legend right
   <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Orders: personal data
   <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Reviews: personal data
   <back:#E0F7FA><color:#E0F7FA>MMMM</color></back> Reporting: no personal data
+
+  <b>Notation</b>
+  *    Mandatory field
+  PK   Primary key
+  FK   Foreign key
 endlegend
 
 @enduml
