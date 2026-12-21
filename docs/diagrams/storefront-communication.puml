@@ -1,6 +1,6 @@
 @startuml storefront-communication
-' Moduler: how a storefront talks to Moduler (conception, draft)
-' Reading order, left to right: browser -> Next.js storefront (views + kit) -> Medusa and Moduler -> payment providers.
+' Moduler: how a storefront talks to Moduler
+' Reading order, left to right: browser -> Next.js storefront -> Medusa and Moduler -> payment providers.
 ' Colours follow the layers of the class diagram.
 
 skinparam shadowing false
@@ -79,10 +79,6 @@ legend right
   <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Store repo: brand views only
   <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Presentation: kit and API routes
   <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Application and domain
-  ----
-  <b>Rules</b>
-  Views call kit helpers only; the kit calls the Medusa JS SDK; no separate Moduler SDK
-  Storefront holds publishable values only; secrets stay in the backend environment
-  CORS limited to the store's domain; public routes rate-limited and validated
 endlegend
+
 @enduml

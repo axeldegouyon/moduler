@@ -4,8 +4,6 @@
 
 | Guide | Content |
 | --- | --- |
-| [Open a store](guides/open-a-store.md) | Create a new store from the starter: config, catalog, pages, views |
-| [Add a supplier adapter](guides/add-a-supplier-adapter.md) | Connect a store's supplier through the supplier port |
 
 ## References
 

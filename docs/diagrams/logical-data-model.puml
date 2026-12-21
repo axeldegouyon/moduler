@@ -427,16 +427,6 @@ legend right
   <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Orders: personal data
   <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Reviews: personal data
   <back:#E0F7FA><color:#E0F7FA>MMMM</color></back> Reporting: no personal data
-  ----
-  <b>Notation</b>
-  * mandatory attribute; PK primary key; FK foreign key
-  <<PII>> personal data; <<secret>> stored only hashed or encrypted
-  Cardinalities on both sides of every relationship; many-to-many resolved by an association entity
-  ----
-  <b>Rules</b>
-  Surrogate identifiers only: no email or phone as a key
-  Card data never stored: account_holder links a customer to the Stripe customer
-  Daily P&L is computed from orders and ad_spend_day, never stored
-  Retention per entity in database.md
 endlegend
+
 @enduml

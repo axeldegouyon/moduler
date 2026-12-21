@@ -1,6 +1,6 @@
 @startuml class-diagram
-' Moduler: class diagram (conception, draft; open to revision during development)
-' Architecture: hexagonal (ports and adapters) inside a Medusa v2 plugin, plus a Next.js storefront kit.
+' Moduler: class diagram
+' Architecture: hexagonal inside a Medusa v2 plugin, plus a Next.js storefront kit.
 ' Reading order, left to right: clients -> store repo -> presentation -> application -> domain <- infrastructure.
 ' Arrows from application services to domain ports are omitted: each dependency is the type of a field.
 
@@ -30,14 +30,12 @@ hide empty members
 
 title Moduler: layers, ports, adapters and trust boundaries
 
-' =====================================================================
 package "Clients  (outside the server)" as CL #FFF3E0 {
   class ShopperBrowser <<mobile first>>
   class OperatorBrowser <<Medusa admin, MFA required>>
   class SupplierSystem <<supplier API, callbacks>>
 }
 
-' =====================================================================
 package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
   class StoreConfig <<Composition root input>> {
     +identity: StoreIdentity
@@ -55,7 +53,6 @@ package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
   class CatalogSeed <<seed data>>
 }
 
-' =====================================================================
 package "Presentation   TB1: untrusted input" as P #E3F2FD {
   package "Storefront kit  (@moduler/storefront-kit)" as K #F5FAFF {
     class CommerceClient {
@@ -133,7 +130,6 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
   }
 }
 
-' =====================================================================
 package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A #E8F5E9 {
   class OrderRoutingWorkflow <<Workflow>> {
     -gateways: SupplierGatewayRegistry
@@ -238,7 +234,6 @@ package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A 
   }
 }
 
-' =====================================================================
 package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
   package "Model" as DM #FFFDF4 {
     class SupplierOrder <<Aggregate root>> {
@@ -368,7 +363,6 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
   }
 }
 
-' =====================================================================
 package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
   package "Suppliers   TB2: order data leaves" as SU #FFF3E0 {
     class SupplierGatewayRegistry <<Factory>> {
@@ -422,7 +416,6 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
   }
 }
 
-' =====================================================================
 ' Clients -> server
 ShopperBrowser --> StoreViews
 OperatorBrowser --> SupplierQueueWidget
@@ -475,7 +468,7 @@ LifecycleScheduler --> CouponIssuer
 LifecycleScheduler --> EventPublisher
 EventDispatcherJob o-- AnalyticsSink
 
-' Layout only: real dependencies (field types) drawn as invisible links so that
+' Layout only: real dependencies drawn as invisible links so that
 ' the domain sits right of the application and the infrastructure right of the domain.
 OrderRoutingWorkflow -[hidden]-> SupplierOrderRepository
 OrderRoutingWorkflow -[hidden]-> SupplierOrder
@@ -505,7 +498,7 @@ Affiliate "1" -- "0..*" CommissionEntry
 ProductSafetyInfo "1" -- "0..*" ApprovedClaim
 SupplierGateway ..> SupplierOrderSnapshot
 
-' Infrastructure implements ports (adapters sit right of the ports they implement)
+' Infrastructure implements ports
 SupplierGateway <|........ ApiSupplierAdapter
 SupplierGateway <|........ ManualSupplierAdapter
 SupplierGateway <|........ SandboxSupplierAdapter
@@ -537,23 +530,6 @@ legend right
   <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Domain: rules and ports; depends on nothing outside
   <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Infrastructure: adapters implementing the ports
   <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Stores sensitive data (personal data, orders)
-  ----
-  <b>Trust boundaries</b>
-  TB1  Internet to storefront, API routes and admin: validation, rate limits, signed tokens, admin MFA
-  TB2  Moduler to suppliers: fulfilment fields only; callbacks verified (signature or constant-time token)
-  TB3  Moduler to Dittofeed, Meta and webhook endpoints: ConsentGuardSink drops marketing events without consent;
-       webhooks HTTPS only, HMAC-signed, no private addresses
-  TB4  Moduler to Stripe and PayPal: card data never touches our servers; webhooks verified
-  ----
-  <b>Patterns and why</b>
-  SupplierGateway: Port + Strategy; one adapter per supplier, manual queue as fallback
-  StatusMap in each adapter: anti-corruption layer; core never sees supplier status strings
-  SupplierGatewayRegistry: Factory; swapping supplier = config row + adapter
-  ShippingPricePolicy: Strategy chosen from StoreConfig; FreeOverThreshold Decorator wraps any policy
-  ShippingQuoteService reads local synced rates only: a supplier outage never blocks checkout
-  EventPublisher: Transactional outbox + Observer; one event fanned out to every sink, idempotent
-  ConsentGuardSink: Decorator at a security boundary
-  Attribution: a code beats a link; links attribute only with marketing consent (CNIL)
-  StoreConfig: composition root input; CI fails if a brand string enters Moduler
 endlegend
+
 @enduml
