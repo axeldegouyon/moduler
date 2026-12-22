@@ -1,6 +1,6 @@
 @startuml class-diagram
 ' Moduler: class diagram
-' Architecture: hexagonal inside a Medusa v2 plugin, plus a Next.js storefront kit.
+' Architecture: hexagonal inside a Medusa plugin, plus a Next.js storefront kit.
 ' Reading order, left to right: clients -> store repo -> presentation -> application -> domain <- infrastructure.
 ' Arrows from application services to domain ports are omitted: each dependency is the type of a field.
 
