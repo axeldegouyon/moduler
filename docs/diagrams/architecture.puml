@@ -38,7 +38,7 @@ rectangle "Presentation" #E3F2FD {
 
 rectangle "Application and domain" #E8F5E9 {
   component "Medusa modules\nproducts, prices, stock, carts" as MED
-  component "Event outbox\nadd_to_cart and other\ntracked events" as OUT
+  component "Event outbox\nproduct.viewed, cart.updated\nand other events" as OUT
   component "Moduler workflows\ncomplete cart once,\ncreate the order" as WF
 }
 

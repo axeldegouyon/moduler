@@ -9,9 +9,9 @@
 
 | Reference | Content |
 | --- | --- |
-| [Backlog](references/backlog.md) | Technical user stories with acceptance criteria, security notes, priority, dependencies and design rules |
-| [Architecture](references/architecture.md) | Languages, users, actors and how they communicate, trust boundaries, modules, patterns, file structure |
-| [Database](references/database.md) | Logical data model: entities by area, associations, personal data, protection and retention |
+| [Backlog](references/Backlog.md) | Technical user stories with acceptance criteria, security notes, priority, dependencies and design rules |
+| [Architecture](references/Architecture.md) | Languages, users, actors and how they communicate, trust boundaries, modules, patterns, file structure |
+| [Database](references/Database.md) | Logical data model: entities by area, personal data and its retention, access, conventions |
 
 ## Diagrams
 

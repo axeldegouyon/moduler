@@ -2,7 +2,9 @@
 ' Moduler: class diagram
 ' Architecture: hexagonal inside a Medusa plugin, plus a Next.js storefront kit.
 ' Reading order, left to right: clients -> store repo -> presentation -> application -> domain <- infrastructure.
-' Arrows from application services to domain ports are omitted: each dependency is the type of a field.
+' Arrows from application services to domain ports, and between ports, are omitted: each dependency is the type of a field, parameter or result.
+' A service without a repository field reads and writes through the service Medusa generates for its own module.
+' Methods marked <<job>> are called by a thin scheduled job.
 
 left to right direction
 skinparam linetype polyline
@@ -32,6 +34,7 @@ package "Clients  (outside the server)" as CL #FFF3E0 {
   class ShopperBrowser <<mobile first>>
   class OperatorBrowser <<Medusa admin, MFA required>>
   class SupplierSystem <<supplier API, callbacks>>
+  class PaymentSystem <<Stripe, PayPal, webhooks>>
 }
 
 package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
@@ -39,10 +42,13 @@ package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
     +identity: StoreIdentity
     +regions: RegionConfig[1..*]
     +payments: PaymentConfig
-    +suppliers: SupplierConfig[1..*]
+    +supplier: SupplierConfig
     +shipping: ShippingConfig
+    +returns: ReturnConfig
     +affiliates: AffiliateConfig
     +lifecycle: LifecycleConfig
+    +subscriptions: SubscriptionConfig
+    +economics: EconomicsConfig
     +analytics: AnalyticsConfig
     +flags: FeatureFlags
   }
@@ -63,6 +69,10 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
       +listShippingOptions(cartId): ShippingOptionView[]
       +initPayment(cartId): PaymentSession
       +confirm(cartId): Order
+    }
+    class PaymentRendererRegistry <<client>> {
+      +register(providerId, renderer)
+      +rendererFor(providerId): PaymentRenderer
     }
     class ConsentManager <<client>> {
       +hasConsent(purpose): bool
@@ -91,25 +101,43 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
     class OneClickBuy <<kit component>> {
       +render(variantId, qty): Sheet
     }
+    class SubscriptionManager <<kit component>> {
+      +render(subscriptions): Page
+    }
+    class AffiliatePortal <<kit component>> {
+      +render(account): Page
+    }
     class UmamiScript <<client script, cookieless>>
+    class MetaPixel <<client script, marketing consent>>
   }
   package "Admin extensions  (operators)" as AD #F5FAFF {
     class SupplierQueueWidget {
       +listPending(): SupplierOrder[]
       +markPlacedByHand(id, ref)
       +addTracking(id, tracking)
+      +syncNow(rates | catalog)
+    }
+    class OrderDetailWidget {
+      +supplierStatus(orderId)
+      +withdrawals(orderId)
     }
     class AffiliateAdminPage
     class CommissionReportPage {
       +exportCsv(month): File
       +markPaid(ids, ref)
+      +approvePayouts(ids)
     }
+    class IssuedCouponsPage
+    class SubscriptionsPage
     class UnitEconomicsPage {
       +productEconomics(): ProductEconomics[]
       +dailyPnl(from, to): DailyPnl[]
       +importAdSpend(csv)
     }
-    class ProductSafetyWidget
+    class ProductSafetyWidget {
+      +saveSafetyInfo(productId, info)
+      +approveClaim(claimId)
+    }
     class WebhookEndpointsPage {
       +create(url, eventTypes, purpose)
       +deliveries(endpointId): Delivery[]
@@ -117,37 +145,63 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
     }
     class ReviewModerationWidget
   }
+  class MedusaStoreApi <<Medusa routes>>
   class StoreApiRoutes <<API routes, @moduler/medusa-plugin>> {
-    +postEvent / postConsent
+    +postEvent() / postConsent() / postEmailCapture()
+    +getDeliveryEstimate(variantId, country)
+    +postAttribution(cartId, handle)
     +getOrderStatus(token) / lookupOrderStatus(orderNo, email)
     +postReview(token, review)
     +postPrivacyRequest(email, kind)
     +postWithdrawal(lookup, statement)
-    +postOneClick(cart) / listSavedCards / removeSavedCard
-    +postSupplierWebhook(supplierId, body)
+    +postOneClick(cart) / listSavedCards() / removeSavedCard(id)
+    +listSubscriptions() / updateSubscription(id, changes)
+    +getAffiliateAccount() / postPayoutMethod()
+    +postWebhook(source, body)
   }
+  class AdminApiRoutes <<API routes, admin session checked>>
 }
 
 package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A #E8F5E9 {
-  class OrderRoutingWorkflow <<Workflow>> {
+  class MedusaHooks <<Workflow hooks, subscribers>> {
+    +onOrderCreated(orderId)
+    +onPaymentCaptured(orderId)
+    +onReturnReceived(returnId)
+    +onProductPublish(productId)
+  }
+  class CatalogImportWorkflow <<Workflow>> {
+    +import(seed: CatalogSeed): ImportReport
+  }
+  class OrderRoutingWorkflow <<Workflow with compensation>> {
     -gateways: SupplierGatewayRegistry
     -orders: SupplierOrderRepository
     -events: EventPublisher
     +onPaymentCaptured(orderId)
     +retry(supplierOrderId)
+    +markPlacedByHand(supplierOrderId, ref, operatorId)
   }
   class OrderStatusSyncWorkflow <<Workflow>> {
     -gateways: SupplierGatewayRegistry
     -orders: SupplierOrderRepository
     -events: EventPublisher
     +onSupplierUpdate(supplierId, ref)
-    +pollOpenOrders()
+    +onOperatorUpdate(supplierOrderId, snapshot, operatorId)
+    +pollOpenOrders() <<job>>
+  }
+  class OrderStatusService {
+    -orders: SupplierOrderRepository
+    +signLink(orderId): Url
+    +findByToken(token): OrderStatusView
+    +findByNumber(orderNo, email): OrderStatusView
   }
   class ReturnWorkflow <<Workflow with compensation>> {
     -gateways: SupplierGatewayRegistry
+    -orders: SupplierOrderRepository
     -commissions: CommissionService
+    -events: EventPublisher
     +cancelBeforeDispatch(orderId)
     +requestReturn(orderId, items)
+    +refundReceived(returnId)
   }
   class WithdrawalWorkflow <<Workflow>> {
     -returns: ReturnWorkflow
@@ -155,11 +209,31 @@ package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A 
     +submit(statement: WithdrawalStatement)
     +isOpen(orderId): bool
   }
+  class WebhookInbox {
+    -verifier: WebhookVerifier
+    -inbox: InboundWebhookRepository
+    +receive(source, body, signature): bool
+  }
   class SavedPaymentMethodService {
-    -payments: MedusaStripeProvider
+    -payments: MedusaPaymentModule
     +list(customerId): SavedCard[]
     +remove(customerId, methodId)
-    +payInOneClick(customerId, cart): Order
+    +payInOneClick(customerId, cart, idempotencyKey): Order
+  }
+  class SubscriptionService {
+    +subscribe(orderId, mandate): Subscription
+    +change(id, changes) / skip(id)
+    +pause(id) / cancel(id)
+  }
+  class SubscriptionRenewalJob <<Scheduled job>> {
+    -renewals: SubscriptionRenewalWorkflow
+    +notifyUpcoming() / renewDue() / retryFailed()
+  }
+  class SubscriptionRenewalWorkflow <<Workflow with compensation>> {
+    -payments: MedusaPaymentModule
+    -quotes: ShippingQuoteService
+    -events: EventPublisher
+    +renew(subscriptionId, renewalOn)
   }
   class ShippingQuoteService {
     -rates: ShippingRateRepository
@@ -167,6 +241,7 @@ package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A 
     -estimator: DeliveryEstimator
     +quote(cart, method): ShippingQuote
     +availableMethods(cart): ShippingQuote[]
+    +estimateFor(variantId, country): DateRange
   }
   class ShippingRateSyncJob <<Scheduled job>> {
     -gateways: SupplierGatewayRegistry
@@ -182,13 +257,23 @@ package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A 
     +issueSingleUse(templateId, email, days): String
   }
   class AttributionService {
-    +attribute(cart): Attribution
+    -commissions: CommissionService
+    +captureLink(cartId, handle)
+    +creditOrder(orderId): Attribution
   }
   class CommissionService {
     -commissions: CommissionRepository
     +accrue(orderId)
-    +approveDue()
-    +reverse(orderId, amount)
+    +approveDue() <<job>>
+    +reverse(orderId, refundId, amount)
+  }
+  class AffiliatePayoutWorkflow <<Workflow>> {
+    -gateways: AffiliatePayoutGateway[1..*]
+    -commissions: CommissionRepository
+    +prepareRun() <<job>>
+    +approve(payoutIds, operatorId)
+    +recordManual(entryIds, ref, operatorId)
+    +onProviderUpdate(ref)
   }
   class EventPublisher <<Observer subject>> {
     -outbox: EventOutboxRepository
@@ -196,39 +281,58 @@ package "Application  (@moduler/medusa-plugin: workflows, services, jobs)" as A 
   }
   class EventDispatcherJob <<Scheduled job>> {
     -outbox: EventOutboxRepository
-    -sinks: AnalyticsSink[1..*]
+    -sinks: SinkRegistry
     +dispatchPending()
+    +resend(deliveryId) / sendTest(endpointId)
+  }
+  class WebhookEndpointService {
+    -endpoints: WebhookEndpointRepository
+    +create(url, eventTypes, purpose): Secret
+    +update(id, changes) / rotateSecret(id): Secret
   }
   class LifecycleScheduler <<Scheduled job>> {
     -coupons: CouponIssuer
+    -reviews: ReviewService
     -events: EventPublisher
     +emitAbandonedCarts() / emitLostCarts()
+    +emitBrowseAbandoned() / emitCrossSellDue()
     +emitReviewRequests() / emitInactiveCustomers()
+    +suppressInactiveContacts()
+  }
+  class MarketingProfileService {
+    -marketing: MarketingGateway
+    -consent: ConsentService
+    +capture(email, locale, optIn)
+    +syncOptOuts() <<job>>
   }
   class ConsentService {
     +record(choice)
     +allows(subject, purpose): bool
   }
   class SafetyInfoService {
+    +save(productId, info, operatorId)
+    +approveClaim(claimId, operatorId)
     +assertPublishable(productId)
   }
   class ReviewService {
     +issueInvite(orderId): String
     +submit(token, review): Review
-    +moderate(id, decision)
+    +moderate(id, decision, operatorId)
   }
   class PrivacyService {
-    -sinks: AnalyticsSink[]
+    -sinks: SinkRegistry
     -marketing: MarketingGateway
     +export(email): Archive
     +erase(email)
-    +purgeExpired(): PurgeReport
+    +purgeExpired(): PurgeReport <<job>>
   }
   class UnitEconomicsService {
     -rates: ShippingRateRepository
     -orders: SupplierOrderRepository
-    +breakEvenRoas(variantId): Decimal
-    +aggregateDay(day): DailyPnl
+    +productEconomics(variantId): ProductEconomics
+    +dailyPnl(from, to): DailyPnl[]
+    +importAdSpend(csv)
+    +checkBreakEven() <<job>>
   }
 }
 
@@ -236,13 +340,23 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
   package "Model" as DM #FFFDF4 {
     class SupplierOrder <<Aggregate root>> {
       -handoff: HandoffStatus
-      -stage: FulfilmentStage
+      -stage: FulfilmentStage [0..1]
       -supplierStatus: String
       -onHold: bool
+      -holdReason: String
+      -lines: SupplierOrderLine[1..*]
+      -shippingCost: Money
+      -estimatedDelivery: DateRange
       -idempotencyKey: String
       -attempts: int
       +transitionTo(next: HandoffStatus)
       +applySnapshot(s): StageChange
+    }
+    class SupplierOrderLine <<Value object>> {
+      -orderLineItemId: Id
+      -supplierSku: String
+      -quantity: int
+      -unitCost: Money
     }
     enum HandoffStatus {
       PENDING
@@ -250,7 +364,7 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
       IN_MANUAL_QUEUE
       CANCELLED
     }
-    class FulfilmentStage <<State>> {
+    enum FulfilmentStage {
       RECEIVED
       PREPARING
       SHIPPED
@@ -260,25 +374,26 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
     }
     class SupplierOrderSnapshot <<Value object>> {
       -supplierStatus: String
-      -stage: FulfilmentStage
+      -stage: FulfilmentStage [0..1]
       -onHold: bool
+      -holdReason: String
       -trackings: Tracking[]
       -plannedDeliveryAt: Date
     }
     class SupplierProduct {
+      -variantId: Id
       -supplierSku: String
       -unitCost: Money
       -stock: int
-      -priority: int
     }
     class ShippingRate <<Value object>> {
       -methodCode: String
-      -countries: CountryCode[1..*]
+      -country: CountryCode
       -weightFromG / weightToG: int
       -cost: Money
       -handlingDays / transitDays: Range
     }
-    class DeliveryEstimator {
+    class DeliveryEstimator <<Domain service>> {
       +estimate(from, rate): DateRange
     }
     class WithdrawalStatement {
@@ -288,8 +403,16 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
       -confirmationEmail: Email
       -submittedAt: DateTime
     }
+    class Subscription {
+      -variantId: Id
+      -quantity / intervalDays: int
+      -nextRenewalOn: Date
+      -status: ACTIVE | PAUSED | CANCELLED
+      -mandate: Mandate
+    }
     class Affiliate {
       -handle: String
+      -contactEmail: Email
       -commissionRate: Decimal
       -status: AffiliateStatus
     }
@@ -299,35 +422,65 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
     }
     class CommissionEntry {
       -baseAmount: Money
+      -rate: Decimal
       -amount: Money
       -status: PENDING | APPROVED | VOIDED | PAID
       +approve()
       +reverse(amount)
     }
+    class AffiliatePayout {
+      -provider: MANUAL | PAYPAL | STRIPE
+      -amount: Money
+      -status: PENDING | APPROVED | SENT | PAID | FAILED
+      -idempotencyKey: String
+    }
     class CommerceEvent <<Value object>> {
       -eventId: Id
       -name: String
+      -schemaVersion: int
       -occurredAt: DateTime
       -subjectId: SubjectId
       -properties: Map
+    }
+    class WebhookEndpoint {
+      -url: HttpsUrl
+      -eventTypes: String[1..*]
+      -purpose: OPERATIONS | MARKETING
     }
     enum ConsentPurpose {
       ANALYTICS
       MARKETING
     }
     class ProductSafetyInfo {
+      -productId: Id
       -manufacturer: Party
-      -responsiblePerson: Party
+      -responsiblePerson: Party [0..1]
+      -productIdentifier: String
       -warnings: LocalizedText
       +isComplete(): bool
     }
     class ApprovedClaim {
-      -text: LocalizedText
+      -productId: Id
+      -locale: Locale
+      -text: String
       -evidenceRef: String
+      +approve(operatorId)
     }
     class Review {
+      -orderLineItemId: Id
       -rating: int
+      -photos: Photo[0..3]
       -status: ModerationStatus
+    }
+  }
+
+  package "Shipping pricing" as SP #FFFDF4 {
+    class PassThroughPolicy
+    class MarkupPolicy
+    class FlatPolicy
+    class FreeOverThresholdPolicy <<Decorator>> {
+      -inner: ShippingPricePolicy
+      -threshold: Money
     }
   }
 
@@ -342,31 +495,51 @@ package "Domain  (@moduler/medusa-plugin: modules)" as D #FFF8E1 {
       +fetchShippingRates(): ShippingRate[]
       +capabilities(): SupplierCapabilities
     }
+    interface SupplierGatewayRegistry <<Factory>> {
+      +forSupplier(supplierId): SupplierGateway
+    }
+    interface WebhookVerifier {
+      +verify(source, body, signature): bool
+    }
     interface ShippingPricePolicy <<Strategy>> {
       +price(cost: Money, cart): Money
     }
+    interface AffiliatePayoutGateway <<Strategy>> {
+      +onboard(affiliateId): Url
+      +sendPayout(payout, idempotencyKey): PayoutRef
+      +getPayoutStatus(ref): PayoutStatus
+      +verifyWebhook(body, signature): bool
+    }
     interface AnalyticsSink {
-      +purpose(): ConsentPurpose
+      +purpose(): ConsentPurpose [0..1]
       +send(event: CommerceEvent)
       +erase(subject)
+    }
+    interface SinkRegistry <<Factory>> {
+      +sinksFor(event: CommerceEvent): AnalyticsSink[]
+      +all(): AnalyticsSink[]
     }
     interface MarketingGateway {
       +identify(profile)
       +unsubscribe(email)
+      +listOptOuts(since): Email[]
     }
     interface SupplierOrderRepository <<Repository>>
     interface ShippingRateRepository <<Repository>>
     interface EventOutboxRepository <<Repository>>
+    interface InboundWebhookRepository <<Repository>>
+    interface WebhookEndpointRepository <<Repository>>
     interface CommissionRepository <<Repository>>
   }
 }
 
 package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
   package "Suppliers   TB2: order data leaves" as SU #FFF3E0 {
-    class SupplierGatewayRegistry <<Factory>> {
-      +forSupplier(supplierId): SupplierGateway
+    class ConfigSupplierGatewayRegistry <<reads StoreConfig>>
+    class SupplierFulfillmentProvider <<Medusa fulfillment provider>> {
+      -quotes: ShippingQuoteService
+      -routing: OrderRoutingWorkflow
     }
-    class SupplierFulfillmentProvider <<Medusa fulfillment provider>>
     class ApiSupplierAdapter <<Adapter, one package per supplier>> {
       -statusMap: StatusMap
     }
@@ -374,30 +547,23 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
     class SandboxSupplierAdapter <<@moduler/supplier-testkit>> {
       -statusMap: StatusMap
     }
-    class WebhookVerifier {
-      +verify(source, body, signature): bool
-    }
-  }
-  package "Shipping pricing" as SP #ECEFF1 {
-    class PassThroughPolicy
-    class MarkupPolicy
-    class FlatPolicy
-    class FreeOverThresholdPolicy <<Decorator>> {
-      -inner: ShippingPricePolicy
-      -threshold: Money
-    }
+    class SignatureWebhookVerifier <<signature or token, constant time>>
   }
   package "Events and marketing   TB3: consent-gated" as EV #FFF3E0 {
-    class ConsentGuardSink <<Decorator>> {
+    class ConfigSinkRegistry <<reads StoreConfig>> {
+      -endpoints: WebhookEndpointRepository
+    }
+    class ConsentGuardSink <<Decorator, wraps Meta and MARKETING endpoints>> {
       -inner: AnalyticsSink
       -consent: ConsentService
     }
     class DittofeedSink <<Adapter>>
     class MetaCapiSink <<Adapter>>
-    class OutgoingWebhookSink <<Adapter, HMAC-signed>> {
-      -endpoints: WebhookEndpointRepository
+    class OutgoingWebhookSink <<Adapter, HMAC-signed, one per endpoint>> {
+      -endpoint: WebhookEndpoint
     }
     class DittofeedNotificationProvider <<Medusa notification provider>>
+    class DittofeedClient <<HTTP client>>
   }
   package "Payments   TB4: Stripe, PayPal" as PAY #FFF3E0 {
     class MedusaStripeProvider <<Medusa payment provider, account holders>>
@@ -407,20 +573,27 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
       +getWebhookActionAndData(payload)
     }
     class OtherPaymentProvider <<one package per provider, per store>>
+    class PayPalPayoutsGateway <<Adapter>>
+    class StripeConnectGateway <<Adapter>>
+  }
+  package "Medusa modules  (platform services, used directly)" as MM #F7F9FA {
+    class MedusaPaymentModule <<Medusa module>>
+    class MedusaPromotionModule <<Medusa module>>
   }
   package "PostgreSQL   sensitive data" as PG #FFEBEE {
     class PgRepositories <<Medusa data models, one per repository port>>
-    class MedusaPromotionModule <<Medusa module>>
   }
 }
 
 ' Clients -> server
 ShopperBrowser --> StoreViews
-OperatorBrowser --> SupplierQueueWidget
+OperatorBrowser --> AD
 SupplierSystem --> StoreApiRoutes : callbacks
+PaymentSystem --> StoreApiRoutes : webhooks
 
 ' Store repo -> presentation
 StoreViews ..> CommerceClient
+StoreViews ..> CheckoutFlow
 StoreViews ..> PageRenderer
 StoreViews ..> ConversionComponents : compose, style
 StoreViews ..> OrderStatusPage : labels, styling
@@ -429,94 +602,142 @@ PageRenderer ..> MdxPages
 StoreConfig <.. CommerceClient : reads
 
 ' Presentation
-CheckoutFlow ..> MedusaStripeProvider : Payment Element
-CheckoutFlow ..> PayPalProvider : PayPal buttons
-CheckoutFlow ..> OtherPaymentProvider : renderer registry
-CheckoutFlow ..> ShippingQuoteService : via Medusa shipping options
+CommerceClient ..> MedusaStoreApi : Medusa JS SDK
+CheckoutFlow ..> CommerceClient
+CheckoutFlow ..> PaymentRendererRegistry : Payment Element, PayPal buttons
 EventTracker ..> StoreApiRoutes : POST /store/events
+EventTracker ..> UmamiScript
+EventTracker ..> MetaPixel : same event_id
+MetaPixel ..> ConsentManager
 ConsentManager ..> StoreApiRoutes : POST /store/consent
 OrderStatusPage ..> StoreApiRoutes : GET order status
 WithdrawalForm ..> StoreApiRoutes : POST /store/withdrawals
 OneClickBuy ..> StoreApiRoutes : POST /store/one-click
+SubscriptionManager ..> StoreApiRoutes
+AffiliatePortal ..> StoreApiRoutes
 AffiliateLinkHandler ..> ConsentManager
 AffiliateLinkHandler ..> CommerceClient : applyCode
+AffiliateLinkHandler ..> StoreApiRoutes : attribution
 ConversionComponents ..> CommerceClient
+ConversionComponents ..> StoreApiRoutes : estimate, email capture
+AD ..> AdminApiRoutes
 
 ' Presentation -> application
 StoreApiRoutes --> EventPublisher
 StoreApiRoutes --> ConsentService
+StoreApiRoutes --> MarketingProfileService
+StoreApiRoutes --> ShippingQuoteService
+StoreApiRoutes --> AttributionService
+StoreApiRoutes --> OrderStatusService
 StoreApiRoutes --> ReviewService
 StoreApiRoutes --> PrivacyService
+StoreApiRoutes --> WebhookInbox
 StoreApiRoutes --> OrderStatusSyncWorkflow
 StoreApiRoutes --> WithdrawalWorkflow
 StoreApiRoutes --> SavedPaymentMethodService
-StoreApiRoutes ..> WebhookVerifier
-SupplierQueueWidget --> OrderRoutingWorkflow
-CommissionReportPage --> CommissionService
-AffiliateAdminPage --> CommissionService
-UnitEconomicsPage --> UnitEconomicsService
-ProductSafetyWidget --> SafetyInfoService
-ReviewModerationWidget --> ReviewService
-WebhookEndpointsPage --> EventDispatcherJob : resend, test
+StoreApiRoutes --> SubscriptionService
+StoreApiRoutes --> AffiliatePayoutWorkflow
+AdminApiRoutes --> OrderRoutingWorkflow
+AdminApiRoutes --> OrderStatusSyncWorkflow
+AdminApiRoutes --> ShippingRateSyncJob
+AdminApiRoutes --> CatalogSyncJob
+AdminApiRoutes --> CommissionService
+AdminApiRoutes --> AffiliatePayoutWorkflow
+AdminApiRoutes --> SubscriptionService
+AdminApiRoutes --> UnitEconomicsService
+AdminApiRoutes --> SafetyInfoService
+AdminApiRoutes --> ReviewService
+AdminApiRoutes --> WebhookEndpointService
+AdminApiRoutes --> EventDispatcherJob : resend, test
 
 ' Application, internal
+MedusaHooks --> OrderRoutingWorkflow
+MedusaHooks --> AttributionService
+MedusaHooks --> ReturnWorkflow
+MedusaHooks --> SafetyInfoService
+MedusaHooks --> EventPublisher
 WithdrawalWorkflow --> ReturnWorkflow
 ReturnWorkflow --> CommissionService
+AttributionService --> CommissionService
+SubscriptionRenewalJob --> SubscriptionRenewalWorkflow
+SubscriptionRenewalWorkflow --> ShippingQuoteService
+MarketingProfileService --> ConsentService
 LifecycleScheduler --> CouponIssuer
+LifecycleScheduler --> ReviewService
 LifecycleScheduler --> EventPublisher
-EventDispatcherJob o-- AnalyticsSink
 
 ' Layout only: real dependencies drawn as invisible links so that
 ' the domain sits right of the application and the infrastructure right of the domain.
 OrderRoutingWorkflow -[hidden]-> SupplierOrderRepository
+OrderRoutingWorkflow -[hidden]-> SupplierGatewayRegistry
 OrderRoutingWorkflow -[hidden]-> SupplierOrder
 OrderStatusSyncWorkflow -[hidden]-> SupplierOrderSnapshot
+OrderStatusService -[hidden]-> SupplierOrderRepository
 ShippingQuoteService -[hidden]-> ShippingPricePolicy
 ShippingQuoteService -[hidden]-> ShippingRateRepository
 ShippingQuoteService -[hidden]-> DeliveryEstimator
 ShippingRateSyncJob -[hidden]-> ShippingRate
 CatalogSyncJob -[hidden]-> SupplierProduct
+CatalogImportWorkflow -[hidden]-> SupplierProduct
 WithdrawalWorkflow -[hidden]-> WithdrawalStatement
+WebhookInbox -[hidden]-> InboundWebhookRepository
+WebhookInbox -[hidden]-> WebhookVerifier
+SubscriptionService -[hidden]-> Subscription
 AttributionService -[hidden]-> Attribution
 CommissionService -[hidden]-> CommissionRepository
 CommissionService -[hidden]-> CommissionEntry
+AffiliatePayoutWorkflow -[hidden]-> AffiliatePayoutGateway
+AffiliatePayoutWorkflow -[hidden]-> AffiliatePayout
 EventPublisher -[hidden]-> EventOutboxRepository
 EventPublisher -[hidden]-> CommerceEvent
+EventDispatcherJob -[hidden]-> SinkRegistry
+WebhookEndpointService -[hidden]-> WebhookEndpointRepository
+WebhookEndpointService -[hidden]-> WebhookEndpoint
 ConsentService -[hidden]-> ConsentPurpose
+MarketingProfileService -[hidden]-> MarketingGateway
 PrivacyService -[hidden]-> MarketingGateway
 SafetyInfoService -[hidden]-> ProductSafetyInfo
+SafetyInfoService -[hidden]-> ApprovedClaim
 ReviewService -[hidden]-> Review
 UnitEconomicsService -[hidden]-> SupplierOrderRepository
 
 ' Domain model
 SupplierOrder --> HandoffStatus
-SupplierOrder *-- FulfilmentStage
+SupplierOrder --> FulfilmentStage
+SupplierOrder *-- "1..*" SupplierOrderLine
 SupplierOrder ..> SupplierOrderSnapshot
 Affiliate "1" -- "0..*" CommissionEntry
-ProductSafetyInfo "1" -- "0..*" ApprovedClaim
-SupplierGateway ..> SupplierOrderSnapshot
+AffiliatePayout "0..1" -- "0..*" CommissionEntry
+PassThroughPolicy ..|> ShippingPricePolicy
+MarkupPolicy ..|> ShippingPricePolicy
+FlatPolicy ..|> ShippingPricePolicy
+FreeOverThresholdPolicy ..|> ShippingPricePolicy
+FreeOverThresholdPolicy o-- ShippingPricePolicy : wraps
 
 ' Infrastructure implements ports
 SupplierGateway <|........ ApiSupplierAdapter
 SupplierGateway <|........ ManualSupplierAdapter
 SupplierGateway <|........ SandboxSupplierAdapter
-SupplierGatewayRegistry ..> SupplierGateway : creates
-SupplierFulfillmentProvider ..> SupplierGatewayRegistry
-ShippingPricePolicy <|........ PassThroughPolicy
-ShippingPricePolicy <|........ MarkupPolicy
-ShippingPricePolicy <|........ FlatPolicy
-ShippingPricePolicy <|........ FreeOverThresholdPolicy
+SupplierGatewayRegistry <|........ ConfigSupplierGatewayRegistry
+WebhookVerifier <|........ SignatureWebhookVerifier
 AnalyticsSink <|........ ConsentGuardSink
 AnalyticsSink <|........ DittofeedSink
 AnalyticsSink <|........ MetaCapiSink
 AnalyticsSink <|........ OutgoingWebhookSink
-ConsentGuardSink o-- OutgoingWebhookSink : MARKETING endpoints
+SinkRegistry <|........ ConfigSinkRegistry
 MarketingGateway <|........ DittofeedSink
-ConsentGuardSink o-- MetaCapiSink
-DittofeedNotificationProvider ..> DittofeedSink : transactional API
+DittofeedSink ..> DittofeedClient
+DittofeedNotificationProvider ..> DittofeedClient : transactional API
+AffiliatePayoutGateway <|........ PayPalPayoutsGateway
+AffiliatePayoutGateway <|........ StripeConnectGateway
+MedusaPaymentModule ..> MedusaStripeProvider
+MedusaPaymentModule ..> PayPalProvider
+MedusaPaymentModule ..> OtherPaymentProvider
 SupplierOrderRepository <|........ PgRepositories
 ShippingRateRepository <|........ PgRepositories
 EventOutboxRepository <|........ PgRepositories
+InboundWebhookRepository <|........ PgRepositories
+WebhookEndpointRepository <|........ PgRepositories
 CommissionRepository <|........ PgRepositories
 
 legend right
@@ -524,9 +745,9 @@ legend right
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Outside the server, or data crossing a trust boundary
   <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Store repo: config, seed, pages, views; the only place a brand and adapter choices appear
   <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Presentation: storefront kit, admin extensions, API routes
-  <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Application: workflows, services, jobs; depend on ports through field types
+  <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Application: workflows, services, jobs; depend on ports and Medusa modules through field types
   <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Domain: rules and ports; depends on nothing outside
-  <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Infrastructure: adapters implementing the ports
+  <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Infrastructure: adapters implementing the ports, Medusa modules
   <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Stores sensitive data (personal data, orders)
 endlegend
 

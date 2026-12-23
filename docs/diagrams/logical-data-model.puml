@@ -1,7 +1,7 @@
 @startuml logical-data-model
 
 left to right direction
-skinparam linetype ortho
+skinparam linetype polyline
 skinparam nodesep 18
 skinparam ranksep 70
 skinparam shadowing false
@@ -23,7 +23,7 @@ skinparam entity {
 hide circle
 hide empty members
 
-title Moduler: logical data model, personal data and retention
+title Moduler: logical data model
 
 package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
   entity "product" as product {
@@ -37,7 +37,7 @@ package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
     --
     *product_id : identifier <<FK>>
     *sku : text <<unique>>
-    *weight_g : integer  ' required to publish (shipping)
+    weight : integer  ' grams, required to publish
   }
   entity "cart" as cart {
     *id : identifier <<PK>>
@@ -64,7 +64,7 @@ package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
   entity "customer" as customer {
     *id : identifier <<PK>>
     --
-    *email : text <<unique>>
+    *email : text <<unique per has_account>>
     *has_account : boolean
   }
   entity "account_holder" as aholder {
@@ -79,7 +79,6 @@ package "Medusa core  (referenced, owned by Medusa modules)" as MC #ECEFF1 {
     --
     *code : text <<unique>>
     *type : text
-    campaign_id : identifier <<FK>>
   }
 }
 
@@ -90,10 +89,12 @@ package "Product information" as PI #FFF8E1 {
     *product_id : identifier <<FK, unique>>
     *manufacturer_name : text
     *manufacturer_address : text
-    responsible_person_name : text
+    *manufacturer_country : text
+    responsible_person_name : text  ' required if the maker is outside the EU
     responsible_person_address : text
     *product_identifier : text
-    warnings : text  ' localized JSON
+    *warnings : text  ' localized JSON
+    *verified_by : identifier
     *verified_at : datetime
   }
   entity "approved_claim" as claim {
@@ -102,9 +103,9 @@ package "Product information" as PI #FFF8E1 {
     *product_id : identifier <<FK>>
     *locale : text
     *claim_text : text
-    *evidence_ref : text
-    *approved_by : identifier
-    *approved_at : datetime
+    evidence_ref : text  ' required to approve
+    approved_by : identifier
+    approved_at : datetime  ' shown on the storefront once set
   }
 }
 
@@ -115,15 +116,13 @@ package "Supply   order data shared with suppliers" as SU #FFF3E0 {
     *name : text
     *adapter_key : text  ' api:<name> | manual (fallback)
     *ship_from_country : text
-    *handling_days_min : integer
-    *handling_days_max : integer
     *is_active : boolean
   }
   entity "supplier_shipping_method" as smethod {
     *id : identifier <<PK>>
     --
     *supplier_id : identifier <<FK>>
-    *supplier_code : text  ' e.g. STANDARD, EXPRESS
+    *supplier_code : text <<unique per supplier>>  ' e.g. STANDARD, EXPRESS
     *name : text
     *is_active : boolean
   }
@@ -132,10 +131,12 @@ package "Supply   order data shared with suppliers" as SU #FFF3E0 {
     --
     *shipping_method_id : identifier <<FK>>
     *country_code : text
-    *weight_from_g : integer
+    *weight_from_g : integer <<unique per method and country>>
     *weight_to_g : integer
     *cost_amount : decimal
     *currency_code : text
+    *handling_days_min : integer
+    *handling_days_max : integer
     *transit_days_min : integer
     *transit_days_max : integer
     *synced_at : datetime
@@ -144,45 +145,52 @@ package "Supply   order data shared with suppliers" as SU #FFF3E0 {
     *id : identifier <<PK>>
     --
     *supplier_id : identifier <<FK>>
-    *variant_id : identifier <<FK>>
+    *variant_id : identifier <<FK, unique per supplier>>
     *supplier_sku : text
     *unit_cost : decimal
     *currency_code : text
     stock_qty : integer
-    *priority : integer
     synced_at : datetime
   }
   entity "supplier_order" as sorder {
     *id : identifier <<PK>>
     --
     *order_id : identifier <<FK>>
-    *supplier_id : identifier <<FK>>
     *shipping_method_id : identifier <<FK>>
     *handoff_status : text  ' PENDING | SUBMITTED | IN_MANUAL_QUEUE | CANCELLED
     stage : text  ' RECEIVED | PREPARING | SHIPPED | DELIVERED | CANCELLED
     supplier_status : text  ' raw, for operators only
     *on_hold : boolean
     hold_reason : text
-    planned_delivery_at : date
+    *shipping_cost : decimal  ' supplier's rate when ordered
+    *currency_code : text
+    *estimated_delivery_from : date
+    *estimated_delivery_to : date
+    planned_delivery_at : date  ' replaces the estimate once known
     *idempotency_key : text <<unique>>
     supplier_ref : text
     *attempts : integer
     last_error : text
+    *created_at : datetime
     submitted_at : datetime
   }
   entity "supplier_order_line" as sline {
     *supplier_order_id : identifier <<PK, FK>>
     *order_line_item_id : identifier <<PK, FK>>
+    *supplier_product_id : identifier <<PK, FK>>  ' one row per component of a bundle
     --
     *quantity : integer
+    *unit_cost : decimal  ' cost when ordered
+    *currency_code : text
   }
   entity "order_stage_event" as stageev {
     *id : identifier <<PK>>
     --
     *supplier_order_id : identifier <<FK>>
-    *stage : text
+    *stage : text <<unique per supplier order>>
     supplier_status : text
     *source : text  ' callback | poll | operator
+    recorded_by : identifier  ' set when the source is an operator
     *occurred_at : datetime
   }
   entity "shipment" as shipment {
@@ -190,19 +198,10 @@ package "Supply   order data shared with suppliers" as SU #FFF3E0 {
     --
     *supplier_order_id : identifier <<FK>>
     *carrier : text
-    *tracking_number : text
+    *tracking_number : text <<unique per supplier order>>
     tracking_url : text
-    *status : text
     shipped_at : datetime
     delivered_at : datetime
-  }
-  entity "inbound_webhook" as webhook {
-    *id : identifier <<PK>>
-    --
-    *source : text
-    *external_event_id : text <<unique per source>>
-    *received_at : datetime
-    processed_at : datetime
   }
 }
 
@@ -212,27 +211,31 @@ package "Promotions and affiliates   personal data" as PA #FFEBEE {
     --
     *handle : text <<unique>>
     *display_name : text
-    *contact_email : text
+    *contact_email : text <<unique>>  ' portal sign-in
     *commission_rate : decimal
     *status : text
+    payout_provider : text  ' PAYPAL | STRIPE
+    payout_account : text  ' PayPal email or Stripe account id
+    payout_ready_at : datetime  ' set once onboarding is complete
     *created_at : datetime
   }
   entity "affiliate_promotion" as apromo {
-    *affiliate_id : identifier <<PK, FK>>
-    *promotion_id : identifier <<PK, FK, unique>>
+    *promotion_id : identifier <<PK, FK>>
+    --
+    *affiliate_id : identifier <<FK>>
   }
   entity "cart_attribution" as cattr {
     *cart_id : identifier <<PK, FK>>
     --
     *affiliate_id : identifier <<FK>>
-    *source : text  ' LINK (consented) | CODE
+    *source : text  ' CODE | LINK (consented)
     *captured_at : datetime
   }
   entity "order_attribution" as oattr {
     *order_id : identifier <<PK, FK>>
     --
     *affiliate_id : identifier <<FK>>
-    *source : text  ' CODE | LINK
+    *source : text  ' CODE | LINK (consented)
     *attributed_at : datetime
   }
   entity "commission_entry" as commission {
@@ -240,20 +243,36 @@ package "Promotions and affiliates   personal data" as PA #FFEBEE {
     --
     *order_id : identifier <<FK>>
     *affiliate_id : identifier <<FK>>
+    refund_id : identifier <<unique per order>>  ' set on a reversal after payment
+    payout_id : identifier <<FK>>
     *base_amount : decimal
     *rate : decimal
-    *amount : decimal
+    *amount : decimal  ' negative on a reversal
     *currency_code : text
     *status : text  ' PENDING | APPROVED | VOIDED | PAID
-    *approve_after : date
+    approve_after : date  ' set at delivery: end of the return window
+  }
+  entity "affiliate_payout" as payout {
+    *id : identifier <<PK>>
+    --
+    *affiliate_id : identifier <<FK>>
+    *provider : text  ' MANUAL | PAYPAL | STRIPE
+    *amount : decimal
+    *currency_code : text
+    *status : text  ' PENDING | APPROVED | SENT | PAID | FAILED
+    *idempotency_key : text <<unique>>
+    provider_ref : text
+    failure_reason : text
+    approved_by : identifier
+    approved_at : datetime
     paid_at : datetime
-    payout_ref : text
+    *created_at : datetime
   }
   entity "issued_coupon" as icoupon {
     *promotion_id : identifier <<PK, FK>>
     --
     *recipient_email : text
-    *reason : text  ' cart.lost | customer.inactive
+    *reason : text  ' cart.abandoned | customer.inactive
     *expires_at : datetime
     redeemed_at : datetime
   }
@@ -271,11 +290,15 @@ package "Events, consent and privacy   personal or pseudonymous data" as EC #F3E
     *occurred_at : datetime
   }
   entity "event_delivery" as delivery {
-    *event_id : identifier <<PK, FK>>
-    *sink : text <<PK>>  ' dittofeed | meta | webhook:<endpoint id>
+    *id : identifier <<PK>>
     --
-    *status : text  ' PENDING | SENT | SKIPPED_NO_CONSENT | FAILED
+    *event_id : identifier <<FK>>
+    *sink : text <<unique per event and endpoint>>  ' dittofeed | meta | webhook
+    endpoint_id : identifier <<FK>>  ' set when the sink is a webhook
+    *status : text  ' PENDING | SENT | SKIPPED_NO_CONSENT | SKIPPED_NO_EMAIL | FAILED
     *attempts : integer
+    next_attempt_at : datetime
+    response_code : integer
     sent_at : datetime
   }
   entity "webhook_endpoint" as whendpoint {
@@ -288,6 +311,16 @@ package "Events, consent and privacy   personal or pseudonymous data" as EC #F3E
     *is_active : boolean
     *consecutive_failures : integer
     *created_at : datetime
+    *updated_by : identifier
+    *updated_at : datetime
+  }
+  entity "inbound_webhook" as webhook {
+    *id : identifier <<PK>>
+    --
+    *source : text  ' supplier or payment provider
+    *external_event_id : text <<unique per source>>
+    *received_at : datetime
+    processed_at : datetime
   }
   entity "consent_record" as consent {
     *id : identifier <<PK>>
@@ -304,13 +337,13 @@ package "Events, consent and privacy   personal or pseudonymous data" as EC #F3E
     --
     *email_hash : text <<secret>>
     *kind : text  ' EXPORT | ERASE
-    *status : text
+    *requested_at : datetime
     verified_at : datetime
     completed_at : datetime
   }
 }
 
-package "Orders   personal data" as OR #E3F2FD {
+package "Orders and subscriptions   personal data" as OR #E3F2FD {
   entity "withdrawal_statement" as withdrawal {
     *id : identifier <<PK>>
     --
@@ -321,10 +354,43 @@ package "Orders   personal data" as OR #E3F2FD {
     acknowledged_at : datetime
   }
   entity "withdrawal_statement_line" as wline {
-    *withdrawal_id : identifier <<PK, FK>>
-    *line_item_id : identifier <<PK, FK>>
+    *withdrawal_statement_id : identifier <<PK, FK>>
+    *order_line_item_id : identifier <<PK, FK>>
     --
     *quantity : integer
+  }
+  entity "subscription" as subscription {
+    *id : identifier <<PK>>
+    --
+    *customer_id : identifier <<FK>>
+    *variant_id : identifier <<FK>>
+    *shipping_method_id : identifier <<FK>>
+    *shipping_address_id : identifier  ' Medusa customer address
+    *payment_method_ref : text  ' Stripe id; the card stays at Stripe
+    *quantity : integer
+    *interval_days : integer
+    *next_renewal_on : date
+    *amount : decimal  ' last amount announced to the customer
+    *currency_code : text
+    *status : text  ' ACTIVE | PAUSED | CANCELLED
+    *mandate_text : text
+    *mandate_version : text
+    *mandate_at : datetime
+    cancelled_at : datetime
+  }
+  entity "subscription_renewal" as renewal {
+    *id : identifier <<PK>>
+    --
+    *subscription_id : identifier <<FK>>
+    *renewal_on : date <<unique per subscription>>
+    order_id : identifier <<FK, unique>>  ' set once charged
+    *status : text  ' PENDING | PAID | SKIPPED | POSTPONED | FAILED
+    *amount : decimal
+    *currency_code : text
+    notified_at : datetime
+    *attempts : integer
+    next_attempt_at : datetime
+    last_error : text
   }
 }
 
@@ -332,7 +398,7 @@ package "Reviews   personal data" as RV #E8F5E9 {
   entity "review_invite" as invite {
     *id : identifier <<PK>>
     --
-    *order_id : identifier <<FK>>
+    *order_id : identifier <<FK, unique>>
     *token_hash : text <<secret>>
     *expires_at : datetime
     used_at : datetime
@@ -349,13 +415,15 @@ package "Reviews   personal data" as RV #E8F5E9 {
     *publish_consent : boolean
     *status : text  ' PENDING | PUBLISHED | REJECTED
     *created_at : datetime
+    moderated_by : identifier
+    moderated_at : datetime
   }
   entity "review_photo" as rphoto {
     *id : identifier <<PK>>
     --
     *review_id : identifier <<FK>>
     *file_key : text
-    *position : integer
+    *position : integer <<unique per review>>  ' 1 to 3
   }
 }
 
@@ -364,7 +432,7 @@ package "Reporting" as RP #E0F7FA {
     *id : identifier <<PK>>
     --
     *day : date
-    *channel : text  ' meta | google | tiktok | other
+    *channel : text <<unique per day>>  ' meta | google | tiktok | other
     *amount : decimal
     *currency_code : text
     *source : text  ' manual | csv | api
@@ -374,11 +442,12 @@ package "Reporting" as RP #E0F7FA {
     --
     *cause : text
     *updated_by : identifier
+    *updated_at : datetime
   }
 }
 
 product ||--|{ variant : has
-customer ||--o| aholder : "pays through"
+customer ||--o{ aholder : "pays through"
 order ||--o{ withdrawal : "withdrawn by"
 withdrawal ||--|{ wline : covers
 line ||--o{ wline : "withdrawn in"
@@ -390,12 +459,12 @@ product ||--o{ claim : "may state"
 supplier ||--o{ sprod : offers
 variant ||--o{ sprod : "sourced as"
 order ||--o{ sorder : "routed as"
-supplier ||--o{ sorder : receives
 sorder ||--|{ sline : covers
 line ||--o{ sline : "fulfilled by"
+sprod ||--o{ sline : "ordered as"
 sorder ||--o{ shipment : produces
 supplier ||--o{ smethod : offers
-smethod ||--|{ srate : "priced by"
+smethod ||--o{ srate : "priced by"
 smethod ||--o{ sorder : "ships"
 sorder ||--o{ stageev : "moves through"
 affiliate ||--o{ apromo : owns
@@ -406,30 +475,38 @@ order ||--o| oattr : "attributed by"
 affiliate ||--o{ oattr : earns
 order ||--o{ commission : "generates"
 affiliate ||--o{ commission : "is owed"
+affiliate ||--o{ payout : "is paid by"
+payout |o--o{ commission : settles
 promotion ||--o| icoupon : "issued as"
 customer |o--o{ outbox : "subject of"
 outbox ||--|{ delivery : "delivered to"
 whendpoint |o--o{ delivery : receives
 customer |o--o{ consent : gives
-order ||--o{ invite : triggers
+order ||--o| invite : triggers
 line ||--o| review : "reviewed in"
 review ||--o{ rphoto : shows
+customer ||--o{ subscription : subscribes
+variant ||--o{ subscription : "renewed in"
+smethod ||--o{ subscription : "ships"
+subscription ||--o{ renewal : "renews as"
+order |o--o| renewal : "created by"
 
 legend right
   <b>Color</b>
   <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa core: Medusa's own tables, referenced through module links; not owned by Moduler
-  <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Product information: no personal data
+  <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Product information: staff ids, and manufacturer contacts when they are individuals
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Supply: data shared with suppliers (fulfilment fields only)
   <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Promotions and affiliates: personal data
   <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Events, consent and privacy: personal or pseudonymous data
-  <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Orders: personal data
+  <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Orders and subscriptions: personal data
   <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Reviews: personal data
-  <back:#E0F7FA><color:#E0F7FA>MMMM</color></back> Reporting: no personal data
+  <back:#E0F7FA><color:#E0F7FA>MMMM</color></back> Reporting: staff ids only, no customer data
 
   <b>Notation</b>
   *    Mandatory field
   PK   Primary key
   FK   Foreign key
+  secret   Stored hashed or encrypted
 endlegend
 
 @enduml

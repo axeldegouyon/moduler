@@ -30,7 +30,7 @@ As a store developer, I want Moduler as two versioned packages plus a starter st
 
 | | |
 |---|---|
-| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `apps/starter-backend`, `apps/starter-storefront`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, Dittofeed lite, Umami) behind a reverse proxy with TLS; nightly off-server Postgres and ClickHouse backups with a monthly restore test; uptime alerts. |
+| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas shared by both), `packages/payment-paypal` (US-12), `packages/supplier-testkit` (US-16), `apps/starter-backend`, `apps/starter-storefront`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, Dittofeed lite, Umami) behind a reverse proxy with TLS; nightly off-server Postgres and ClickHouse backups with a monthly restore test; uptime alerts. |
 | Security | No secrets in any repo; only `.env.example` committed; registry token scoped read-only in store CI. |
 | Priority | Must |
 | Depends on | – |
@@ -737,7 +737,7 @@ As an operator, I want each product's contribution margin and break-even ROAS an
 
 | | |
 |---|---|
-| Technical | Admin page and scheduled aggregation; ad-platform APIs (Meta Marketing API) for spend can feed the same import. |
+| Technical | Admin page; the P&L is computed on request, never stored, and a scheduled job checks the alert threshold; supplier costs are copied on each supplier order, so past days do not change; ad-platform APIs (Meta Marketing API) for spend can feed the same import. |
 | Security | Admin only; no personal data in the report. |
 | Priority | Should |
 | Depends on | US-18, US-36 |
