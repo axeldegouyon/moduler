@@ -41,9 +41,7 @@ desktop.ini
 
 # AI agent settings
 .claude
-.agent/*
-!.agent/devlog.md
-!.agent/to-do.md
+.agent
 
 # Documentation site
 site/
