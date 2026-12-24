@@ -1,0 +1,18 @@
+# A registry on this machine, to try the packages in a store before they are published. It is
+# empty again once it stops.
+storage: /verdaccio/storage
+auth:
+  htpasswd:
+    file: /verdaccio/storage/htpasswd
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+packages:
+  "@moduler/*":
+    access: $all
+    publish: $authenticated
+    unpublish: $authenticated
+  "**":
+    access: $all
+    proxy: npmjs
+log: { type: stdout, format: pretty, level: warn }

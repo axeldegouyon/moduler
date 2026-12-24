@@ -1,3 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.medusa/
+.next/
+.turbo/
+storybook-static/
+*.tsbuildinfo
+*.tgz
+
+# Tests and reports
+coverage/
+playwright-report/
+test-results/
+.lighthouseci/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs and caches
+*.log
+.cache/
+.eslintcache
+.yalc/
+yalc.lock
+
 # Editors and operating systems
 .idea/
 .vscode/
@@ -9,4 +41,8 @@ desktop.ini
 
 # AI agent settings
 .claude
-.agent
+.agent/*
+!.agent/devlog.md
+
+# Documentation site
+site/

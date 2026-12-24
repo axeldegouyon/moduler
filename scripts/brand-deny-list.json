@@ -1,0 +1,4 @@
+{
+  "description": "Store names, domains, colours and copy that must never appear in the packages. Matching ignores case.",
+  "terms": ["escale", "seriadi"]
+}

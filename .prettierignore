@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.medusa/
+.next/
+.claude/
+.agent/
+coverage/
+storybook-static/
+package-lock.json
+**/migrations/.snapshot-*.json
+
+# Hand-formatted reference documents
+docs/
+site/

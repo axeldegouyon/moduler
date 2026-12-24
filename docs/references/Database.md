@@ -12,6 +12,7 @@ PostgreSQL, the database Medusa runs on.
 |---|---|
 | `product_safety_info` | The safety information of one product |
 | `approved_claim` | A claim about a product, in one locale; shown to customers once approved |
+| `price_day` | The price of a variant in one currency on one day; gives the lowest price of the 30 days before a sale |
 
 ### Supply
 
@@ -45,7 +46,7 @@ PostgreSQL, the database Medusa runs on.
 | `event_outbox` | A commerce event to deliver |
 | `event_delivery` | The delivery of one event to one sink |
 | `webhook_endpoint` | An outgoing webhook destination |
-| `inbound_webhook` | A webhook call received from a supplier or a payment provider, without its content |
+| `inbound_webhook` | A webhook call processed once, from a supplier or a payout provider, without its content |
 | `consent_record` | A consent choice for one purpose |
 | `privacy_request` | A request to export or erase personal data |
 
@@ -75,27 +76,30 @@ PostgreSQL, the database Medusa runs on.
 
 ## Personal Data
 
-| Data | Where | Why we keep it | Deleted when |
-|---|---|---|---|
-| Affiliate's handle, display name, email and payout account | `affiliate` | Identifying, contacting and paying the affiliate | 3 years after the last commission paid; the row stays, anonymized, because `commission_entry` refers to it |
-| Affiliate's commissions and payouts | `commission_entry`, `affiliate_payout` | Accounting records | After 10 years, with the accounting records |
-| Affiliate link on a cart | `cart_attribution` | Crediting the affiliate | With the cart |
-| Affiliate credited for an order | `order_attribution` | Crediting the affiliate | 3 years after the last commission paid |
-| Coupon recipient's email | `issued_coupon` | Issuing the coupon | 90 days after expiry or redemption |
-| Pseudonymous subject id, customer id and event properties | `event_outbox` | Delivering commerce events | 30 days after final delivery |
-| Pseudonymous subject id, customer id and consent choices | `consent_record` | Proof of consent | After 5 years, to confirm with counsel |
-| Hash of the requester's email | `privacy_request` | Proof of compliance | After 3 years |
-| Customer's name and confirmation email | `withdrawal_statement` | Legal proof of the withdrawal | With the order, after its legal retention |
-| Customer's subscription, address reference, Stripe payment method id and mandate | `subscription`, `subscription_renewal` | Renewing the order and proving the mandate | - |
-| Review invitation token, hashed | `review_invite` | Checking the invitation, once per order | 30 days after expiry |
-| Reviewer's display name, title and review text | `review` | Publishing the review, with publish consent | On request, or with the product page |
-| Review photo | `review_photo` | Publishing the review | With the review |
-| Order progress, linked to the customer through the order | `supplier_order`, `order_stage_event` | Fulfilling and tracking the order | With the order, after its legal retention |
-| Error and hold reason, free text that may quote customer data | `supplier_order` | Resolving failed and held orders | With the supplier order |
-| Tracking number and link | `shipment` | Tracking the parcel | With the supplier order |
-| Manufacturer's and responsible person's name and address, when they are individuals | `product_safety_info` | Showing the product's safety information | With the product |
-| Identity of the staff member | `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - |
-| Cause of a day's result, free text that may name a person | `pnl_day_note` | Explaining a day's result | - |
+| Data | Where | Why we keep it | Deleted when | Deleted by |
+|---|---|---|---|---|
+| Affiliate's handle, display name, email and payout account | `affiliate` | Identifying, contacting and paying the affiliate | 3 years after the last commission paid; the row stays, anonymized, because `commission_entry` refers to it | Operator |
+| Affiliate's commissions and payouts | `commission_entry`, `affiliate_payout` | Accounting records | After 10 years, with the accounting records | Operator |
+| Affiliate link on a cart | `cart_attribution` | Crediting the affiliate | 90 days after the visit | Nightly job |
+| Affiliate credited for an order | `order_attribution` | Crediting the affiliate | 3 years after the last commission paid | Operator |
+| Coupon recipient's email | `issued_coupon` | Issuing the coupon | 90 days after expiry | Nightly job, erasure |
+| Pseudonymous subject id, customer id, browser name and event properties | `event_outbox` | Delivering commerce events | After 30 days, once delivered | Nightly job, erasure |
+| Pseudonymous subject id, customer id and consent choices | `consent_record` | Proof of consent | After 5 years, to confirm with counsel; an erasure removes the customer id | Nightly job |
+| Address and content of the emails sent, except those about orders | Medusa `notification` | Showing the operator what was sent | After 30 days | Nightly job, erasure |
+| Hash of the requester's email | `privacy_request` | Proof of compliance | After 3 years | Nightly job |
+| Customer's name and confirmation email | `withdrawal_statement` | Legal proof of the withdrawal | With the order, after its legal retention | Operator |
+| Customer's subscription, address reference, Stripe payment method id and mandate | `subscription`, `subscription_renewal` | Renewing the order and proving the mandate | With its orders, after their legal retention; an erasure cancels it | Operator |
+| Review invitation token, hashed | `review_invite` | Checking the invitation, once per order | 30 days after expiry | Nightly job |
+| Reviewer's display name, title and review text | `review` | Publishing the review, with publish consent | On request | Operator, erasure |
+| Review photo | `review_photo` | Publishing the review | With the review | Operator, erasure |
+| Order progress, linked to the customer through the order | `supplier_order`, `order_stage_event` | Fulfilling and tracking the order | With the order, after its legal retention | Operator |
+| Error and hold reason, free text that may quote customer data | `supplier_order` | Resolving failed and held orders | With the supplier order | Operator |
+| Tracking number and link | `shipment` | Tracking the parcel | With the supplier order | Operator |
+| Manufacturer's and responsible person's name and address, when they are individuals | `product_safety_info` | Showing the product's safety information | With the product | Operator |
+| Identity of the staff member | `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - | - |
+| Cause of a day's result, free text that may name a person | `pnl_day_note` | Explaining a day's result | - | - |
+
+An erasure also anonymizes the customer in Medusa, deletes their open carts, detaches their saved cards at Stripe and deletes their profile in Dittofeed. Orders stay as invoices. No job deletes orders, commissions or affiliates at the end of their legal retention: that is up to the operator.
 
 **Never stored:** saved cards (kept by Stripe), customer details sent to the supplier (shared from the order), inbound webhook content, and EXIF and GPS metadata of review photos.
 
@@ -116,9 +120,11 @@ PostgreSQL, the database Medusa runs on.
 | Rule | Reason |
 |---|---|
 | Each store has its own database | One store's data never mixes with another's |
-| Tables are in third normal form | The same fact is never stored twice and left to diverge |
+| Tables are in third normal form, except `review.product_id`, copied from the order line, which never changes | The same fact is never stored twice and left to diverge |
 | Costs, rates, amounts and payees are copied at the time of the order in `supplier_order`, `supplier_order_line`, `commission_entry` and `affiliate_payout` | A later change of cost or rate does not rewrite past margins and commissions |
-| Keys are surrogate identifiers, except `day` in `pnl_day_note` | Keys stay stable when business data changes |
+| Keys are surrogate identifiers, except `day` in `pnl_day_note`, and the promotion, cart or order that keys `affiliate_promotion`, `issued_coupon`, `cart_attribution` and `order_attribution` | Keys stay stable when business data changes |
+| Medusa adds `created_at`, `updated_at` and `deleted_at` to every table; the diagram shows them only where Moduler reads them | Every row says when it changed |
+| Days are stored as `YYYY-MM-DD` text | A day has no time zone, so it never shifts by one |
 | An email or phone is never a key | Personal data does not spread through references, and can change or be erased |
 | Webhook secrets are encrypted; review tokens and privacy requesters' emails are hashed | A database leak does not expose them in clear text |
 | Medusa entities are reached through module links | Medusa's data is not duplicated |
@@ -126,8 +132,12 @@ PostgreSQL, the database Medusa runs on.
 | Every monetary amount has a `currency_code`, except in `commission_entry` where one code covers all amounts of the row | An amount is never read in the wrong currency |
 | Weights end in `_g`; Medusa's own `product_variant.weight` is in grams | Grams are never confused with another unit |
 | `product_safety_info.product_id` is unique | A product has one set of safety information |
+| `price_day` is unique per variant, currency and day | The lowest prior price is read from one amount per day |
+| `supplier.adapter_key` is unique | Orders placed with a former supplier keep pointing to it |
 | `supplier_order.idempotency_key` is unique | A retry never creates a second supplier order |
-| `inbound_webhook.external_event_id` is unique per `source` | The same webhook is never processed as two events |
+| `supplier_order_line` is unique per supplier order, order line and supplier product, and `withdrawal_statement_line` per statement and order line | A line is never sent or withdrawn twice |
+| The id of a subscription comes from its order line | Two deliveries of the same order event create one subscription |
+| `inbound_webhook.external_event_id` is unique per `source`, and the row is written with the result of the processing | The same webhook is never processed twice, and one that failed can be sent again |
 | `event_delivery` has one row per event, sink and webhook endpoint | A retry only targets the sink that failed, and `event_id` lets a sink drop a repeat |
 | `affiliate.handle` is unique | A handle identifies one affiliate |
 | `affiliate_promotion` is keyed by the promotion | A creator code belongs to one affiliate |
@@ -143,4 +153,4 @@ PostgreSQL, the database Medusa runs on.
 | `supplier_status` is for operators only | Supplier-specific codes do not reach customers |
 | Checkout reads only `shipping_rate` | Checkout does not depend on a supplier being available |
 | Daily P&L is computed from orders, supplier orders and `ad_spend_day`, never stored | The result cannot drift from its sources |
-| `cart_attribution` is deleted with its cart, `review_photo` with its review, and `event_delivery` with its outbox event | No orphaned rows |
+| `review_photo` is deleted with its review, and `event_delivery` with its outbox event | No orphaned rows |

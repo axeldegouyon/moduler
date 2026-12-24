@@ -1,6 +1,6 @@
 @startuml architecture
 ' Moduler at a glance: how a storefront talks to Moduler, and the trust boundaries on the way.
-' Reading order, left to right: browser -> Next.js storefront -> Medusa and Moduler -> payment providers.
+' Reading order, left to right: browser -> Next.js storefront -> Medusa and Moduler -> payment providers and tools.
 ' Arrows show who calls or sends to whom; responses are left out.
 ' Colours follow the layers of the class diagram.
 
@@ -26,44 +26,55 @@ rectangle "Outside the server (TB1: untrusted input)" #FFF3E0 {
 }
 
 rectangle "Store repo" #F3E5F5 {
-  component "Store views (Next.js)\nproduct page: server rendered, cached,\nrevalidated on product events\ncart: per visitor, never cached" as V
+  component "Store views (Next.js)\nproduct page: server rendered, cached,\nrevalidated when the catalog changes\ncart: per visitor, never cached" as V
 }
 
 rectangle "Presentation" #E3F2FD {
-  component "Storefront kit\nhelpers + Medusa JS SDK:\ngetProduct, addItem,\ninitPayment, track" as K
+  component "/api/store (storefront kit)\nthe only API of the browser:\ncart, checkout, account, events\ncart id and session in HttpOnly cookies" as K
   component "Medusa store API\nproducts, carts, payment sessions\npublishable key + cart id in,\nprovider secret key server only" as API
-  component "Moduler API routes\nPOST /store/events" as EVT
-  component "Payment webhooks\nsignature verified, inbox" as WH
+  component "Moduler API routes\nPOST /store/moduler/events" as EVT
+  component "Payment webhooks\nsignature verified" as WH
 }
 
 rectangle "Application and domain" #E8F5E9 {
   component "Medusa modules\nproducts, prices, stock, carts" as MED
-  component "Event outbox\nproduct.viewed, cart.updated\nand other events" as OUT
-  component "Moduler workflows\ncomplete cart once,\ncreate the order" as WF
+  component "Event outbox\nproduct.viewed, order.placed\nand other events" as OUT
+  component "Medusa cart completion\n+ Moduler's step: order.placed\nin the outbox, exactly one order" as WF
+  component "Moduler services\ncapture the payment,\nsend the order to the supplier" as ROUTE
 }
 
 rectangle "Payment providers (TB4)\nStripe: payment intents\nPayPal: orders" as PSP #FFF3E0
+rectangle "Other tools (TB2, TB3)" #FFF3E0 {
+  component "Supplier" as SUP
+  component "Dittofeed: emails\nMeta: with consent" as SINKS
+}
 
 SHOP --> V
 SHOP --> K
 SHOP --> PUI
-V --> K
+V --> API
 K --> API
 K --> EVT
 API --> MED
 API --> PSP
+API --> WF
 EVT --> OUT
 PUI --> PSP
 PSP --> WH
 WH --> WF
-WF --> SHOP
+WF --> OUT
+WF --> ROUTE
+ROUTE --> PSP
+ROUTE --> SUP
+OUT --> SINKS
+SINKS --> SHOP
 
 legend right
   <b>Color</b>
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Outside the server, or data crossing a trust boundary
   <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Store repo: brand views only
   <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Presentation: storefront kit, API routes and webhooks
-  <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Application and domain: Medusa modules and Moduler workflows
+  <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Application and domain: Medusa modules and Moduler services
 endlegend
 
 @enduml

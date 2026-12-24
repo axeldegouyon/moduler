@@ -10,6 +10,22 @@ Moduler lets us open a new EU store by writing only config, products, pages and 
 
 Each store has one supplier in v1, connected exclusively through an API (official or integrated by us). Changing supplier means implementing a new adapter, never changing checkout, the storefront, the order status page or the underlying workflows.
 
+## Status of v1
+
+US-01 to US-44 are built, except for what this table says. Automated tests cover the acceptance criteria that do not need an account at a third party.
+
+| Story | What remains |
+|---|---|
+| US-01 | Publish the packages to the private registry, and time a first store with Stripe's test mode |
+| US-12, US-40, US-44 | Try them with test accounts at Stripe and PayPal: they are tested against simulated answers |
+| US-13, US-30 | Check Meta's test events with a real Pixel |
+| US-25 | Connect an email provider and publish SPF, DKIM and DMARC for each store |
+| US-38 | Try a local method such as Bancontact in Stripe's test mode |
+| US-42 | Write a first real supplier adapter, in a store's project: only the sandbox and the manual queue exist |
+| US-43 | Activate PayPal Payouts and Stripe Connect, then try a payout in test mode |
+
+To confirm with counsel: how long a consent proof is kept (US-10), the withdrawal wording of each country (US-32), and the subscription rules of each market (US-44).
+
 ## User Stories
 
 ### US-01 – Moduler packages, starter and brand-neutral CI
@@ -30,7 +46,7 @@ As a store developer, I want Moduler as two versioned packages plus a starter st
 
 | | |
 |---|---|
-| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas shared by both), `packages/payment-paypal` (US-12), `packages/supplier-testkit` (US-16), `apps/starter-backend`, `apps/starter-storefront`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, Dittofeed lite, Umami) behind a reverse proxy with TLS; nightly off-server Postgres and ClickHouse backups with a monthly restore test; uptime alerts. |
+| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas, supplier port), `packages/payment-paypal` (US-12), `packages/supplier-testkit` (US-16); the starter is its own repository, `moduler-web-template`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, Dittofeed lite, Umami) behind Caddy with TLS; nightly off-server backup of the Postgres databases and uploaded files with a monthly restore test; uptime alerts. ClickHouse, which only holds Dittofeed's event history, is not backed up. |
 | Security | No secrets in any repo; only `.env.example` committed; registry token scoped read-only in store CI. |
 | Priority | Must |
 | Depends on | – |
@@ -63,7 +79,7 @@ As an operator, I want every store hardened by default, so that customer data an
 
 | | |
 |---|---|
-| Technical | Rate limiter middleware, CSP and security headers in the kit, CORS limited to the store origin, bot protection on public forms. |
+| Technical | Rate limiter middleware (per process), CSP and security headers in the kit, a same-origin API route as the browser's only door, bot protection on public forms. |
 | Security | Least-privilege DB user per service; errors never leak stack traces or internal ids. |
 | Priority | Must |
 | Depends on | US-01 |
@@ -95,7 +111,7 @@ As a shopper, I want prices in my currency with VAT included, in my language, so
 
 | | |
 |---|---|
-| Technical | Medusa regions and tax regions seeded from config; i18n in the kit; translation files live in the store repo. |
+| Technical | Medusa regions and tax regions seeded from config; the country chooses the region, and a locale such as `fr-BE` its market; i18n in the kit; interface texts and pages live in the store repo. Product texts are in one language. |
 | Security | None specific. |
 | Priority | Must |
 | Depends on | US-02 |
@@ -147,7 +163,7 @@ As a store developer, I want typed data hooks and server helpers for catalog, ca
 
 | | |
 |---|---|
-| Technical | TypeScript; Next.js server components by default, client components only where the page is interactive; Medusa JS SDK, revalidation on product events, unstyled primitives (cart drawer, price, variant picker) that store views wrap. |
+| Technical | TypeScript; Next.js server components by default, client components only where the page is interactive; `Catalog` on the server and `/api/store` for the browser, in place of the Medusa JS SDK; revalidation when the catalog changes; prices recorded daily in `price_day` for the Omnibus price; unstyled primitives (cart drawer, price, variant picker) that store views compose; budgets checked with `lighthouse`. |
 | Security | Output encoding of all catalog text; no third-party script before consent except Umami. |
 | Priority | Must |
 | Depends on | US-05, US-06 |
@@ -223,7 +239,7 @@ Stripe (Medusa's official provider) and PayPal (Moduler's own provider package) 
 
 | | |
 |---|---|
-| Technical | Official Medusa Stripe provider with automatic payment methods and `paymentMethodConfiguration`; `@moduler/payment-paypal`, a Medusa payment module provider on PayPal's REST Orders API (create, authorize, capture, refund, webhooks), with PayPal's JS SDK buttons in the kit; providers enabled per region from `StoreConfig.payments`; one webhook route per provider; 3-D Secure by Stripe. |
+| Technical | Official Medusa Stripe provider with automatic payment methods and `paymentMethodConfiguration`; `@moduler/payment-paypal`, a Medusa payment module provider on PayPal's REST Orders API (create, authorize, capture, refund, webhooks), with PayPal's JS SDK buttons in the kit; providers enabled per region from `paymentProviders`; money is held at checkout and captured once the order exists; one webhook route per provider; 3-D Secure by Stripe. |
 | Security | Card data never touches our servers (Stripe Elements, PayPal window); webhook signatures verified (Stripe signature, PayPal webhook verification); provider secrets only in the backend environment. |
 | Priority | Must |
 | Depends on | US-11 |
@@ -244,7 +260,7 @@ One event schema, emitted once and fanned out by consent. The outbox makes deliv
 
 | | |
 |---|---|
-| Technical | `EventOutbox` table, `EventDispatcherJob`, `AnalyticsSink` port, `ConsentGuardSink` decorator; browser events from the kit's `track()` post to a store API route and join the same pipeline. |
+| Technical | `event_outbox` table, `EventDispatcher` run every minute, `AnalyticsSink` port, `ConsentGuardSink` decorator; `order.placed` is written in a step of Medusa's cart completion, undone if it fails; browser events from the kit's `track()` go through the storefront's route to the same pipeline, with marketing consent only. |
 | Security | Event schema versioned; allow-listed properties per event. |
 | Priority | Must |
 | Depends on | US-01, US-10 |
@@ -265,7 +281,7 @@ Each store has one supplier in v1. Only suppliers with an order API (official or
 
 | | |
 |---|---|
-| Technical | Only suppliers with an order API are integrated; port methods placeOrder, cancelOrder, getOrderSnapshot, createReturn, fetchCatalog, listShippingMethods, fetchShippingRates, capabilities; `SupplierGatewayRegistry` factory; a Medusa fulfillment module provider exposes the shipping methods and prices (US-18) and delegates fulfilment to the routing workflow. |
+| Technical | Only suppliers with an order API are integrated; the port is in `@moduler/config`: placeOrder, cancelOrder, getOrderSnapshot, createReturn, fetchCatalog, listShippingMethods, fetchShippingRates, verifyCallback, capabilities; `SupplierGatewayRegistry` factory; a Medusa fulfillment module provider exposes the shipping methods and prices (US-18), and `OrderRouting` hands the order off. |
 | Security | Supplier credentials in the secret store; adapters receive only fulfilment fields. |
 | Priority | Must |
 | Depends on | US-02 |
@@ -319,7 +335,7 @@ As the platform, I want each paid order sent to the supplier through the gateway
 
 | | |
 |---|---|
-| Technical | Medusa workflow with compensation; variant-to-supplier-SKU mapping (US-36). |
+| Technical | `OrderRouting` service, safe to repeat: the supplier order and its idempotency key exist before the call, and a job retries every 5 minutes; variant-to-supplier-SKU mapping (US-36). |
 | Security | Full payloads never logged. |
 | Priority | Must |
 | Depends on | US-12, US-14, US-15 |
@@ -339,7 +355,7 @@ As a customer, I want to choose between the shipping methods that can really del
 
 | | |
 |---|---|
-| Technical | `SupplierFulfillmentProvider` returns synced methods in getFulfillmentOptions and prices calculated shipping options in calculatePrice through `ShippingQuoteService` (local rates + `ShippingPricePolicy` strategy from StoreConfig); `ShippingRateSyncJob`; `DeliveryEstimator`. The chosen method's supplier code travels with the order to the adapter. |
+| Technical | `SupplierFulfillmentProvider` returns synced methods in getFulfillmentOptions and prices calculated shipping options in calculatePrice through `ShippingQuoteService` (local rates + `ShippingPricePolicy` strategy from StoreConfig); `SupplierSync`, run daily; delivery estimate in working days. The chosen method's supplier code travels with the order to the adapter. |
 | Security | None specific; rates are not personal data. |
 | Priority | Must |
 | Depends on | US-11, US-14 |
@@ -358,7 +374,7 @@ As a customer, I want a page showing where my order is (received, being prepared
 
 | | |
 |---|---|
-| Technical | `OrderStatusSyncWorkflow`, `WebhookVerifier`, `inbound_webhook` inbox; `OrderStatusPage` in the storefront kit renders an `OrderStatusView` from the store API. |
+| Technical | `OrderStatusSync`, `inbound_webhook` inbox, callback signature checked by the adapter; stages are mirrored to Medusa's fulfilments; `OrderStatusPage` in the storefront kit renders the view of `OrderStatusService`. |
 | Security | Signed links (HMAC, expiry), no order enumeration, rate-limited lookup; page shows first name and city only, never the full address. |
 | Priority | Must |
 | Depends on | US-17, US-18 |
@@ -376,7 +392,7 @@ As a customer, I want to cancel before shipping or return within 14 days, so tha
 
 | | |
 |---|---|
-| Technical | Medusa returns and refunds; `SupplierGateway.createReturn` with manual fallback. |
+| Technical | `OrderChanges` on Medusa returns and refunds; `SupplierGateway.createReturn` with manual fallback. |
 | Security | Refund only to the original payment method. |
 | Priority | Must |
 | Depends on | US-12, US-17 |
@@ -429,7 +445,7 @@ Codes always attribute; links attribute only with marketing consent, because aff
 
 | | |
 |---|---|
-| Technical | Route handler in the kit; attribution stored on the cart at checkout; last-click within the window. |
+| Technical | `/r/{handle}` page and `ReferralNotice`, shown on any page opened with `?ref=`; a code applied before the cart has a product waits for the first one in an `HttpOnly` cookie; attribution stored on the cart; last click within the window. |
 | Security | CNIL: trackers used to bill affiliation require consent; no server-side fingerprinting after a refusal. |
 | Priority | Must |
 | Depends on | US-10, US-22 |
@@ -464,7 +480,7 @@ As a customer, I want order confirmation, shipping, delivery and refund emails, 
 
 | | |
 |---|---|
-| Technical | Medusa notification module provider calling Dittofeed transactional messages; email provider (e.g. Amazon SES or Resend, EU region) configured in Dittofeed. |
+| Technical | Emails about orders are a sink of the event pipeline (US-13); the others go through a Medusa notification provider; both call Dittofeed. `setupDittofeed` creates neutral defaults in English and French and never replaces the store's own. Email provider (e.g. Amazon SES or Resend, EU region) configured in Dittofeed. |
 | Security | SPF, DKIM and DMARC on the store domain; no marketing content in transactional emails. |
 | Priority | Must |
 | Depends on | US-19, US-24 |
@@ -487,7 +503,7 @@ Lifecycle delays (abandoned cart, review request, repurchase, inactivity) are st
 
 | | |
 |---|---|
-| Technical | Scheduled jobs in the plugin; resume link restores the cart; Dittofeed journeys per store. |
+| Technical | Scheduled jobs in the plugin; resume link restores the cart; `setupDittofeed` creates the journeys, stopped until the operator reviews them. |
 | Security | Marketing journeys only for opted-in profiles; one-click unsubscribe. |
 | Priority | Must |
 | Depends on | US-21, US-24 |
@@ -523,7 +539,7 @@ As a customer, I want to review a product I received, so that other shoppers see
 
 | | |
 |---|---|
-| Technical | `ReviewService`, `review_invite`, `review` in the plugin; kit components for display. |
+| Technical | `ReviewDesk`, `review_invite`, `review` in the plugin; kit components for display. The link is issued again at each sending, because only its hash is stored. |
 | Security | Token hashed at rest; display name only; removable on request; no fake or incentivised reviews. |
 | Priority | Must |
 | Depends on | US-19, US-25 |
@@ -540,7 +556,7 @@ As a customer, I want to export or erase my data, so that I stay in control.
 
 | | |
 |---|---|
-| Technical | `PrivacyService`; retention rules from the data model; erase calls on each sink. |
+| Technical | `PrivacyService`; retention rules from the data model; an erasure covers Medusa's customers, open carts, saved cards and sent emails, Dittofeed, the outbox and reviews. Umami holds nothing that identifies a person, so there is nothing to erase there. The confirmation page gives the export at once. |
 | Security | Identity verified before any export or erasure; actions logged without PII. |
 | Priority | Must |
 | Depends on | US-13, US-24 |
@@ -600,7 +616,7 @@ One online function covers cancelling and returning within the period, and is op
 
 | | |
 |---|---|
-| Technical | `WithdrawalWorkflow` and a store API route; `WithdrawalForm` kit component with store-supplied labels; reuses `ReturnWorkflow`. Exceptions to the right (for example a sealed hygiene product unsealed after delivery) are the store's to state before purchase; the statement is still accepted and the operator settles it on receipt. |
+| Technical | `Withdrawals` and store API routes; `WithdrawalPage` kit component with store-supplied labels; reuses `OrderChanges`. A partial withdrawal before dispatch goes to an operator, because suppliers cancel whole orders. Exceptions to the right (for example a sealed hygiene product unsealed after delivery) are the store's to state before purchase; the statement is still accepted and the operator settles it on receipt. |
 | Security | Lookup needs order number and email, or a signed token; a wrong pair gets a neutral message (no order enumeration); rate-limited. The statement is kept for the order's legal retention as proof. |
 | Priority | Must |
 | Depends on | US-19, US-20, US-25 |
@@ -671,7 +687,7 @@ As an operator, I want funnels, journeys, revenue and attribution reports, plus 
 
 | | |
 |---|---|
-| Technical | Umami self-hosted (funnels, journeys, retention, revenue, attribution and replays); one website id per store. |
+| Technical | Umami self-hosted (funnels, journeys, retention, revenue, attribution and replays); one website id per store. Replays and their strict masking are switched on in Umami's own settings. |
 | Security | Replay is beyond the audience-measurement exemption, so it is consent-gated; input masking at the strictest level. |
 | Priority | Should |
 | Depends on | US-10, US-27 |
@@ -688,7 +704,7 @@ As an operator, I want supplier SKUs mapped to our variants with stock and cost,
 
 | | |
 |---|---|
-| Technical | `supplier_product` maps each variant to its supplier SKU; `CatalogSyncJob`. |
+| Technical | `supplier_product` maps each variant to its supplier SKU; `CatalogSync`, run hourly. |
 | Security | None specific. |
 | Priority | Should |
 | Depends on | US-06, US-14 |
@@ -703,7 +719,7 @@ As a returning customer, I want an optional account with order history and reord
 
 | | |
 |---|---|
-| Technical | Medusa customer auth (email and password, or magic link). Saved cards and one-click buying build on the account (US-40). |
+| Technical | Magic link only: customers have no password. Saved cards and one-click buying build on the account (US-40). |
 | Security | No account enumeration on sign-up or reset. |
 | Priority | Should |
 | Depends on | US-11 |
@@ -760,7 +776,7 @@ One-click payments are always customer-initiated: the customer clicks. Charging 
 
 | | |
 |---|---|
-| Technical | Medusa Payment Module account holders and the Stripe provider's saved payment methods (`setup_future_usage` on the payment session, `listPaymentMethods`); store API routes to list and remove saved methods behind customer authentication; `OneClickBuy` kit component; `SavedPaymentMethodService`. |
+| Technical | Medusa Payment Module account holders and the Stripe provider's saved payment methods (`setup_future_usage` on the payment session, `listPaymentMethods`); store API routes to list and remove saved methods behind customer authentication; `OneClickBuy` kit component; `SavedCards`, `AccountCarts` and `CardPayments` services. The cart is the idempotency key. |
 | Security | Card data stays at Stripe; endpoints require customer authentication and check the account holder belongs to the customer; a session older than 30 days asks to sign in again before a one-click payment. |
 | Priority | Should |
 | Depends on | US-12, US-37 |
@@ -821,7 +837,7 @@ One `AffiliatePayoutGateway` interface has two implementations, PayPal Payouts a
 
 | | |
 |---|---|
-| Technical | `AffiliatePayoutGateway` port (onboard, sendPayout, getPayoutStatus, verifyWebhook) with `PayPalPayoutsGateway` (batch payouts) and `StripeConnectGateway` (connected accounts and transfers); `affiliate_payout` table; `AffiliatePayoutWorkflow` and scheduled job; provider webhooks through the `inbound_webhook` inbox (US-19); providers enabled in store config. PayPal Payouts and Stripe Connect must each be activated on the store's own account. |
+| Technical | `AffiliatePayoutGateway` port (onboard, send, getStatus, verifyWebhook) with `PayPalPayoutsGateway` (batch payouts, through the client of `@moduler/payment-paypal`) and `StripeConnectGateway` (connected accounts and transfers); `affiliate_payout` table; `AffiliatePayouts` service and scheduled jobs; provider webhooks through the `inbound_webhook` inbox (US-19); providers enabled in store config. PayPal Payouts and Stripe Connect must each be activated on the store's own account. |
 | Security | No bank or identity data in Moduler: only the PayPal email or Stripe account id is stored, and Stripe runs its own identity checks; portal sign-in by magic link, and an affiliate sees only their own data; changing the payout method needs a new sign-in and is notified by email; webhook signatures verified; who approved each run is recorded. |
 | Priority | Could |
 | Depends on | US-34 |
@@ -846,7 +862,7 @@ Moduler owns the schedule and creates a Medusa order at each renewal, charging t
 
 | | |
 |---|---|
-| Technical | `subscription` and `subscription_renewal` tables; `SubscriptionRenewalJob` and `SubscriptionRenewalWorkflow` with compensation; Stripe off-session payments on the card saved with `setup_future_usage`; idempotency key from subscription id and renewal date; shipping priced from local rates (US-18); events `subscription.created`, `subscription.renewed`, `subscription.payment_failed`, `subscription.paused` and `subscription.cancelled` added to the schema (US-13). |
+| Technical | `subscription` and `subscription_renewal` tables; `Subscriptions` and `SubscriptionRenewals` services, run by a job every 30 minutes; Stripe off-session payments on the card saved with `setup_future_usage`: money is held, then captured with the order; one renewal per subscription and date; shipping priced from local rates (US-18); events `subscription.created`, `subscription.renewed`, `subscription.payment_failed`, `subscription.paused` and `subscription.cancelled` added to the schema (US-13). |
 | Security | Card data stays at Stripe; the mandate (text, version, date) is stored as proof; endpoints check the subscription belongs to the signed-in customer; email links never change or cancel without a valid signed token or sign-in; renewal notice and online cancellation rules for each market to confirm with counsel. |
 | Priority | Could |
 | Depends on | US-12, US-17, US-25, US-40 |

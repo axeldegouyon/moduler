@@ -1,0 +1,27 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "Moduler",
+  "entryPointStrategy": "packages",
+  "entryPoints": ["packages/*"],
+  "readme": "docs/README.md",
+  "projectDocuments": ["docs/guides/*.md", "docs/references/*.md"],
+  "out": "site",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "includeVersion": true,
+  "validation": {
+    "invalidLink": true,
+    "notExported": false,
+    "notDocumented": false
+  },
+  "treatValidationWarningsAsErrors": true,
+  "treatWarningsAsErrors": true,
+  "packageOptions": {
+    "excludeExternals": true,
+    "validation": {
+      "invalidLink": true,
+      "notExported": false,
+      "notDocumented": false
+    }
+  }
+}
