@@ -1,0 +1,237 @@
+import type { InputConfigWithArrayModules } from "@medusajs/framework/types";
+import { assertSecrets, type StoreConfig, storeUrl } from "@moduler/config";
+import { createMailer } from "../integrations";
+import { JsonLogger, type LoggedError } from "../lib/logger";
+import { type ModulerPluginOptions, PLUGIN_NAME } from "../runtime";
+
+type Env = Readonly<Record<string, string | undefined>>;
+type Provider = { resolve: string; id: string; options?: Record<string, unknown> };
+
+export interface ModulerMedusaOptions extends ModulerPluginOptions {
+  env?: Env;
+  /** More payment providers, as Medusa declares them; one with a built-in id replaces it. */
+  paymentProviders?: Provider[];
+  /** Sends an error to the store's error tracker; it holds no personal data. */
+  onError?: (error: LoggedError) => void;
+}
+
+/**
+ * Build the Medusa config of a store. Pass the result to Medusa's `defineConfig`.
+ *
+ * @param options The store config, its supplier adapters and its extra payment providers.
+ * @returns The input of `defineConfig`.
+ * @throws {StoreConfigError} If a secret the config needs is not set; the message names it.
+ */
+export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigWithArrayModules {
+  const { config, supplierAdapters, integrations, env = process.env } = options;
+  const { paymentProviders = [], onError } = options;
+  // An image is built without any secret; the app that starts from it needs them all.
+  const isBuild = process.argv.slice(2).includes("build");
+  if (!isBuild) assertSecrets(config, env);
+  const storefront = storeUrl(config);
+  const adminUrl = env.ADMIN_URL ?? "http://localhost:9000";
+  const redisUrl = env.REDIS_URL;
+  const logger = new JsonLogger(env.LOG_LEVEL, undefined, onError);
+  if (!isBuild && env.NODE_ENV === "production" && config.email.adapterKey === "none") {
+    logger.warn('No email is sent: email.adapterKey is "none"');
+  }
+
+  return {
+    logger: logger as never,
+    projectConfig: {
+      databaseUrl: env.DATABASE_URL,
+      ...(redisUrl && { redisUrl }),
+      ...(env.WORKER_MODE && { workerMode: env.WORKER_MODE as "shared" | "worker" | "server" }),
+      http: {
+        storeCors: storefront,
+        adminCors: adminUrl,
+        authCors: `${storefront},${adminUrl}`,
+        jwtSecret: env.JWT_SECRET,
+        cookieSecret: env.COOKIE_SECRET,
+        // Customers and affiliates sign in with an email link only, so their email is verified.
+        authMethodsPerActor: { user: ["emailpass"], customer: [], affiliate: [] },
+      },
+    },
+    // The admin is served by the backend itself, whatever its address.
+    admin: { disable: env.DISABLE_ADMIN === "true", backendUrl: "/" },
+    plugins: [{ resolve: PLUGIN_NAME, options: { config, supplierAdapters, integrations } }],
+    modules: [
+      {
+        resolve: "@medusajs/medusa/auth",
+        options: {
+          providers: [{ resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" }],
+          // Operators must have a second factor; its secrets are encrypted at rest.
+          mfa: { encryption_key: env.MODULER_ENCRYPTION_KEY },
+        },
+      },
+      {
+        resolve: "@medusajs/medusa/fulfillment",
+        dependencies: ["supply"],
+        options: {
+          providers: [
+            {
+              resolve: `${PLUGIN_NAME}/providers/supplier-fulfillment`,
+              id: "supplier",
+              options: { config },
+            },
+          ],
+        },
+      },
+      {
+        resolve: "@medusajs/medusa/file",
+        options: { providers: [fileProvider(storefront, env)] },
+      },
+      {
+        resolve: "@medusajs/medusa/payment",
+        options: {
+          providers: [
+            ...builtInPayments(config, env).filter(
+              (builtIn) => !paymentProviders.some((provider) => provider.id === builtIn.id),
+            ),
+            ...paymentProviders,
+          ],
+        },
+      },
+      {
+        resolve: "@medusajs/medusa/notification",
+        options: { providers: notificationProviders(options, env) },
+      },
+      { resolve: "@medusajs/medusa/translation" },
+      ...(redisUrl ? redisModules(redisUrl) : []),
+    ],
+  } as InputConfigWithArrayModules;
+}
+
+/** @param config The store config. @param env The secrets. @returns Stripe and PayPal, when enabled. */
+function builtInPayments(config: StoreConfig, env: Env): Provider[] {
+  const { stripe, paypal } = config.payments;
+  return [
+    ...(stripe
+      ? [
+          {
+            resolve: "@medusajs/medusa/payment-stripe",
+            id: "stripe",
+            options: {
+              apiKey: env[stripe.secretKeyEnv],
+              webhookSecret: env[stripe.webhookSecretEnv],
+              automaticPaymentMethods: true,
+              capture: true,
+              paymentMethodConfiguration: stripe.paymentMethodConfiguration,
+            },
+          },
+        ]
+      : []),
+    ...(paypal
+      ? [
+          {
+            resolve: "@moduler/payment-paypal",
+            id: "paypal",
+            options: {
+              clientId: paypal.clientId,
+              clientSecret: env[paypal.secretEnv],
+              webhookId: env[paypal.webhookIdEnv],
+              environment: paypal.environment,
+            },
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * Choose where pictures are kept: a bucket when one is set, otherwise the server's disk,
+ * whose pictures the storefront serves under `/static`.
+ *
+ * @param storeUrl The store's address.
+ * @param env The environment.
+ * @returns The file provider.
+ */
+function fileProvider(storeUrl: string, env: Env): Provider {
+  if (!env.S3_BUCKET) {
+    return {
+      resolve: "@medusajs/medusa/file-local",
+      id: "local",
+      options: { backend_url: `${storeUrl}/static` },
+    };
+  }
+  return {
+    resolve: "@medusajs/medusa/file-s3",
+    id: "s3",
+    options: {
+      bucket: env.S3_BUCKET,
+      region: env.S3_REGION,
+      endpoint: env.S3_ENDPOINT,
+      file_url: env.S3_FILE_URL,
+      access_key_id: env.S3_ACCESS_KEY_ID,
+      secret_access_key: env.S3_SECRET_ACCESS_KEY,
+    },
+  };
+}
+
+/**
+ * Choose how notifications leave Medusa.
+ *
+ * @param options The store config and the adapters it installs.
+ * @param env The secrets.
+ * @returns The feed of the admin, and the store's mailer.
+ */
+function notificationProviders(
+  { config, integrations }: ModulerPluginOptions,
+  env: Env,
+): Provider[] {
+  const local = (channels: string[]) => ({
+    resolve: "@medusajs/medusa/notification-local",
+    id: "local",
+    options: { name: "local", channels },
+  });
+  // Without a mailer, as in development, emails are recorded in the admin and not sent.
+  if (config.email.adapterKey === "none") return [local(["feed", "email"])];
+  return [
+    local(["feed"]),
+    {
+      resolve: `${PLUGIN_NAME}/providers/mailer-notification`,
+      id: "mailer",
+      options: {
+        channels: ["email"],
+        createMailer: () => createMailer({ config, env }, integrations),
+      },
+    },
+  ];
+}
+
+/** @param redisUrl The address of Redis. @returns The modules that share state through it. */
+function redisModules(redisUrl: string) {
+  return [
+    {
+      resolve: "@medusajs/medusa/caching",
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/caching-redis",
+            id: "caching-redis",
+            is_default: true,
+            options: { redisUrl },
+          },
+        ],
+      },
+    },
+    { resolve: "@medusajs/medusa/event-bus-redis", options: { redisUrl } },
+    {
+      resolve: "@medusajs/medusa/workflow-engine-redis",
+      options: { redis: { redisUrl } },
+    },
+    {
+      resolve: "@medusajs/medusa/locking",
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/medusa/locking-redis",
+            id: "locking-redis",
+            is_default: true,
+            options: { redisUrl },
+          },
+        ],
+      },
+    },
+  ];
+}

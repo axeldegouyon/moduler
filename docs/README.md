@@ -4,6 +4,14 @@
 
 | Guide | Content |
 | --- | --- |
+| [Open a store](guides/open-a-store.md) | From the starter to a store of your brand that takes payments |
+| [Change the settings](guides/settings.md) | Environment variables, languages, several stores with the same images |
+| [Connect a supplier](guides/supplier-adapter.md) | Write, test and install a supplier adapter |
+| [Add a payment provider](guides/payment-provider.md) | A provider other than Stripe and PayPal |
+| [Emails and campaigns](guides/emails.md) | SMTP, Dittofeed or another service; texts and campaigns |
+| [Analytics and advertising](guides/analytics.md) | Umami, replays, Meta, another tool, outgoing webhooks |
+| [Run a store](guides/operations.md) | Server, updates, backups, monitoring, operators, how long data is kept |
+| [Change and release Moduler](guides/release-moduler.md) | Checks, local trial, publication of the packages |
 
 ## References
 

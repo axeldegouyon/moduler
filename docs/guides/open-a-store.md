@@ -1,0 +1,70 @@
+# Open a store
+
+You get a store that takes a test order on your computer, then replace what is specific to your brand.
+
+## Before you start
+
+- Node.js 22.23.4 or later, Docker, and a copy of the `moduler-web-template` repository.
+- An npm token that can read the private `@moduler` packages, in `~/.npmrc`: `//registry.npmjs.org/:_authToken=<token>`.
+
+## 1. Run the store
+
+```sh
+npm ci
+npm run setup      # writes .env, with random secrets
+npm run services   # starts PostgreSQL in Docker
+npm run migrate
+npm run seed       # regions, shipping, catalog, public key
+npm run dev
+```
+
+The storefront is on <http://localhost:3000> and the admin on <http://localhost:9000/app>. Orders are placed without money and sent to a simulated supplier.
+
+To read the emails the store sends, run a test mailbox such as Mailpit and point the [SMTP settings](emails.md) to it.
+
+Create your operator account, then set up a second factor in your profile: the admin stays closed without one.
+
+```sh
+npx -w backend medusa user --email you@example.com --password "at least 12 characters"
+```
+
+## 2. Make it yours
+
+| What | Where |
+|---|---|
+| Name, domain, legal entity, regions, languages, delays, options | `store/store.config.ts` |
+| Products, categories, bundles, prices, safety information | `store/catalog.json`, then `npm run seed` |
+| Pages, including the seven legal pages in every language | `store/content/<language>/*.mdx` |
+| Interface texts | `store/messages/<language>.ts` |
+| Colours, type, spacing, radius | `apps/storefront/src/theme/tokens.css` |
+| Pictures | `apps/storefront/public/images/` |
+| Page layouts | `apps/storefront/src/app/` |
+
+Every setting of `store/store.config.ts` can also come from an environment variable: see [Change the settings](settings.md).
+
+The backend and the storefront refuse to start when a setting or a secret is missing, and name it. The storefront's build fails when a legal page is missing in a language or a page is wrong.
+
+Running `npm run seed` again changes only what differs, by handle and SKU. Have the legal texts checked by counsel: those of the starter are samples.
+
+## 3. Take real payments
+
+1. In `store/store.config.ts`, fill in `payments.stripe`, `payments.paypal` or both, and list them in `paymentProviders` of each region in place of `system`. The variables `STORE_PAYMENTS_…` do the same.
+2. Set their secrets in `.env`. The names are in `.env.example`.
+3. Create the webhooks at the providers. They reach the admin's address:
+
+| Provider | Address | Events |
+|---|---|---|
+| Stripe | `/hooks/payment/stripe_stripe` | `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.payment_failed` |
+| PayPal | `/hooks/payment/paypal_paypal` | `CHECKOUT.ORDER.APPROVED`, `PAYMENT.AUTHORIZATION.CREATED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED` |
+| Stripe Connect, for affiliate payouts | `/hooks/moduler/payouts/stripe` | `account.updated`, `transfer.reversed` |
+| PayPal Payouts, for affiliate payouts | `/hooks/moduler/payouts/paypal` | `PAYMENT.PAYOUTS-ITEM.*` |
+
+4. Place an order with the provider's test account before you use live keys.
+
+## 4. Connect the supplier
+
+The sandbox supplier is for development only. Write an adapter with the [supplier guide](supplier-adapter.md), or set `supplier.adapterKey` to `manual`: every order then waits in the admin for an operator to place it by hand.
+
+## 5. Go live
+
+Follow the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. A store sends no email until `email.adapterKey` is set: customers get no confirmation and cannot sign in.

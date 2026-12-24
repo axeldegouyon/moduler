@@ -1,0 +1,85 @@
+{
+  "name": "@moduler/medusa-plugin",
+  "version": "1.0.0",
+  "description": "Moduler commerce engine as a Medusa plugin.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    ".medusa/server"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./workflows": "./.medusa/server/src/workflows/index.js",
+    "./.medusa/server/src/modules/*": "./.medusa/server/src/modules/*/index.js",
+    "./modules/*": "./.medusa/server/src/modules/*/index.js",
+    "./providers/*": "./.medusa/server/src/providers/*/index.js",
+    "./admin": {
+      "import": "./.medusa/server/src/admin/index.mjs",
+      "require": "./.medusa/server/src/admin/index.js",
+      "default": "./.medusa/server/src/admin/index.js"
+    },
+    "./*": "./.medusa/server/src/*.js"
+  },
+  "keywords": [
+    "medusa-plugin",
+    "medusa-v2"
+  ],
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "medusa plugin:build",
+    "typecheck": "tsc -p tsconfig.check.json && tsc --noEmit -p src/admin",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --forceExit",
+    "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:integration": "TEST_TYPE=integration NODE_OPTIONS=--experimental-vm-modules jest --forceExit",
+    "db:generate": "medusa plugin:db:generate",
+    "test:http": "TEST_TYPE=http NODE_OPTIONS=--experimental-vm-modules jest --forceExit"
+  },
+  "dependencies": {
+    "@moduler/config": "1.0.0",
+    "@moduler/payment-paypal": "1.0.0",
+    "nodemailer": "11.1.0",
+    "sharp": "0.35.6"
+  },
+  "peerDependencies": {
+    "@medusajs/admin-sdk": "2.25.3",
+    "@medusajs/cli": "2.25.3",
+    "@medusajs/framework": "2.25.3",
+    "@medusajs/icons": "2.25.3",
+    "@medusajs/medusa": "2.25.3",
+    "@medusajs/ui": "4.3.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@medusajs/admin-sdk": "2.25.3",
+    "@medusajs/cli": "2.25.3",
+    "@medusajs/framework": "2.25.3",
+    "@medusajs/icons": "2.25.3",
+    "@medusajs/medusa": "2.25.3",
+    "@medusajs/ui": "4.3.10",
+    "@medusajs/test-utils": "2.25.3",
+    "@swc/core": "1.16.32",
+    "@swc/jest": "0.2.39",
+    "@types/jest": "30.0.0",
+    "@types/nodemailer": "8.0.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "jest": "30.5.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yalc": "1.0.0-pre.53",
+    "ts-node": "10.9.2",
+    "@moduler/supplier-testkit": "1.0.0"
+  },
+  "typedocOptions": {
+    "entryPoints": [
+      "src/config/medusa.ts",
+      "src/services/store/seed.ts",
+      "src/integrations.ts"
+    ]
+  }
+}

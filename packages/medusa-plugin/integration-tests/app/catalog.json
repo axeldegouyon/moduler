@@ -1,0 +1,95 @@
+{
+  "attributes": [{ "key": "materials", "label": "Materials", "type": "list" }],
+  "categories": [
+    { "handle": "tableware", "name": "Tableware" },
+    {
+      "handle": "cups",
+      "name": "Cups",
+      "parent": "tableware",
+      "translations": { "fr": { "name": "Tasses" } }
+    }
+  ],
+  "words": { "fr": { "Mug": "Tasse" } },
+  "products": [
+    {
+      "handle": "sample-mug",
+      "title": "Sample mug",
+      "categories": ["cups"],
+      "attributes": { "materials": ["stoneware"] },
+      "translations": {
+        "fr": { "title": "Tasse d'exemple", "attributes": { "materials": ["grès"] } }
+      },
+      "subscribable": true,
+      "safety": {
+        "manufacturerName": "Sample Maker",
+        "manufacturerAddress": "2 Example Road, Lyon",
+        "manufacturerCountry": "fr",
+        "identifier": "MUG-2026",
+        "warnings": { "en": "Hot content.", "fr": "Contenu chaud." }
+      },
+      "claims": [
+        { "locale": "en", "text": "Dishwasher safe", "evidence": "TEST-1" },
+        { "locale": "en", "text": "Unbreakable" }
+      ],
+      "variants": [
+        {
+          "sku": "MUG",
+          "title": "Mug",
+          "weightG": 300,
+          "prices": { "eur": 20 },
+          "tiers": [
+            { "from": 2, "prices": { "eur": 18 } },
+            { "from": 3, "prices": { "eur": 16 } }
+          ],
+          "supplier": { "sku": "S-MUG", "unitCost": 4, "currency": "eur" },
+          "stock": 50
+        }
+      ]
+    },
+    {
+      "handle": "sample-set",
+      "title": "Sample set",
+      "categories": ["tableware"],
+      "safety": {
+        "manufacturerName": "Sample Maker",
+        "manufacturerAddress": "2 Example Road, Lyon",
+        "manufacturerCountry": "fr",
+        "identifier": "SET-2026",
+        "warnings": { "en": "Hot content.", "fr": "Contenu chaud." }
+      },
+      "variants": [
+        {
+          "sku": "SET",
+          "title": "Set",
+          "prices": { "eur": 45 },
+          "components": [
+            { "sku": "MUG", "quantity": 2 },
+            { "sku": "BOWL", "quantity": 1 }
+          ]
+        }
+      ]
+    },
+    {
+      "handle": "sample-bowl",
+      "title": "Sample bowl",
+      "categories": ["tableware"],
+      "safety": {
+        "manufacturerName": "Sample Maker",
+        "manufacturerAddress": "2 Example Road, Lyon",
+        "manufacturerCountry": "fr",
+        "identifier": "BOWL-2026",
+        "warnings": { "en": "None.", "fr": "Aucun." }
+      },
+      "variants": [
+        {
+          "sku": "BOWL",
+          "title": "Bowl",
+          "weightG": 500,
+          "prices": { "eur": 25 },
+          "supplier": { "sku": "S-BOWL", "unitCost": 6, "currency": "eur" },
+          "stock": 20
+        }
+      ]
+    }
+  ]
+}
