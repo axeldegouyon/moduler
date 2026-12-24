@@ -171,12 +171,12 @@ export class AffiliatePayouts {
     }
     const affiliate = await affiliates.retrieveAffiliate(affiliateId);
     const sameProvider = affiliate.payout_provider === method.provider;
+    const given = method.provider === "PAYPAL" ? method.email?.trim().toLowerCase() : undefined;
     const { account, ready, url } = await gateway.onboard(
       {
         id: affiliate.id,
         email: affiliate.contact_email,
-        account:
-          method.email?.trim().toLowerCase() ?? (sameProvider ? affiliate.payout_account : null),
+        account: given ?? (sameProvider ? affiliate.payout_account : null),
       },
       `${links.storeUrl}/${locale}/affiliates`,
     );

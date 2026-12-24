@@ -10,6 +10,7 @@ Install the provider's Medusa package, or write one on Medusa's `AbstractPayment
 modulerMedusaConfig({
   config,
   supplierAdapters,
+  integrations,
   onError: reportError,
   paymentProviders: [
     { resolve: "medusa-payment-sample", id: "sample", options: { apiKey: process.env.SAMPLE_KEY } },
@@ -43,8 +44,8 @@ Write a client component that receives `PaymentRendererProps`, and give it to `S
 | `finish()` | Places the order once the provider has accepted the payment |
 | `returnUrl` | Where a bank sends the customer back |
 
-Load the provider's script inside the component, so that it loads only at the payment step. Then allow its origins in `apps/storefront/next.config.ts`, or the browser blocks it:
+Load the provider's script inside the component, so that it loads only at the payment step. Then allow its origins in `apps/storefront/src/proxy.ts`, or the browser blocks it:
 
 ```ts
-securityHeaders(config, { isDevelopment, imageHosts, paymentOrigins: ["https://js.example.com"] });
+storeProxy(settings, { isDevelopment, imageHosts, paymentOrigins: ["https://js.example.com"] });
 ```

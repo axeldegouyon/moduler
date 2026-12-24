@@ -11,7 +11,12 @@ export interface ForwardedRoute {
   form?: boolean;
   /** The cart id is added to the body, from its cookie. */
   withCart?: boolean;
+  /** Largest body in bytes, when the usual limit is too small. */
+  maxBody?: number;
 }
+
+/** The photos of an order's reviews, encoded as text. */
+const PHOTOS_BODY = 60_000_000;
 
 const post = (to: string, options: Partial<ForwardedRoute> = {}): ForwardedRoute => ({
   method: "POST",
@@ -31,7 +36,7 @@ export const FORWARDED_ROUTES: Readonly<Record<string, ForwardedRoute>> = {
   "POST order-status": post("order-status"),
   "POST withdrawals": post("withdrawals"),
   "POST withdrawals/lookup": post("withdrawals/lookup"),
-  "POST reviews": post("reviews"),
+  "POST reviews": post("reviews", { maxBody: PHOTOS_BODY }),
   "POST reviews/lookup": post("reviews/lookup"),
   "POST privacy-requests": post("privacy-requests", { form: true }),
   "POST privacy-requests/confirm": post("privacy-requests/confirm"),

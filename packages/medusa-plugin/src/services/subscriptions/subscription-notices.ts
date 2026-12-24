@@ -1,13 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { EmailTemplate, StoreConfig } from "@moduler/config";
 import { moneyText } from "../../lib/money";
 import { subjectOf } from "../../lib/subject";
-import type { Emails, EmailTemplate } from "../notifications/emails";
+import type { Emails } from "../notifications/emails";
 import type { SignedLinks } from "../orders/order-links";
 import type { SubscriptionRecord } from "./subscriptions";
-
-const LINK_DAYS = 30;
 
 /** Writes to customers about their subscriptions. */
 export class SubscriptionNotices {
@@ -16,7 +14,7 @@ export class SubscriptionNotices {
     private readonly container: MedusaContainer,
     private readonly emails: Pick<Emails, "send">,
     private readonly links: SignedLinks,
-    private readonly config: Pick<StoreConfig, "identity" | "defaultLocale">,
+    private readonly config: Pick<StoreConfig, "identity" | "defaultLocale" | "links">,
   ) {}
 
   /**
@@ -47,7 +45,13 @@ export class SubscriptionNotices {
         store_name: this.config.identity.name,
         first_name: customer.first_name,
         items: [
-          { title: await this.titleOf(subscription.variant_id), quantity: subscription.quantity },
+          {
+            title:
+              (await this.titlesOf([subscription.variant_id], locale)).get(
+                subscription.variant_id,
+              ) ?? "",
+            quantity: subscription.quantity,
+          },
         ],
         amount,
         amount_text: moneyText(amount, subscription.currency_code, locale),
@@ -59,7 +63,7 @@ export class SubscriptionNotices {
           "subscription",
           "subscription",
           subscription.id,
-          LINK_DAYS,
+          this.config.links.subscriptionDays,
         ),
         ...extra,
       },
@@ -67,18 +71,23 @@ export class SubscriptionNotices {
   }
 
   /**
-   * Name a product.
+   * Name products.
    *
-   * @param variantId A variant.
-   * @returns The title of its product.
+   * @param variantIds Variants.
+   * @param locale The language of the names.
+   * @returns The title of the product of each variant.
    */
-  async titleOf(variantId: string): Promise<string> {
-    const { data } = await this.container.resolve(ContainerRegistrationKeys.QUERY).graph({
-      entity: "variant",
-      fields: ["product.title"],
-      filters: { id: variantId },
-    });
-    return data[0]?.product?.title ?? "";
+  async titlesOf(variantIds: string[], locale: string): Promise<ReadonlyMap<string, string>> {
+    if (variantIds.length === 0) return new Map();
+    const { data } = await this.container.resolve(ContainerRegistrationKeys.QUERY).graph(
+      {
+        entity: "variant",
+        fields: ["id", "product.id", "product.title"],
+        filters: { id: [...new Set(variantIds)] },
+      },
+      { locale },
+    );
+    return new Map(data.map((variant) => [variant.id, variant.product?.title ?? ""]));
   }
 
   /**

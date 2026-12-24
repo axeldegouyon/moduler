@@ -1,8 +1,13 @@
-import { en } from "./en";
-import { fr } from "./fr";
-import { type DefaultEmailName, EMAIL_MODELS, type EmailCopies, type EmailCopy } from "./models";
-
-const COPIES: Readonly<Record<string, EmailCopies>> = { en, fr };
+import {
+  copiesFor,
+  type DefaultEmailName,
+  EMAIL_MODELS,
+  type EmailCopies,
+  type EmailCopy,
+  escapeHtml,
+  optionalOf,
+  PLACEHOLDER,
+} from "../../services/notifications/default-emails";
 
 /** The user property of Dittofeed that holds the event an email is about. */
 export const EVENT_PROPERTY = "event";
@@ -16,9 +21,10 @@ export interface RenderedEmail {
   body: string;
 }
 
-interface Sender {
+export interface Sender {
   storeName: string;
   storeUrl: string;
+  fromAddress: string;
   supportEmail: string;
   locales: readonly string[];
   defaultLocale: string;
@@ -37,7 +43,7 @@ const FILTERS: Readonly<Record<string, string>> = {
  * @returns The Liquid.
  */
 function fill(text: string, isHtml: boolean): string {
-  return text.replace(/\{(\w+)\??(?:\|(\w+))?\}/g, (_match, name: string, filter?: string) => {
+  return text.replace(PLACEHOLDER, (_match, name: string, filter?: string) => {
     const filters = [filter && FILTERS[filter], isHtml && "escape | newline_to_br"];
     return `{{ ${[`e.${name}`, ...filters.filter(Boolean)].join(" | ")} }}`;
   });
@@ -57,7 +63,7 @@ function branches(
   write: (copy: EmailCopy, labels: EmailCopies["labels"]) => string,
 ): string {
   const localized = (locale: string) => {
-    const copies = COPIES[locale.split("-")[0]] ?? en;
+    const copies = copiesFor(locale);
     const copy = copies[name];
     if (!Array.isArray(copy)) return write(copy as EmailCopy, copies.labels);
     const steps = (copy as EmailCopy[]).map(
@@ -74,7 +80,7 @@ function branches(
 
 /** @param line A line of an email. @returns Its MJML, shown only when its optional value exists. */
 function paragraph(line: string): string {
-  const optional = /\{(\w+)\?/.exec(line)?.[1];
+  const optional = optionalOf(line);
   const content = text(fill(line, true));
   return optional ? `{% if e.${optional} %}${content}{% endif %}` : content;
 }
@@ -121,7 +127,7 @@ export function renderEmail(name: DefaultEmailName, sender: Sender): RenderedEma
     ].join("");
   });
   return {
-    from: sender.supportEmail,
+    from: sender.fromAddress,
     name: sender.storeName,
     replyTo: replyTo ? `{{ user.${EVENT_PROPERTY}.${replyTo} }}` : sender.supportEmail,
     subject: `${setup}${branches(name, sender, (copy) => fill(copy.subject, false))}`,
@@ -142,9 +148,4 @@ export function renderEmail(name: DefaultEmailName, sender: Sender): RenderedEma
   </mj-body>
 </mjml>`,
   };
-}
-
-/** @param value A text of the store config. @returns It, safe inside HTML. */
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

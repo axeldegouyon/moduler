@@ -5,7 +5,7 @@ One server runs one store: `compose.yaml` starts the apps, the database, Redis a
 ## Put it online
 
 1. Point the four names of `.env` (`STORE_ADDRESS`, `ADMIN_ADDRESS`, `STATS_ADDRESS`, `MARKETING_ADDRESS`) to the server. Open ports 80 and 443 only.
-2. Set `identity.domain` in `store/store.config.ts` to `STORE_ADDRESS`, and choose what runs with `COMPOSE_PROFILES`: `analytics,marketing,monitoring,backup`.
+2. Choose what runs beside the store with `COMPOSE_PROFILES`: `analytics,marketing,monitoring,backup`. `STORE_ADDRESS` also becomes the domain of the store config.
 3. Run `npm run setup` on the server, fill in `.env`, then:
 
 ```sh
@@ -30,7 +30,12 @@ The `migrate` service updates the database before the apps start. Renovate propo
 
 ## Backups
 
-With the `backup` profile, the databases and the uploaded files are sent every night at 02:30 UTC to `RESTIC_REPOSITORY`, encrypted. Choose a place outside the server. Backups are kept 14 days, 8 weeks and 12 months. The last one is restored and checked on the first of each month.
+With the `backup` profile, the databases and the uploaded files are sent every night to `RESTIC_REPOSITORY`, encrypted. Choose a place outside the server. The last backup is restored and checked on the first of each month.
+
+| Variable | Default | Use |
+|---|---|---|
+| `BACKUP_AT` | `02:30` | Time of the backup, in UTC |
+| `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY`, `BACKUP_KEEP_MONTHLY` | 14, 8, 12 | How many backups are kept |
 
 ```sh
 docker compose exec backup backup now
@@ -51,16 +56,29 @@ The history of emails and events in ClickHouse is not backed up. Dittofeed's tem
 
 ## Watch
 
-- **Uptime.** The `monitoring` profile checks the storefront, the backend, the callbacks and the nightly backup, and emails `ALERT_TO`. Its page is not public: `ssh -L 8080:localhost:8080 <server>`, then <http://localhost:8080>.
+- **Uptime.** The `monitoring` profile checks the storefront, the backend, the callbacks and the nightly backup, and emails `ALERT_TO` through the SMTP server of `STORE_EMAIL_SMTP_HOST`, which needs its variables even when Dittofeed sends the store's emails. Its page is not public: `ssh -L 8080:localhost:8080 <server>`, then <http://localhost:8080>.
 - **Errors.** Set `SENTRY_DSN` to send the errors to Sentry or a compatible tool. Personal data is removed first.
-- **Alerts of the store.** An order that cannot reach the supplier, a rate that jumps or a margin that falls appears in the admin's notifications, and by email once Dittofeed runs.
+- **Alerts of the store.** An order that cannot reach the supplier, a rate that jumps or a margin that falls appears in the admin's notifications, and by email once the store sends emails.
 - **Logs.** `docker compose logs backend worker`. They hold no personal data. To keep them 30 days, set `LOG_DRIVER=journald` in `.env` and `MaxRetentionSec=30day` in `/etc/systemd/journald.conf`.
 
 ## Operators
 
-- A forgotten password: the sign-in page of the admin sends a link, once Dittofeed runs.
+- A forgotten password: the sign-in page of the admin sends a link, once the store sends emails.
 - A lost second factor: use a recovery code. Without one, delete the user and create a new one with `medusa user`.
 - Moduler logs who changed what in its own screens: search the logs for `Admin change`.
+
+## How long data is kept
+
+A job deletes expired data every night. The periods are in `retention` in the store config, or in the variables `STORE_RETENTION_…`.
+
+Orders are kept until you decide otherwise. To delete them at the end of their legal retention:
+
+```sh
+STORE_RETENTION_ORDERS_AUTOMATIC=true
+STORE_RETENTION_ORDERS_YEARS=10
+```
+
+An order goes that many full years after its last change, with its payments, returns, withdrawals, reviews and supplier orders. The guest customer behind it goes too when nothing else refers to them. Commissions stay. **A deleted order cannot be brought back, except from a backup**: check the period of your country with an accountant first. Ten years is the French rule for accounting records.
 
 ## Pictures and exports
 
@@ -71,6 +89,6 @@ Without a bucket, uploaded pictures stay on the server and the storefront serves
 | Limit | What to do |
 |---|---|
 | The rate limiter counts in one process | Run one `backend`, or limit the requests in Caddy |
-| Visitors behind one address share a limit | Raise `security.requestsPerMinute` in the store config. Two runs of `npm run e2e` within a minute also reach it |
+| Visitors behind one address share a limit | Raise `STORE_SECURITY_REQUESTS_PER_MINUTE`. Two runs of `npm run e2e` within a minute also reach it |
 | The sandbox supplier lives in the memory of one process | Use it in development only |
 | Several stores never share a stack | Run one server or one Compose project per store |

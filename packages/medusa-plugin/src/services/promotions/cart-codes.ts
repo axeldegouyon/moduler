@@ -63,7 +63,8 @@ export class CartCodes {
     const spent = isSpent(budget?.limit, budget?.used);
     const { limit, used } = promotion as { limit?: number | null; used?: number };
     if (spent || isSpent(limit, used)) return "USED_UP";
-    if (!(await this.isAllowedFor([promotion.id], cart.email))) return "OTHER_EMAIL";
+    // Before checkout a cart has no email yet; the code is checked again with the order.
+    if (cart.email && !(await this.isAllowedFor([promotion.id], cart.email))) return "OTHER_EMAIL";
 
     const current = manualCodes(cart);
     if (current.includes(promotion.code!)) return null;
@@ -89,13 +90,13 @@ export class CartCodes {
    * Tell whether an email may use promotions bound to a person.
    *
    * @param promotionIds The promotions.
-   * @param email The email of the cart; unknown emails are accepted until checkout.
-   * @returns False when one of them belongs to someone else.
+   * @param email The email of the cart, if it is known.
+   * @returns False when one of them belongs to someone else, or to nobody known yet.
    */
   async isAllowedFor(promotionIds: string[], email: string | null): Promise<boolean> {
-    if (promotionIds.length === 0 || !email) return true;
+    if (promotionIds.length === 0) return true;
     const issued = await this.coupons.listIssuedCoupons({ promotion_id: promotionIds });
-    return issued.every((coupon) => coupon.recipient_email === email.trim().toLowerCase());
+    return issued.every((coupon) => coupon.recipient_email === email?.trim().toLowerCase());
   }
 
   /** @param cartId The cart. @param codes The only codes it keeps. */

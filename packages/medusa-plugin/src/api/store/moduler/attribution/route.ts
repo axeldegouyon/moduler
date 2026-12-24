@@ -13,8 +13,8 @@ const schema = z.strictObject({
 /** Credit a cart to the affiliate whose link was followed, only with marketing consent. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { cart_id, handle, subject_id } = parseInput(schema, req.body);
-  const { affiliates, eventStore, config } = getRuntime(req.scope);
-  const consented = await eventStore.allows({ subjectId: subject_id }, "MARKETING");
+  const { affiliates, consent, config } = getRuntime(req.scope);
+  const consented = await consent.allows({ subjectId: subject_id }, "MARKETING");
   if (config.flags.affiliates && consented) {
     const [affiliate] = await affiliates.listAffiliates({ handle, status: "ACTIVE" });
     if (affiliate) await affiliates.attributeCart(cart_id, affiliate.id, "LINK");

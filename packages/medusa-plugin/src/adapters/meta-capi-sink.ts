@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
-import type { EventName } from "@moduler/config";
-import type { DeliveryResult } from "../modules/events/domain/delivery";
-import type { AnalyticsSink, ContactResolver, OutboundEvent } from "../services/events/ports";
+import type {
+  ContactResolver,
+  DeliveryResult,
+  EventName,
+  EventSink,
+  OutboundEvent,
+} from "@moduler/config";
 
-const API_VERSION = "v27.0";
 const TIMEOUT_MS = 10_000;
 
 /** Meta's name for each event it receives; no other event is ever sent. */
-export const META_EVENTS: Partial<Record<EventName, string>> = {
+const META_EVENTS: Partial<Record<EventName, string>> = {
   "product.viewed": "ViewContent",
   "cart.updated": "AddToCart",
   "checkout.started": "InitiateCheckout",
@@ -17,8 +20,9 @@ export const META_EVENTS: Partial<Record<EventName, string>> = {
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 
 /** Sends events to Meta's Conversions API; always used behind the consent guard. */
-export class MetaCapiSink implements AnalyticsSink {
+export class MetaCapiSink implements EventSink {
   readonly purpose = "MARKETING";
+  readonly events = Object.keys(META_EVENTS) as EventName[];
 
   /**
    * @param options The pixel, its token and the store's address.
@@ -26,7 +30,12 @@ export class MetaCapiSink implements AnalyticsSink {
    * @param http The HTTP client.
    */
   constructor(
-    private readonly options: { pixelId: string; accessToken: string; storeUrl: string },
+    private readonly options: {
+      pixelId: string;
+      accessToken: string;
+      apiVersion: string;
+      storeUrl: string;
+    },
     private readonly contacts: ContactResolver,
     private readonly http: typeof fetch = (input, init) => fetch(input, init),
   ) {}
@@ -70,7 +79,7 @@ export class MetaCapiSink implements AnalyticsSink {
     };
     try {
       const response = await this.http(
-        `https://graph.facebook.com/${API_VERSION}/${this.options.pixelId}/events`,
+        `https://graph.facebook.com/${this.options.apiVersion}/${this.options.pixelId}/events`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },

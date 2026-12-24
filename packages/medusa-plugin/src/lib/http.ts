@@ -43,6 +43,16 @@ export function actorId(req: MedusaRequest): string {
 }
 
 /**
+ * Get the language of a request. Medusa reads it from the query or a header.
+ *
+ * @param req A request of the storefront.
+ * @returns The language, if the request names one.
+ */
+export function localeOf(req: MedusaRequest): string | undefined {
+  return (req as MedusaRequest & { locale?: string }).locale;
+}
+
+/**
  * Read a CSV sent by an operator.
  *
  * @param text The file.

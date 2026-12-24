@@ -1,8 +1,13 @@
-import type { StoreConfig } from "@moduler/config";
+import type {
+  EmailTemplate,
+  DeliveryResult,
+  EventSink,
+  OutboundEvent,
+  StoreConfig,
+} from "@moduler/config";
 import { moneyText } from "../lib/money";
-import type { DeliveryResult } from "../modules/events/domain/delivery";
-import type { AnalyticsSink, OutboundEvent } from "../services/events/ports";
-import type { Emails, EmailTemplate } from "../services/notifications/emails";
+import type { Emails } from "../services/notifications/emails";
+import type { OrderEmailDetails } from "../services/notifications/order-email-details";
 import type { SignedLinks } from "../services/orders/order-links";
 import type { OrderReader } from "../services/store/order-reader";
 
@@ -14,27 +19,28 @@ const STAGE_TEMPLATES: Record<string, EmailTemplate> = {
 };
 
 /** Emails the customer when an order moves on; the outbox gives it retries and alerts. */
-export class OrderEmailSink implements AnalyticsSink {
+export class OrderEmailSink implements EventSink {
   readonly purpose = null;
+  readonly events = [
+    "order.placed",
+    "order.stage_changed",
+    "order.refunded",
+    "order.withdrawn",
+  ] as const;
 
   /**
    * @param emails Sends the emails.
    * @param orders Reads the orders.
    * @param links Signs the links.
    * @param config The store config.
-   * @param extras Reads what an email shows beyond the order, such as tracking links.
-   * @param onSent Runs after an email is accepted.
+   * @param details Reads what an email shows beyond the order, and records what was sent.
    */
   constructor(
     private readonly emails: Pick<Emails, "send">,
     private readonly orders: Pick<OrderReader, "read">,
     private readonly links: SignedLinks,
     private readonly config: Pick<StoreConfig, "identity" | "defaultLocale">,
-    private readonly extras: (
-      event: OutboundEvent,
-      orderId: string,
-    ) => Promise<Record<string, unknown>>,
-    private readonly onSent: (event: OutboundEvent) => Promise<void> = async () => undefined,
+    private readonly details: Pick<OrderEmailDetails, "read" | "onSent">,
   ) {}
 
   /** @inheritdoc */
@@ -69,10 +75,10 @@ export class OrderEmailSink implements AnalyticsSink {
             refunded,
             refunded_text: moneyText(refunded, order.currencyCode, locale),
           }),
-          ...(await this.extras(event, order.id)),
+          ...(await this.details.read(event, order.id)),
         },
       });
-      await this.onSent(event);
+      await this.details.onSent(event);
       return { status: "SENT" };
     } catch {
       return { status: "RETRY" };

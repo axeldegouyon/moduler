@@ -12,6 +12,7 @@ export default defineConfig(
     "**/coverage/",
     "**/storybook-static/",
     "**/migrations/",
+    "site/",
     ".claude/",
     ".agent/",
   ]),
@@ -33,6 +34,11 @@ export default defineConfig(
     files: ["**/*.js", "**/*.cjs", "**/*.mjs"],
     languageOptions: { globals: { module: "writable", require: "readonly", process: "readonly" } },
     rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
+    // The storefront has no logger: its errors go to the console of the server or the browser.
+    files: ["packages/storefront-kit/**"],
+    rules: { "no-console": ["error", { allow: ["error"] }] },
   },
   {
     files: ["scripts/**"],

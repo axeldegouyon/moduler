@@ -23,7 +23,7 @@ moduleIntegrationTestRunner<ReviewsModuleService>({
       ...over,
     });
     const submit = async (line: string, over: Partial<ReviewInput> = {}) => {
-      const token = await service.issueInvite(`order_${line}`);
+      const token = await service.issueInvite(`order_${line}`, 30);
       await service.submitReviews(token!, [review(line, over)]);
       const [stored] = await service.listReviews({ order_line_item_id: line });
       return stored;
@@ -31,33 +31,33 @@ moduleIntegrationTestRunner<ReviewsModuleService>({
 
     describe("review links", () => {
       it("stores the token hashed", async () => {
-        const token = await service.issueInvite("order_1");
+        const token = await service.issueInvite("order_1", 30);
         const [invite] = await service.listReviewInvites({ order_id: "order_1" });
         expect(invite.token_hash).not.toContain(token!);
         expect(await service.findInvitedOrder(token!)).toBe("order_1");
       });
 
       it("works once, even when submitted twice at the same time", async () => {
-        const token = (await service.issueInvite("order_1"))!;
+        const token = (await service.issueInvite("order_1", 30))!;
         const results = await Promise.allSettled([
           service.submitReviews(token, [review("a")]),
           service.submitReviews(token, [review("b")]),
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         expect(await service.findInvitedOrder(token)).toBeNull();
-        expect(await service.issueInvite("order_1")).toBeNull();
+        expect(await service.issueInvite("order_1", 30)).toBeNull();
       });
 
       it("refuses an unknown or expired link", async () => {
         await expect(service.submitReviews("nope", [review("a")])).rejects.toThrow("not valid");
-        const token = (await service.issueInvite("order_1"))!;
+        const token = (await service.issueInvite("order_1", 30))!;
         const [invite] = await service.listReviewInvites({ order_id: "order_1" });
         await service.updateReviewInvites({ id: invite.id, expires_at: new Date(0) });
         await expect(service.submitReviews(token, [review("a")])).rejects.toThrow("not valid");
       });
 
       it("keeps the link usable when the submission is refused", async () => {
-        const token = (await service.issueInvite("order_1"))!;
+        const token = (await service.issueInvite("order_1", 30))!;
         const photos = Array(4).fill({ fileKey: "k", url: "u" });
         await expect(service.submitReviews(token, [review("a", { photos })])).rejects.toThrow();
         await expect(service.submitReviews(token, [review("a", { rating: 6 })])).rejects.toThrow();

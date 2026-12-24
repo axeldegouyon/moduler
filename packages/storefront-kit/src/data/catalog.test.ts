@@ -20,7 +20,11 @@ const PRODUCT = {
   subtitle: null,
   description: null,
   thumbnail: null,
-  metadata: { subscribable: true, attributes: { colour: "oak" } },
+  metadata: {
+    subscribable: true,
+    attributes: { colour: "oak", care: "dry" },
+    attribute_translations: { fr: { colour: "chêne" } },
+  },
   images: [{ url: "https://img.test/1.webp" }],
   categories: [{ id: "cat_1", handle: "lamps", name: "Lamps" }],
   options: [{ title: "Size" }],
@@ -64,6 +68,7 @@ describe("Catalog", () => {
     expect(calls.find((call) => call.path === "/store/products")!.query).toMatchObject({
       region_id: "reg_be",
       country_code: "be",
+      locale: "fr-BE",
     });
     expect(product).toMatchObject({
       price: { amount: 20, compareAt: 25 },
@@ -72,7 +77,7 @@ describe("Catalog", () => {
       subscribable: true,
       image: "https://img.test/1.webp",
       options: [{ title: "Size", values: ["L", "S"] }],
-      attributes: { colour: "oak" },
+      attributes: { colour: "chêne", care: "dry" },
     });
     const [large, small] = product.variants;
     expect(small).toMatchObject({
@@ -81,6 +86,23 @@ describe("Catalog", () => {
     });
     // The lowest price is about sales only.
     expect(large).toMatchObject({ inStock: false, price: { compareAt: null, lowestPrior: null } });
+  });
+
+  it("reads every category, in the language of the page", async () => {
+    const calls: Record<string, unknown>[] = [];
+    const backend = {
+      call: async (_path: string, { query = {} }: BackendRequest) => {
+        calls.push(query);
+        const last = { id: "last", handle: "last", name: "Dernière" };
+        return { count: 101, product_categories: query.offset === 100 ? [last] : [] };
+      },
+    } as unknown as Backend;
+    const catalog = new Catalog(backend, storeConfig());
+    expect(await catalog.getCategory("last", "fr")).toMatchObject({ name: "Dernière" });
+    expect(calls).toMatchObject([
+      { offset: 0, locale: "fr" },
+      { offset: 100, locale: "fr" },
+    ]);
   });
 
   it("answers null for a product that does not exist", async () => {

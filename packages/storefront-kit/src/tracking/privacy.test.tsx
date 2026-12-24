@@ -2,28 +2,25 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONSENT_COOKIE, parseChoice } from "../consent/choice.js";
+import type { TrackerFactory } from "./tracker.js";
 import { parseCookies } from "../data/cookies.js";
 import { fakeStoreApi, product, Store } from "../testing/fixtures.js";
-
-vi.mock("next/script", () => ({
-  default: ({ src, ...props }: { src: string }) => (
-    <i data-testid={src} data-attributes={JSON.stringify(props)} />
-  ),
-}));
 
 const PIXEL = "https://connect.facebook.net/en_US/fbevents.js";
 const OVERRIDES = {
   flags: { metaCapi: true, sessionReplay: true, affiliates: true },
   analytics: {
+    adapterKey: "umami",
     metaPixelId: "42",
     umami: { scriptUrl: "https://stats.example.test/script.js", websiteId: "site" },
   },
 };
 const UMAMI = "https://stats.example.test/script.js";
+const OWN = { analytics: { adapterKey: "own", settings: { site: "7" }, sinks: ["warehouse"] } };
 const RECORDER = "https://stats.example.test/recorder.js";
 
 /** Load the modules again, so that each test starts like a new visit. */
-async function visit(page?: "landing" | "referred") {
+async function visit(page?: "landing" | "referred", trackers?: Record<string, TrackerFactory>) {
   vi.resetModules();
   const { ConsentBanner, ConsentSettingsButton } = await import("../consent/banner.js");
   const { TrackingScripts } = await import("./scripts.js");
@@ -41,7 +38,7 @@ async function visit(page?: "landing" | "referred") {
   await act(async () =>
     render(
       <StoreProvider
-        config={toPublicConfig(storeConfig(OVERRIDES))}
+        config={toPublicConfig(storeConfig(trackers ? OWN : OVERRIDES))}
         locale="en"
         messages={createMessages("en")}
         policyVersion="7"
@@ -54,27 +51,28 @@ async function visit(page?: "landing" | "referred") {
         )}
         <ConsentBanner policyPath="/cookies" />
         <ConsentSettingsButton />
-        <TrackingScripts />
+        <TrackingScripts trackers={trackers} />
       </StoreProvider>,
     ),
   );
   return api;
 }
-const pixel = () => document.head.querySelector(`script[src="${PIXEL}"]`);
+const script = (src: string) =>
+  document.head.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+const pixel = () => script(PIXEL);
 const click = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const cookies = () => parseCookies(document.cookie);
 
 beforeEach(() => {
-  pixel()?.remove();
+  document.head.replaceChildren();
   vi.stubGlobal("fbq", undefined);
 });
 
 describe("before a choice", () => {
   it("loads nothing but Umami, which ignores the tokens of email links", async () => {
     const { calls } = await visit();
-    const attributes = JSON.parse(screen.getByTestId(UMAMI).dataset.attributes!);
-    expect(attributes).toMatchObject({ "data-website-id": "site", "data-exclude-hash": "true" });
-    expect(screen.queryByTestId(RECORDER)).toBeNull();
+    expect(script(UMAMI)!.dataset).toMatchObject({ websiteId: "site", excludeHash: "true" });
+    expect(script(RECORDER)).toBeNull();
     expect(pixel()).toBeNull();
     expect(document.cookie).toBe("");
     expect(calls.map((call) => call.route)).toEqual(["GET cart"]);
@@ -112,7 +110,7 @@ describe("after a choice", () => {
     await visit();
     await click("Accept");
     expect(pixel()).not.toBeNull();
-    expect(screen.getByTestId(RECORDER)).toBeDefined();
+    expect(script(RECORDER)).not.toBeNull();
   });
 
   it("follows each purpose on its own", async () => {
@@ -122,7 +120,7 @@ describe("after a choice", () => {
     expect(boxes.map((box) => box.checked)).toEqual([false, false]);
     await userEvent.click(boxes[0]!);
     await click("Save my choice");
-    expect(screen.getByTestId(RECORDER)).toBeDefined();
+    expect(script(RECORDER)).not.toBeNull();
     expect(pixel()).toBeNull();
   });
 
@@ -144,6 +142,16 @@ describe("after a choice", () => {
     expect(api.calls[0]).toMatchObject({ route: "POST events", body: { event_id: eventID } });
   });
 
+  it("gives Umami the events that happened before its script was ready", async () => {
+    await visit();
+    const umami = { track: vi.fn() };
+    vi.stubGlobal("umami", umami);
+    script(UMAMI)!.dispatchEvent(new Event("load"));
+    await vi.waitFor(() =>
+      expect(umami.track).toHaveBeenCalledWith("product_view", { value: 20, currency: "EUR" }),
+    );
+  });
+
   it("asks again on demand and keeps the same pseudonymous id", async () => {
     await visit();
     await click("Refuse");
@@ -152,6 +160,34 @@ describe("after a choice", () => {
     await click("Accept");
     const after = parseChoice(cookies().get(CONSENT_COOKIE))!;
     expect(after).toMatchObject({ subjectId: before.subjectId, marketing: true });
+  });
+});
+
+describe("the store's own tracker", () => {
+  it("replaces Umami, and waits for the purpose it names", async () => {
+    const start = vi.fn();
+    const record = vi.fn(() => {
+      throw new Error("The tool is down");
+    });
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const own = vi.fn<TrackerFactory>(() => [{ purposes: ["analytics"], start, track: record }]);
+    await visit(undefined, { own });
+    expect(own.mock.calls[0]![0].analytics.settings).toEqual({ site: "7" });
+    expect(document.head.querySelector("script")).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    await click("Choose");
+    await userEvent.click(screen.getAllByRole("checkbox")[0]!);
+    await click("Save my choice");
+    expect(start).toHaveBeenCalledTimes(1);
+
+    const api = fakeStoreApi({});
+    vi.stubGlobal("fetch", api.fetch);
+    const { track } = await import("./track.js");
+    track("product.viewed", { product_id: "p", handle: "h", value: 5, currency: "eur" });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+    // The backend has an analytics tool too, so it receives the event once.
+    expect(api.calls.map((call) => call.route)).toEqual(["POST events"]);
   });
 });
 

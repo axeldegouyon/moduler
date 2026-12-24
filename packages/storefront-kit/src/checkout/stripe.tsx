@@ -9,11 +9,28 @@ import { stripeClient } from "./stripe-client.js";
 
 /** Methods that let the customer pay later, as Stripe names them. */
 const PAY_LATER = ["affirm", "afterpay_clearpay", "alma", "billie", "klarna", "scalapay", "zip"];
-const ZERO_DECIMALS = new Set(["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "xaf", "xof"]);
+/** Currencies that Stripe counts without decimals, or with three. */
+const DECIMALS: Readonly<Record<number, readonly string[]>> = {
+  0: "bif clp djf gnf jpy kmf krw mga pyg rwf vnd vuv xaf xof xpf".split(" "),
+  3: "bhd iqd jod kwd omr tnd".split(" "),
+};
+/** Currencies that Stripe counts with two decimals, and accepts only in whole units. */
+const WHOLE_UNITS = ["isk", "ugx"];
 
-/** @param amount An amount. @param currency Its currency. @returns It in Stripe's smallest unit. */
+/**
+ * Write an amount in Stripe's smallest unit. It must be the amount the backend computes, or
+ * Stripe refuses the payment.
+ *
+ * @param amount The amount.
+ * @param currency Its currency, in lower case.
+ * @returns The amount in the smallest unit.
+ */
 export function toMinorUnits(amount: number, currency: string): number {
-  return Math.round(amount * (ZERO_DECIMALS.has(currency) ? 1 : 100));
+  if (WHOLE_UNITS.includes(currency)) return Math.round(amount) * 100;
+  if (DECIMALS[0]!.includes(currency)) return Math.round(amount);
+  // The third decimal must be zero.
+  if (DECIMALS[3]!.includes(currency)) return Math.ceil(Math.round(amount * 1000) / 10) * 10;
+  return Math.round(amount * 100);
 }
 
 /** Cards, Apple Pay, Google Pay, Link and what the store enabled at Stripe. */

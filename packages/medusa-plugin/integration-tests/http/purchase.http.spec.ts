@@ -34,6 +34,34 @@ medusaIntegrationTestRunner({
       expect(await read()).toEqual(before);
     });
 
+    it("shows the catalog in the customer's language, and keeps it on the order", async () => {
+      const titleOf = async (locale: string) => {
+        const { data } = await shopper.get(
+          `/store/products?handle=sample-mug&fields=title,metadata,*variants&locale=${locale}`,
+        );
+        const [{ title, variants, metadata }] = data.products;
+        return { title, variant: variants[0].title, more: metadata.attribute_translations };
+      };
+      const more = { fr: { materials: ["grès"] } };
+      expect(await titleOf("en")).toEqual({ title: "Sample mug", variant: "Mug", more });
+      expect(await titleOf("fr")).toEqual({ title: "Tasse d'exemple", variant: "Tasse", more });
+      const { data } = await shopper.get("/store/product-categories?handle=cups&locale=fr");
+      expect(data.product_categories[0].name).toBe("Tasses");
+
+      const cart = await shopper.cart([{ sku: "MUG", quantity: 1 }], { locale: "fr" });
+      expect(cart.items[0].product_title).toBe("Tasse d'exemple");
+    });
+
+    it("hides a product that is not published", async () => {
+      const { data } = await shopper.get("/store/products?handle=sample-mug&fields=id");
+      const url = `/store/moduler/products/${data.products[0].id}`;
+      expect((await shopper.get(url)).status).toBe(200);
+      const { Modules } = await import("@medusajs/framework/utils");
+      const products = getContainer().resolve(Modules.PRODUCT);
+      await products.updateProducts(data.products[0].id, { status: "draft" });
+      expect((await shopper.get(url)).status).toBe(404);
+    });
+
     it("applies VAT per country, tiers, and shipping from the supplier's rates", async () => {
       const cart = await shopper.cart([{ sku: "MUG", quantity: 3 }]);
       const shipped = await shopper.ship(cart.id);

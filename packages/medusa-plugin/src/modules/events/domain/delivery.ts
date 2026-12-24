@@ -7,15 +7,6 @@ export const DELIVERY_STATUSES = [
 ] as const;
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
-/** What a sink did with an event. */
-export type DeliveryResult =
-  | { status: "SENT"; responseCode?: number }
-  | { status: "SKIPPED_NO_CONSENT" | "SKIPPED_NO_EMAIL" }
-  | { status: "RETRY"; responseCode?: number };
-
-/** Consecutive failures after which a webhook endpoint is disabled. */
-export const MAX_ENDPOINT_FAILURES = 50;
-
 const MINUTE = 60_000;
 const RETRY_WINDOW = 24 * 60 * MINUTE;
 

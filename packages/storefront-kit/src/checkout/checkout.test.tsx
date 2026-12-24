@@ -7,6 +7,7 @@ import { CartDrawer, CartPage, CodeForm } from "../components/cart.js";
 import { useCart } from "../client/store.js";
 import { Checkout, CheckoutReturn, OrderConfirmation } from "./checkout.js";
 import { renderersOf } from "./payment.js";
+import { startTrackers } from "../tracking/track.js";
 import { toMinorUnits } from "./stripe.js";
 
 const ADDRESS = {
@@ -70,11 +71,12 @@ async function fillDetails() {
   await user.click(screen.getByRole("button", { name: "Continue" }));
 }
 
-const umami = { track: vi.fn() };
+const tracked = vi.fn();
+// The trackers live as long as the page, so every test shares this one.
+startTrackers([{ purposes: [], track: tracked }]);
 beforeEach(() => {
-  umami.track.mockClear();
+  tracked.mockClear();
   vi.mocked(useRouter().replace).mockClear();
-  vi.stubGlobal("umami", umami);
 });
 
 describe("Checkout", () => {
@@ -90,9 +92,13 @@ describe("Checkout", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: "Place a test order" }));
     await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/en/order-confirmed"));
-    expect(umami.track.mock.calls).toEqual([
-      ["checkout_start", { value: 40, currency: "EUR" }],
-      ["purchase", { revenue: 44.9, currency: "EUR" }],
+    expect(tracked.mock.calls.flat()).toMatchObject([
+      { name: "checkout.started", properties: { value: 40, currency: "eur" } },
+      {
+        name: "order.placed",
+        eventId: "event_1",
+        properties: { value: 44.9, currency: "eur", product_ids: ["prod_1"] },
+      },
     ]);
   });
 
@@ -119,7 +125,7 @@ describe("Checkout", () => {
   it("counts a purchase once when the page is loaded again", async () => {
     await open({ "POST checkout/complete": { order: ORDER, first: false } }, <CheckoutReturn />);
     await waitFor(() => expect(useRouter().replace).toHaveBeenCalled());
-    expect(umami.track).not.toHaveBeenCalled();
+    expect(tracked).not.toHaveBeenCalled();
   });
 
   it("offers to pay again when the bank refused", async () => {
@@ -261,5 +267,8 @@ describe("toMinorUnits", () => {
   it("follows the currency", () => {
     expect(toMinorUnits(19.99, "eur")).toBe(1999);
     expect(toMinorUnits(500, "jpy")).toBe(500);
+    expect(toMinorUnits(500, "vnd")).toBe(500);
+    expect(toMinorUnits(5.123, "kwd")).toBe(5130);
+    expect(toMinorUnits(5.4, "isk")).toBe(500);
   });
 });

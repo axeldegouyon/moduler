@@ -45,6 +45,7 @@ module.exports = defineStoreConfig({
   affiliates: { payouts: { providers: ["PAYPAL", "STRIPE"], minimumAmount: 1 } },
   subscriptions: { discountPercent: 10 },
   lifecycle: { couponTemplates: { cartAbandoned: "COMEBACK" } },
+  retention: { orders: { automatic: true, years: 10 } },
   flags: { affiliates: true, subscriptions: true, oneClickBuy: true },
   security: { requestsPerMinute: Number(process.env.TEST_RATE_LIMIT) },
 });

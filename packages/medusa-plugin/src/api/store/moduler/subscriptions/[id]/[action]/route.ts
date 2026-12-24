@@ -1,6 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
-import { actorId } from "../../../../../../lib/http";
+import { actorId, localeOf } from "../../../../../../lib/http";
 import { getRuntime } from "../../../../../../runtime";
 
 const ACTIONS = ["skip", "pause", "resume", "cancel"] as const;
@@ -13,5 +13,5 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
   const subscription = await subscriptions.own(req.params.id, actorId(req));
   await subscriptions[action](subscription);
   const updated = await subscriptions.own(req.params.id, actorId(req));
-  res.json({ subscription: await subscriptions.describe(updated) });
+  res.json({ subscription: await subscriptions.describe(updated, localeOf(req)) });
 }

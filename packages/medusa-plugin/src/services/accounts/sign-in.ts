@@ -16,13 +16,10 @@ import type EventsModuleService from "../../modules/events/service";
 import type { Emails } from "../notifications/emails";
 import type { SignedLinks } from "../orders/order-links";
 
-const LINK_MINUTES = 30;
 /** Provider name kept on the identities created here; Medusa cannot sign them in with a password. */
 const PROVIDER = "email-link";
 
-/** A session of a customer lasts as long as one-click payments may use it. */
-const SESSIONS = { customer: "30d", affiliate: "1d" } as const;
-export type LinkActor = keyof typeof SESSIONS;
+export type LinkActor = "customer" | "affiliate";
 
 interface Dependencies {
   container: MedusaContainer;
@@ -30,7 +27,7 @@ interface Dependencies {
   events: Pick<EventsModuleService, "processWebhookOnce">;
   emails: Pick<Emails, "send">;
   links: SignedLinks;
-  config: Pick<StoreConfig, "identity" | "defaultLocale" | "flags">;
+  config: Pick<StoreConfig, "identity" | "flags" | "links" | "security">;
 }
 
 /** Signs customers and affiliates in with a link sent by email, so there is no password to steal. */
@@ -49,19 +46,20 @@ export class SignIn {
     const address = email.trim().toLowerCase();
     if (actor === "affiliate" && !(await this.findAffiliate(address))) return;
     const { links, emails, config } = this.deps;
+    const { signInMinutes } = config.links;
     const url = links.link(
       locale,
       actor === "customer" ? "account/sign-in" : "affiliates/sign-in",
       `${actor}-sign-in`,
       address,
-      LINK_MINUTES / (24 * 60),
+      signInMinutes / (24 * 60),
     );
     await emails.send({
       template: `${actor}_sign_in`,
       to: address,
       locale,
       idempotencyKey: `sign-in:${hashToken(url)}`,
-      data: { store_name: config.identity.name, sign_in_url: url, valid_minutes: LINK_MINUTES },
+      data: { store_name: config.identity.name, sign_in_url: url, valid_minutes: signInMinutes },
     });
   }
 
@@ -179,6 +177,8 @@ export class SignIn {
     const { http } = this.deps.container.resolve(
       ContainerRegistrationKeys.CONFIG_MODULE,
     ).projectConfig;
+    const { customerSessionDays, affiliateSessionDays } = this.deps.config.security;
+    const days = actor === "customer" ? customerSessionDays : affiliateSessionDays;
     return generateJwtToken(
       {
         actor_id: id,
@@ -186,7 +186,7 @@ export class SignIn {
         auth_identity_id: identityId,
         app_metadata: { [`${actor}_id`]: id },
       },
-      { secret: http.jwtSecret, expiresIn: SESSIONS[actor] },
+      { secret: http.jwtSecret, expiresIn: `${days}d` },
     );
   }
 }

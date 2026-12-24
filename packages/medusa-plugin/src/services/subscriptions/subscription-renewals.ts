@@ -15,7 +15,6 @@ import type { SavedCards } from "../payments/saved-cards";
 import type { SubscriptionNotices } from "./subscription-notices";
 import type { SubscriptionRecord, Subscriptions } from "./subscriptions";
 
-const POSTPONE_DAYS = 7;
 const LOCK_TIMEOUT_S = 60;
 const RENEWAL_KEY = "renewal_id";
 /** What Stripe answers when the bank wants the customer to confirm. */
@@ -238,7 +237,10 @@ export class SubscriptionRenewals {
       await work();
     } catch (error) {
       if (!isUnavailable(error)) throw error;
-      const next = await this.deps.store.postponeRenewal(renewal.id, POSTPONE_DAYS);
+      const next = await this.deps.store.postponeRenewal(
+        renewal.id,
+        this.deps.config.subscriptions.postponeDays,
+      );
       await this.deps.notices.send("subscription_postponed", renewal.subscription, renewal.id, {
         renewal_on: next,
       });

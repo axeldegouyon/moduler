@@ -11,7 +11,7 @@ export { Backend, BackendError, type BackendOptions } from "./data/backend.js";
 export { Catalog, type ProductQuery } from "./data/catalog.js";
 export { PageContent } from "./pages/page-content.js";
 export { isGuide, type Page, PageList, REQUIRED_PAGES } from "./pages/page-list.js";
-export { storeUrl } from "./data/public-config.js";
+export { storeUrl } from "@moduler/config";
 export * from "./seo/seo.js";
 
 export interface Storefront {

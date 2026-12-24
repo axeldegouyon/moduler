@@ -42,11 +42,11 @@ As a store developer, I want Moduler as two versioned packages plus a starter st
 - Moduler ships as versioned packages (`@moduler/medusa-plugin`, `@moduler/storefront-kit`) plus a starter store repo.
 - Moduler is built on Medusa's extension points and never forks Medusa core. Upstream contributions cover bugs, generic hooks and standalone packages.
 - TypeScript everywhere, with the same frontend split as Medusa: React + Vite for the admin extensions (US-33), Next.js for the storefront kit and store views (US-08).
-- One isolated stack per store: own backend, database, Stripe account, Dittofeed and Umami. An instance never serves several stores. Brands stay isolated in customers, GDPR controller, admin and payouts.
+- One isolated stack per store: own backend, database, Stripe account, email, marketing and analytics tools. An instance never serves several stores. Brands stay isolated in customers, GDPR controller, admin and payouts.
 
 | | |
 |---|---|
-| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas, supplier port), `packages/payment-paypal` (US-12), `packages/supplier-testkit` (US-16); the starter is its own repository, `moduler-web-template`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, Dittofeed lite, Umami) behind Caddy with TLS; nightly off-server backup of the Postgres databases and uploaded files with a monthly restore test; uptime alerts. ClickHouse, which only holds Dittofeed's event history, is not backed up. |
+| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas, ports to suppliers, emails, marketing and events), `packages/payment-paypal` (US-12), `packages/supplier-testkit` (US-16); the starter is its own repository, `moduler-web-template`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, and the tools the store chooses: Dittofeed lite, Umami, uptime checks, backups) behind Caddy with TLS; nightly off-server backup of the Postgres databases and uploaded files with a monthly restore test; uptime alerts. ClickHouse, which only holds Dittofeed's event history, is not backed up. |
 | Security | No secrets in any repo; only `.env.example` committed; registry token scoped read-only in store CI. |
 | Priority | Must |
 | Depends on | – |
@@ -58,11 +58,12 @@ As a store developer, I want one typed config file per store, validated at boot,
 **Acceptance criteria**
 
 - Given a store config with a missing required value (store name, default region, Stripe key, supplier adapter), when the backend or storefront boots, then it stops with a message naming the missing key.
-- Given config, then it holds store identity (name, domain, support email, legal entity), regions, currencies, locales, free-shipping threshold, enabled payment methods, supplier adapter, analytics keys and feature flags (e.g. `metaCapi`, `reviews`).
+- Given a `STORE_…` environment variable, then it wins over the same key of the config file, so that what differs between stores can change in `.env` or Docker without a new build.
+- Given config, then it holds store identity (name, domain, support email, legal entity), regions, currencies, locales, free-shipping threshold, enabled payment methods, supplier, email, marketing and analytics adapters, retention periods and feature flags (e.g. `metaCapi`, `reviews`).
 
 | | |
 |---|---|
-| Technical | Schema validated with Zod; secrets read from environment, never from the config file; the plugin and kit read config, never hard-code store values. |
+| Technical | Schema validated with Zod, which also gives the names of the variables; secrets read from environment, never from the config file; the plugin and kit read config, never hard-code store values. |
 | Security | Config file contains no secrets; secret names only. |
 | Priority | Must |
 | Depends on | US-01 |
@@ -107,11 +108,12 @@ As a shopper, I want prices in my currency with VAT included, in my language, so
 **Acceptance criteria**
 
 - Given a region in config, then prices show in its currency, VAT included, and the UI uses the store's default locale with others available.
+- Given a product translated in the catalog file, then its pages, cart and structured data use the language of the visitor.
 - Given a cart shipped to a country, then that country's VAT is applied per product (OSS-ready).
 
 | | |
 |---|---|
-| Technical | Medusa regions and tax regions seeded from config; the country chooses the region, and a locale such as `fr-BE` its market; i18n in the kit; interface texts and pages live in the store repo. Product texts are in one language. |
+| Technical | Medusa regions and tax regions seeded from config; the country chooses the region, and a locale such as `fr-BE` its market; i18n in the kit; interface texts, pages and product translations live in the store repo. Products, categories and options are translated through Medusa's Translation Module; a text without a translation shows in the default language. |
 | Security | None specific. |
 | Priority | Must |
 | Depends on | US-02 |
@@ -252,15 +254,15 @@ As the platform, I want every commerce event written once to an outbox and fanne
 
 - Given a domain event (`product.viewed`, `cart.updated`, `checkout.started`, `order.placed`, `order.stage_changed`, `order.shipped`, `order.delivered`, `order.refunded`, `review.requested`, `affiliate.attributed`, and others), then one outbox row is written in the same transaction with a unique `event_id`. This list is not exhaustive: each story that emits a new event adds it to the schema when it is developed.
 - Given a sink fails, then delivery retries with backoff and never duplicates (sinks receive `event_id`).
-- Given no consent for a purpose, then sinks of that purpose (Meta) receive nothing; Dittofeed receives events only for profiles with an email.
-- Given an event, then its properties contain no free-text PII; customer ids are pseudonymous outside Dittofeed.
-- Given a release of Moduler or a store, then an automated test purchase on staging asserts that `product.viewed`, add to cart, `checkout.started` and `order.placed` reach the outbox, Umami and Meta's test events (tracking is checked after every theme or app change).
+- Given no consent for a purpose, then sinks of that purpose (Meta) receive nothing; the marketing tool receives events only for profiles with an email.
+- Given an event, then its properties contain no free-text PII; customer ids are pseudonymous outside the store.
+- Given a release of Moduler or a store, then an automated test purchase on staging asserts that `product.viewed`, add to cart, `checkout.started` and `order.placed` reach the outbox, the analytics tool and Meta's test events (tracking is checked after every theme or app change).
 
-One event schema, emitted once and fanned out by consent. The outbox makes delivery reliable, because Medusa's event bus is not transactional. Umami runs in the browser (US-27).
+One event schema, emitted once and fanned out by consent. The outbox makes delivery reliable, because Medusa's event bus is not transactional. Analytics tools run in the browser (US-27) or as a sink the store installs.
 
 | | |
 |---|---|
-| Technical | `event_outbox` table, `EventDispatcher` run every minute, `AnalyticsSink` port, `ConsentGuardSink` decorator; `order.placed` is written in a step of Medusa's cart completion, undone if it fails; browser events from the kit's `track()` go through the storefront's route to the same pipeline, with marketing consent only. |
+| Technical | `event_outbox` table, `EventDispatcher` run every minute, `EventSink` port in `@moduler/config`, `ConsentGuardSink` decorator; `order.placed` is written in a step of Medusa's cart completion, undone if it fails; browser events from the kit's `track()` go through the storefront's route to the same pipeline, with marketing consent only. |
 | Security | Event schema versioned; allow-listed properties per event. |
 | Priority | Must |
 | Depends on | US-01, US-10 |
@@ -450,22 +452,23 @@ Codes always attribute; links attribute only with marketing consent, because aff
 | Priority | Must |
 | Depends on | US-10, US-22 |
 
-### US-24 – Dittofeed profile and event sync
+### US-24 – Profile and event sync with the marketing tool
 
-As the marketing system, I want customer profiles and commerce events in Dittofeed, so that journeys trigger on real behaviour.
+As the marketing system, I want customer profiles and commerce events, so that journeys trigger on real behaviour.
 
 **Acceptance criteria**
 
 - Given an email captured (checkout, newsletter form, account), then `identify` creates or updates the profile with locale, marketing opt-in and store id.
-- Given events from the outbox, then each reaches Dittofeed once, keyed by `event_id`.
-- Given an unsubscribe in Dittofeed or an opt-out on the store, then both sides agree within 1 hour.
+- Given events from the outbox, then each reaches the marketing tool once, keyed by `event_id`.
+- Given an unsubscribe in the marketing tool or an opt-out on the store, then both sides agree within 1 hour.
+- Given a store that uses another marketing tool, then it installs an adapter and names it in its config, without a change in Moduler.
 
-Dittofeed is self-hosted (lite stack: Postgres + ClickHouse) in each store's own stack; an instance is never shared between stores.
+Dittofeed is the built-in tool. It is self-hosted (lite stack: Postgres + ClickHouse) in each store's own stack; an instance is never shared between stores.
 
 | | |
 |---|---|
-| Technical | `DittofeedSink` (implements `AnalyticsSink`) and `MarketingGateway` port; one Dittofeed instance per store; write key per store in env. |
-| Security | DPA with Dittofeed; minimal traits; no payment data. |
+| Technical | `MarketingGateway` port in `@moduler/config`, chosen by `marketing.adapterKey`; `MarketingSink` (implements `EventSink`) sends the events through it; `DittofeedMarketing` is the built-in adapter; one Dittofeed instance per store; write key per store in env. |
+| Security | DPA with the marketing tool's host; minimal traits; no payment data. |
 | Priority | Must |
 | Depends on | US-13 |
 
@@ -476,11 +479,12 @@ As a customer, I want order confirmation, shipping, delivery and refund emails, 
 **Acceptance criteria**
 
 - Given an order placed, entering PREPARING, shipped, delivered or refunded, then the matching email (with the status page link) is sent within 5 minutes in the customer's locale, whether or not they opted in to marketing.
-- Given templates, then they live in the store's Dittofeed workspace; Moduler ships neutral defaults.
+- Given templates, then Moduler ships neutral defaults that each store can reword, in its repo with SMTP or in its Dittofeed workspace.
+- Given a store without Dittofeed, then the emails still go out through any SMTP server.
 
 | | |
 |---|---|
-| Technical | Emails about orders are a sink of the event pipeline (US-13); the others go through a Medusa notification provider; both call Dittofeed. `setupDittofeed` creates neutral defaults in English and French and never replaces the store's own. Email provider (e.g. Amazon SES or Resend, EU region) configured in Dittofeed. |
+| Technical | Emails about orders are a sink of the event pipeline (US-13); the others go through a Medusa notification provider; both call the `TransactionalMailer` port, chosen by `email.adapterKey`. Built in: `SmtpMailer` and `DittofeedMailer`. Neutral defaults in English and French; `setupIntegrations` creates them in Dittofeed and never replaces the store's own. Email provider (e.g. Amazon SES or Resend, EU region) behind SMTP or configured in Dittofeed. |
 | Security | SPF, DKIM and DMARC on the store domain; no marketing content in transactional emails. |
 | Priority | Must |
 | Depends on | US-19, US-24 |
@@ -497,18 +501,18 @@ As an operator, I want the events and incentives that common journeys need, so t
 - Given no purchase for the store's inactivity window (default 30 days; each store may set its own, e.g. to match how long its products last), then `customer.inactive` is emitted once per window; a second event after 7 more days carries a single-use code.
 - Given a marketing contact with no open or click for 90 days, then it is suppressed from campaigns (deliverability) and a `contact.suppressed` event is logged.
 - Given a purchase, then every pending cart-recovery journey for that cart stops.
-- Given Moduler, then journey definitions for these flows are documented as templates to recreate in each store's Dittofeed workspace.
+- Given Moduler, then journey definitions for these flows are created as templates in each store's Dittofeed workspace, and another marketing tool receives the same events.
 
 Lifecycle delays (abandoned cart, review request, repurchase, inactivity) are store settings with Moduler defaults.
 
 | | |
 |---|---|
-| Technical | Scheduled jobs in the plugin; resume link restores the cart; `setupDittofeed` creates the journeys, stopped until the operator reviews them. |
+| Technical | Scheduled jobs in the plugin; resume link restores the cart; `setupIntegrations` creates the journeys in Dittofeed, stopped until the operator reviews them. |
 | Security | Marketing journeys only for opted-in profiles; one-click unsubscribe. |
 | Priority | Must |
 | Depends on | US-21, US-24 |
 
-### US-27 – Umami cookieless analytics
+### US-27 – Cookieless analytics
 
 As an operator, I want traffic, sources and funnel steps for every visitor, so that I measure the whole funnel without a cookie.
 
@@ -516,12 +520,13 @@ As an operator, I want traffic, sources and funnel steps for every visitor, so t
 
 - Given any page, then a pageview with UTM source is recorded, with no cookie or local storage.
 - Given `add_to_cart`, `checkout_start` and `purchase`, then each appears in Umami with at most 2 properties.
+- Given a store that uses another analytics tool, then it installs a tracker and names it in its config; the tool loads only with the consent it declares.
 
 Umami covers web analytics: cookieless measurement plus funnels, journeys, revenue, attribution and consent-gated replays in one tool. It is self-hosted next to each store's stack and runs in the browser, beside the server-side event pipeline (US-13).
 
 | | |
 |---|---|
-| Technical | Umami self-hosted; website id per store in config. |
+| Technical | `Tracker` port in the kit, chosen by `analytics.adapterKey`; Umami is the built-in one, self-hosted, with a website id per store in config. |
 | Security | No PII in properties. |
 | Priority | Must |
 | Depends on | US-08 |
@@ -551,12 +556,13 @@ As a customer, I want to export or erase my data, so that I stay in control.
 **Acceptance criteria**
 
 - Given a request confirmed by an email link, then an export is delivered within 30 days (target 48 hours).
-- Given an erasure, then personal data is anonymised in Medusa, Dittofeed, Umami sessions and the outbox, except invoice data under legal retention.
-- Given the nightly job, then expired consent-free data (outbox rows after 30 days, review invites, webhooks) is purged.
+- Given an erasure, then personal data is anonymised in Medusa, the marketing tool and the outbox, except invoice data under legal retention.
+- Given the nightly job, then expired consent-free data (outbox rows after 30 days, review invites, webhooks) is purged, after the periods the store sets.
+- Given a store that turns it on, then the nightly job also deletes the orders whose legal retention has ended, with everything that belongs to them.
 
 | | |
 |---|---|
-| Technical | `PrivacyService`; retention rules from the data model; an erasure covers Medusa's customers, open carts, saved cards and sent emails, Dittofeed, the outbox and reviews. Umami holds nothing that identifies a person, so there is nothing to erase there. The confirmation page gives the export at once. |
+| Technical | `PrivacyService`, `DataRetention`, `OrderRetention`; periods in `retention` of the store config; an erasure covers Medusa's customers, open carts, saved cards and sent emails, the marketing tool, the outbox and reviews. Umami holds nothing that identifies a person, so there is nothing to erase there. The confirmation page gives the export at once. |
 | Security | Identity verified before any export or erasure; actions logged without PII. |
 | Priority | Must |
 | Depends on | US-13, US-24 |
@@ -589,7 +595,7 @@ As a store developer, I want unstyled, tested components for the proven conversi
 - Given a bundle or volume tiers (US-06), then a mini-bundle upsell near the price and a "buy more, save more" grid render with the saving explained.
 - Given a store, then a bundle landing page template exists for warm traffic (email, SMS, retargeting), separate from the main product page, with no navigation leaks.
 - Given an order, then the confirmation page shows the status page link (US-19), how-to content for the products bought and one logical next product.
-- Given the email capture component, then it shows only with a store-defined benefit (discount or guide), records consent before sending to Dittofeed, appears at most once per visitor per 30 days, and never on checkout.
+- Given the email capture component, then it shows only with a store-defined benefit (discount or guide), records consent before sending to the marketing tool, appears at most once per visitor per 30 days (a store setting), and never on checkout.
 - Given any component, then breadcrumbs and related products are available, and all meet the US-08 performance budget and WCAG 2.2 AA.
 
 | | |
@@ -798,7 +804,7 @@ One generic, signed webhook sink on the event pipeline serves every external CRM
 
 | | |
 |---|---|
-| Technical | `OutgoingWebhookSink` implements `AnalyticsSink` and reuses the outbox, `event_delivery` and dispatcher (US-13); `webhook_endpoint` table; secrets encrypted at rest. Dittofeed stays the built-in marketing tool (US-24); webhooks serve any other tool. |
+| Technical | `OutgoingWebhookSink` implements `EventSink` and reuses the outbox, `event_delivery` and dispatcher (US-13); `webhook_endpoint` table; secrets encrypted at rest. Dittofeed stays the built-in marketing tool (US-24); webhooks serve any other tool. |
 | Security | HTTPS only; destinations resolving to private or local addresses are refused (no server-side request forgery); each new endpoint is a new data recipient and is listed in the store's privacy policy; secrets never shown again after creation. |
 | Priority | Should |
 | Depends on | US-10, US-13 |

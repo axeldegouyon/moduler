@@ -145,7 +145,7 @@ medusaIntegrationTestRunner({
 
     it("detaches the cards of a person who is erased, and deletes old emails", async () => {
       const shopper = await customer();
-      const { privacy } = getRuntime(getContainer());
+      const { privacy, retention } = getRuntime(getContainer());
       await guest.post("/store/moduler/sign-in", { email: "other@example.com", locale: "en" });
       const emails = () => getContainer().resolve("notification").listNotifications({});
       const [card] = (await shopper.get("/store/moduler/cards")).data.cards;
@@ -154,9 +154,9 @@ medusaIntegrationTestRunner({
       expect(fakeStripe().cards.has(card.id)).toBe(false);
       const recent = await emails();
       expect(recent.length).toBeGreaterThan(0);
-      await privacy.purgeExpired();
+      await retention.purgeExpired();
       expect(await emails()).toHaveLength(recent.length);
-      await privacy.purgeExpired(new Date(Date.now() + 31 * 86_400_000));
+      await retention.purgeExpired(new Date(Date.now() + 31 * 86_400_000));
       expect(await emails()).toEqual([]);
     });
 

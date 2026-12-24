@@ -21,7 +21,7 @@ export function useConsent(): ConsentChoice | null {
  * @param props The path of the cookie policy.
  */
 export function ConsentBanner({ policyPath }: { policyPath: string }) {
-  const { t, href, policyVersion } = useStore();
+  const { t, href, policyVersion, config } = useStore();
   const choice = useConsent();
   const isAsking = useSyncExternalStore(consent.subscribe, consent.isAsking, no);
   const [isMounted, setMounted] = useState(false);
@@ -31,7 +31,7 @@ export function ConsentBanner({ policyPath }: { policyPath: string }) {
   useEffect(() => setMounted(true), []);
   if (!isMounted || (choice && !isAsking)) return null;
   const save = (analytics: boolean, marketing: boolean) =>
-    consent.save({ analytics, marketing }, policyVersion);
+    consent.save({ analytics, marketing }, policyVersion, config.consentDays);
   return (
     <section className="mk-consent" aria-label={t("consent.title")}>
       <p>

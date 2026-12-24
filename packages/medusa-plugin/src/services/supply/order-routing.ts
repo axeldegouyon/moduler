@@ -1,10 +1,12 @@
-import { SupplierError, type SupplierOrderRequest } from "@moduler/config";
+import { type StoreConfig, SupplierError, type SupplierOrderRequest } from "@moduler/config";
 import { MedusaError } from "@medusajs/framework/utils";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { SupplierOrderRecord } from "../../modules/supply/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
+import { runEach } from "../../lib/run-each";
 import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
+import type { OrderLock } from "../orders/order-lock";
 import type { SupplierGatewayRegistry } from "./gateway-registry";
 import type { PaidOrder, PaidOrderReader } from "./paid-order";
 import type { ShippingQuoteService } from "./shipping-quotes";
@@ -16,11 +18,9 @@ interface Dependencies {
   orders: PaidOrderReader;
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
-  adapterKey: string;
+  lock: Pick<OrderLock, "run">;
+  settings: Pick<StoreConfig["supplier"], "adapterKey" | "handoffAttempts" | "alertAfterHours">;
 }
-
-/** Hours after which an order that was not handed off is an incident. */
-const STUCK_AFTER_HOURS = 12;
 
 /** Sends paid orders to the supplier, or to the operator's queue when that fails. */
 export class OrderRouting {
@@ -47,23 +47,34 @@ export class OrderRouting {
    * Try again the orders whose last attempt failed.
    *
    * @returns How many were tried.
+   * @throws {AggregateError} If some could not be tried, once the others have been.
    */
   async retryPending(): Promise<number> {
-    const pending = await this.deps.supply.listSupplierOrders({ handoff_status: "PENDING" });
-    for (const supplierOrder of pending) {
-      const order = await this.readOrder(supplierOrder.order_id);
-      await this.handOff(supplierOrder as SupplierOrderRecord, order);
-    }
+    const { supply, lock } = this.deps;
+    const pending = await supply.listSupplierOrders({ handoff_status: "PENDING" });
+    await runEach(
+      pending.map(
+        ({ id, order_id }) =>
+          () =>
+            lock.run(order_id, async () => {
+              // It may have been sent or cancelled while this run waited for the lock.
+              const supplierOrder = (await supply.retrieveSupplierOrder(id)) as SupplierOrderRecord;
+              if (supplierOrder.handoff_status !== "PENDING") return;
+              await this.handOff(supplierOrder, await this.readOrder(order_id));
+            }),
+      ),
+    );
     return pending.length;
   }
 
   /**
-   * Alert on the orders still not handed off after twelve hours.
+   * Alert on the orders still not handed off after the store's delay.
    *
    * @param now The current time.
    */
   async alertStuck(now: Date = new Date()): Promise<void> {
-    const limit = now.getTime() - STUCK_AFTER_HOURS * 3_600_000;
+    const { alertAfterHours } = this.deps.settings;
+    const limit = now.getTime() - alertAfterHours * 3_600_000;
     const stuck = await this.deps.supply.listSupplierOrders({
       handoff_status: ["PENDING", "IN_MANUAL_QUEUE"],
       created_at: { $gte: new Date(limit - 3_600_000), $lt: new Date(limit) },
@@ -72,7 +83,7 @@ export class OrderRouting {
       const order = await this.deps.orders.read(order_id);
       await this.deps.alerts.raise({
         title: "An order is waiting to be placed",
-        description: `Order ${order?.number ?? order_id} is not at the supplier after ${STUCK_AFTER_HOURS} hours`,
+        description: `Order ${order?.number ?? order_id} is not at the supplier after ${alertAfterHours} hours`,
       });
     }
   }
@@ -103,18 +114,22 @@ export class OrderRouting {
    * @param order The paid order.
    */
   private async handOff(supplierOrder: SupplierOrderRecord, order: PaidOrder): Promise<void> {
-    const { supply, gateways, alerts, adapterKey } = this.deps;
+    const { supply, gateways, alerts, settings } = this.deps;
     let ref: string;
     try {
       const request = await this.toRequest(supplierOrder, order);
-      ({ ref } = await gateways.forKey(adapterKey).placeOrder(request));
+      ({ ref } = await gateways.forKey(settings.adapterKey).placeOrder(request));
     } catch (error) {
       const known = error instanceof SupplierError;
-      const status = await supply.recordHandoffFailure(supplierOrder.id, {
-        // An unknown error may quote the request, which holds the customer's address.
-        message: known ? error.message : `Unexpected ${(error as Error).name}`,
-        retryable: known ? error.retryable : true,
-      });
+      const status = await supply.recordHandoffFailure(
+        supplierOrder.id,
+        {
+          // An unknown error may quote the request, which holds the customer's address.
+          message: known ? error.message : `Unexpected ${(error as Error).name}`,
+          retryable: known ? error.retryable : true,
+        },
+        settings.handoffAttempts,
+      );
       if (status === "IN_MANUAL_QUEUE") {
         await alerts.raise({
           title: "An order needs to be placed by hand",
@@ -135,8 +150,8 @@ export class OrderRouting {
    * @throws {MedusaError} If the method or a variant is not mapped to the supplier.
    */
   private async createSupplierOrder(order: PaidOrder): Promise<SupplierOrderRecord> {
-    const { supply, quotes, adapterKey } = this.deps;
-    const [supplier] = await supply.listSuppliers({ adapter_key: adapterKey });
+    const { supply, quotes, settings } = this.deps;
+    const [supplier] = await supply.listSuppliers({ adapter_key: settings.adapterKey });
     const products = await supply.listSupplierProducts({
       supplier_id: supplier?.id,
       variant_id: order.items.map((item) => item.variantId),

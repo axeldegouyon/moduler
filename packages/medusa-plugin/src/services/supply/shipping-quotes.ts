@@ -27,13 +27,16 @@ export interface ShippingQuote {
   estimate: DateRange;
 }
 
+/** The rates of the methods a store offers. */
+const OFFERED = { shipping_method: { is_active: true, supplier: { is_active: true } } };
+
 /** Prices shipping from the local copy of the supplier's rates, never from its API. */
 export class ShippingQuoteService {
   readonly #policy: ShippingPricePolicy;
 
   /** @param supply The local rates. @param shipping The store's shipping settings. */
   constructor(
-    private readonly supply: Pick<SupplyModuleService, "listSupplierShippingMethods">,
+    private readonly supply: Pick<SupplyModuleService, "listShippingRates">,
     private readonly shipping: StoreConfig["shipping"],
   ) {
     this.#policy = createShippingPricePolicy(shipping);
@@ -48,29 +51,27 @@ export class ShippingQuoteService {
    */
   async availableMethods(parcel: Parcel, now: Date = new Date()): Promise<ShippingQuote[]> {
     const weight = parcel.weightG + this.shipping.packagingAllowanceG;
-    const methods = await this.supply.listSupplierShippingMethods(
-      { is_active: true, supplier: { is_active: true } } as never,
-      { relations: ["rates"] },
+    const rates = await this.supply.listShippingRates(
+      {
+        ...OFFERED,
+        country_code: parcel.countryCode,
+        currency_code: parcel.currencyCode,
+        weight_from_g: { $lte: weight },
+        weight_to_g: { $gt: weight },
+      } as never,
+      { relations: ["shipping_method"] },
     );
-    return methods
-      .flatMap((method) => {
-        const rate = method.rates.find(
-          (candidate) =>
-            candidate.country_code === parcel.countryCode &&
-            candidate.currency_code === parcel.currencyCode &&
-            candidate.weight_from_g <= weight &&
-            weight < candidate.weight_to_g,
-        );
-        if (!rate) return [];
+    return rates
+      .map((rate) => {
         const cost = Number(rate.cost_amount);
         const price = this.#policy.price(
           { amount: cost, currencyCode: rate.currency_code },
           parcel.total,
         );
         return {
-          methodId: method.id,
-          methodCode: method.supplier_code,
-          name: method.name,
+          methodId: rate.shipping_method.id,
+          methodCode: rate.shipping_method.supplier_code,
+          name: rate.shipping_method.name,
           price: price.amount,
           currencyCode: rate.currency_code,
           cost,
@@ -98,5 +99,35 @@ export class ShippingQuoteService {
   ): Promise<ShippingQuote | null> {
     const quotes = await this.availableMethods(parcel, now);
     return quotes.find((quote) => quote.methodCode === methodCode) ?? null;
+  }
+
+  /**
+   * Read what shipping costs, for many parcels at once.
+   *
+   * @param countryCodes The destinations.
+   * @param currencyCode The currency of the rates.
+   * @returns A function that gives, for the weight of the items, the average over the
+   *   destinations of the cheapest method; zero when no method delivers it.
+   */
+  async averageCosts(
+    countryCodes: string[],
+    currencyCode: string,
+  ): Promise<(weightG: number) => number> {
+    const rates = await this.supply.listShippingRates({
+      ...OFFERED,
+      country_code: countryCodes,
+      currency_code: currencyCode,
+    } as never);
+    return (weightG) => {
+      const weight = weightG + this.shipping.packagingAllowanceG;
+      const cheapest = new Map<string, number>();
+      for (const rate of rates) {
+        if (weight < rate.weight_from_g || weight >= rate.weight_to_g) continue;
+        const known = cheapest.get(rate.country_code) ?? Infinity;
+        cheapest.set(rate.country_code, Math.min(known, Number(rate.cost_amount)));
+      }
+      const costs = [...cheapest.values()];
+      return costs.length > 0 ? costs.reduce((sum, cost) => sum + cost, 0) / costs.length : 0;
+    };
   }
 }

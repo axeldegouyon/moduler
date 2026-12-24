@@ -1,8 +1,9 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { paymentProviderId } from "@moduler/config";
 
-/** Id of the Stripe provider in Medusa: the only one that keeps cards. */
-export const CARD_PROVIDER = "pp_stripe_stripe";
+/** Medusa's id of the only provider that keeps cards. */
+export const CARD_PROVIDER = paymentProviderId("stripe");
 
 export interface SavedCard {
   id: string;

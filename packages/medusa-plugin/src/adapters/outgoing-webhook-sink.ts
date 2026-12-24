@@ -1,8 +1,13 @@
 import { createHmac } from "node:crypto";
-import type { ConsentPurpose, EventName } from "@moduler/config";
+import type {
+  ConsentPurpose,
+  ContactResolver,
+  DeliveryResult,
+  EventName,
+  EventSink,
+  OutboundEvent,
+} from "@moduler/config";
 import { ForbiddenDestinationError, postToPublicHttps } from "../lib/public-https";
-import type { DeliveryResult } from "../modules/events/domain/delivery";
-import type { AnalyticsSink, ContactResolver, OutboundEvent } from "../services/events/ports";
 
 export const WEBHOOK_SIGNATURE_HEADER = "x-moduler-signature";
 const TIMEOUT_MS = 10_000;
@@ -24,7 +29,7 @@ export function signWebhook(body: string, secret: string, timestamp: number): st
 }
 
 /** Posts events to one endpoint chosen by the operator. */
-export class OutgoingWebhookSink implements AnalyticsSink {
+export class OutgoingWebhookSink implements EventSink {
   readonly purpose: ConsentPurpose | null;
 
   /**

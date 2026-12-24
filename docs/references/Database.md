@@ -76,6 +76,8 @@ PostgreSQL, the database Medusa runs on.
 
 ## Personal Data
 
+The periods are the defaults of `retention` in the store config; each store can change them.
+
 | Data | Where | Why we keep it | Deleted when | Deleted by |
 |---|---|---|---|---|
 | Affiliate's handle, display name, email and payout account | `affiliate` | Identifying, contacting and paying the affiliate | 3 years after the last commission paid; the row stays, anonymized, because `commission_entry` refers to it | Operator |
@@ -84,22 +86,26 @@ PostgreSQL, the database Medusa runs on.
 | Affiliate credited for an order | `order_attribution` | Crediting the affiliate | 3 years after the last commission paid | Operator |
 | Coupon recipient's email | `issued_coupon` | Issuing the coupon | 90 days after expiry | Nightly job, erasure |
 | Pseudonymous subject id, customer id, browser name and event properties | `event_outbox` | Delivering commerce events | After 30 days, once delivered | Nightly job, erasure |
-| Pseudonymous subject id, customer id and consent choices | `consent_record` | Proof of consent | After 5 years, to confirm with counsel; an erasure removes the customer id | Nightly job |
+| Pseudonymous subject id, customer id and consent choices | `consent_record` | Proof of consent | After 5 years; an erasure removes the customer id | Nightly job |
 | Address and content of the emails sent, except those about orders | Medusa `notification` | Showing the operator what was sent | After 30 days | Nightly job, erasure |
 | Hash of the requester's email | `privacy_request` | Proof of compliance | After 3 years | Nightly job |
-| Customer's name and confirmation email | `withdrawal_statement` | Legal proof of the withdrawal | With the order, after its legal retention | Operator |
-| Customer's subscription, address reference, Stripe payment method id and mandate | `subscription`, `subscription_renewal` | Renewing the order and proving the mandate | With its orders, after their legal retention; an erasure cancels it | Operator |
+| Customer's name and confirmation email | `withdrawal_statement` | Legal proof of the withdrawal | With the order, after its legal retention | Nightly job when the store turns it on, or operator |
+| Customer's subscription, address reference, Stripe payment method id and mandate | `subscription`, `subscription_renewal` | Renewing the order and proving the mandate | 10 years after it was cancelled; an erasure cancels it | Nightly job when the store turns it on, or operator |
 | Review invitation token, hashed | `review_invite` | Checking the invitation, once per order | 30 days after expiry | Nightly job |
 | Reviewer's display name, title and review text | `review` | Publishing the review, with publish consent | On request | Operator, erasure |
 | Review photo | `review_photo` | Publishing the review | With the review | Operator, erasure |
-| Order progress, linked to the customer through the order | `supplier_order`, `order_stage_event` | Fulfilling and tracking the order | With the order, after its legal retention | Operator |
+| Order progress, linked to the customer through the order | `supplier_order`, `order_stage_event` | Fulfilling and tracking the order | With the order, after its legal retention | Nightly job when the store turns it on, or operator |
 | Error and hold reason, free text that may quote customer data | `supplier_order` | Resolving failed and held orders | With the supplier order | Operator |
 | Tracking number and link | `shipment` | Tracking the parcel | With the supplier order | Operator |
 | Manufacturer's and responsible person's name and address, when they are individuals | `product_safety_info` | Showing the product's safety information | With the product | Operator |
 | Identity of the staff member | `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - | - |
 | Cause of a day's result, free text that may name a person | `pnl_day_note` | Explaining a day's result | - | - |
 
-An erasure also anonymizes the customer in Medusa, deletes their open carts, detaches their saved cards at Stripe and deletes their profile in Dittofeed. Orders stay as invoices. No job deletes orders, commissions or affiliates at the end of their legal retention: that is up to the operator.
+An erasure also anonymizes the customer in Medusa, deletes their open carts, detaches their saved cards at Stripe and deletes their profile in the marketing tool. Orders stay as invoices.
+
+With `retention.orders.automatic`, the nightly job deletes the orders that have not changed for `retention.orders.years`, 10 by default. It deletes everything that belongs to them, in Moduler and in Medusa, and the guest customer when nothing else refers to them. It is off by default. No job deletes commissions, payouts or affiliates: that is up to the operator.
+
+Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, then deletes it.
 
 **Never stored:** saved cards (kept by Stripe), customer details sent to the supplier (shared from the order), inbound webhook content, and EXIF and GPS metadata of review photos.
 

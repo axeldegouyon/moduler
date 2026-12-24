@@ -1,9 +1,9 @@
+import type { MarketingGateway } from "@moduler/config";
 import { createCustomersWorkflow, updateCustomersWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { SUBJECT_KEY } from "../../lib/subject";
 import type { EventPublisher } from "../events/event-publisher";
-import type { MarketingGateway } from "../events/ports";
 
 export interface CapturedContact {
   email: string;

@@ -50,7 +50,8 @@ In `apps/backend/src/suppliers.ts`:
 
 ```ts
 export const supplierAdapters = {
-  sample: (env) => new SampleSupplier({ apiKey: env.SAMPLE_API_KEY! }),
+  sample: ({ config, env }) =>
+    new SampleSupplier({ account: config.supplier.settings.account, apiKey: env.SAMPLE_API_KEY! }),
 };
 ```
 
@@ -61,11 +62,14 @@ supplier: {
   adapterKey: "sample",
   name: "Sample supplier",
   shipFromCountry: "fr",
+  settings: { account: "12345" },
   credentialsEnv: ["SAMPLE_API_KEY"],
 },
 ```
 
-Add the variable to `.env`, to `.env.example` without its value, and to the backend's variables in `compose.yaml`. The backend does not start without it.
+`settings` holds what the adapter needs and is not secret; `STORE_SUPPLIER_SETTINGS` replaces it, as JSON.
+
+Add the secret to `.env`, to `.env.example` without its value, and to `x-backend` in `compose.yaml`. The backend does not start without it.
 
 Callbacks of the supplier go to `https://<admin address>/hooks/moduler/supplier`. Without callbacks, orders are read every two hours.
 

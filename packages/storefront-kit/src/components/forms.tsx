@@ -20,17 +20,17 @@ import { parseCookies } from "../data/cookies.js";
 import { countryName } from "../i18n/format.js";
 
 const CAPTURE_COOKIE = "moduler_capture";
-const CAPTURE_DAYS = 30;
 
 /**
- * Asks for an email in exchange for something useful, at most once every 30 days. It never
+ * Asks for an email in exchange for something useful, at most once per period of the store. It never
  * shows on the checkout.
  *
  * @param props The benefit, in the store's words, and where the form is, for the reports.
  */
 export function EmailCapture(props: { benefit: ReactNode; source: string }) {
   const { benefit, source } = props;
-  const { t, locale, policyVersion } = useStore();
+  const { t, locale, policyVersion, config } = useStore();
+  const { emailFormRepeatDays } = config;
   const pathname = usePathname();
   const [isShown, setShown] = useState(false);
   const [isSent, setSent] = useState(false);
@@ -38,8 +38,8 @@ export function EmailCapture(props: { benefit: ReactNode; source: string }) {
     if (parseCookies(document.cookie).has(CAPTURE_COOKIE)) return;
     setShown(true);
     // Remembering that the form was shown is what the visitor expects of it.
-    writeCookie(CAPTURE_COOKIE, "1", CAPTURE_DAYS);
-  }, []);
+    writeCookie(CAPTURE_COOKIE, "1", emailFormRepeatDays);
+  }, [emailFormRepeatDays]);
   if (!isShown || pathname.includes("/checkout")) return null;
   if (isSent) return <Status>{t("capture.done")}</Status>;
   return (

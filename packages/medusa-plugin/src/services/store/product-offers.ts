@@ -30,12 +30,14 @@ interface StockRow {
  * @param container Medusa's container.
  * @param variantIds The variants of one product.
  * @param currency The currency of the tiers.
+ * @param locale The language of the titles.
  * @returns The offer of each variant.
  */
 export async function readOffers(
   container: MedusaContainer,
   variantIds: string[],
   currency: string,
+  locale: string,
 ): Promise<Record<string, VariantOffer>> {
   if (variantIds.length === 0) return {};
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
@@ -53,7 +55,7 @@ export async function readOffers(
   const isBundle = (row: OfferRow) =>
     row.inventory_items.length > 1 || row.inventory_items[0]?.required_quantity > 1;
   const itemIds = rows.filter(isBundle).flatMap((row) => row.inventory_items.map(itemOf));
-  const owners = await componentOwners(container, itemIds);
+  const owners = await componentOwners(container, itemIds, locale);
   return Object.fromEntries(
     rows.map((row) => [
       row.id,
@@ -92,25 +94,29 @@ const itemOf = (item: { inventory_item_id: string }) => item.inventory_item_id;
  *
  * @param container Medusa's container.
  * @param itemIds The stock items.
+ * @param locale The language of the titles.
  * @returns The product of each item.
  */
-async function componentOwners(container: MedusaContainer, itemIds: string[]) {
+async function componentOwners(container: MedusaContainer, itemIds: string[], locale: string) {
   if (itemIds.length === 0) return new Map<string, StockRow["product"]>();
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant_inventory_item",
     fields: ["variant_id", "inventory_item_id"],
     filters: { inventory_item_id: itemIds },
   });
-  const { data: variants } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "variant",
-    fields: [
-      "product.id",
-      "product.title",
-      "inventory_items.inventory_item_id",
-      "inventory_items.required_quantity",
-    ],
-    filters: { id: (data as { variant_id: string }[]).map((link) => link.variant_id) },
-  });
+  const { data: variants } = await container.resolve(ContainerRegistrationKeys.QUERY).graph(
+    {
+      entity: "variant",
+      fields: [
+        "product.id",
+        "product.title",
+        "inventory_items.inventory_item_id",
+        "inventory_items.required_quantity",
+      ],
+      filters: { id: (data as { variant_id: string }[]).map((link) => link.variant_id) },
+    },
+    { locale },
+  );
   return new Map(
     (variants as unknown as StockRow[])
       .filter(

@@ -1,4 +1,5 @@
 import type { FulfilmentStage } from "./events.js";
+import type { AdapterFactory } from "./integrations.js";
 
 export interface Money {
   amount: number;
@@ -121,10 +122,8 @@ export interface SupplierGateway {
   ): SupplierCallback | null;
 }
 
-/** Builds an adapter from the secrets its store config names. */
-export type SupplierGatewayFactory = (
-  env: Readonly<Record<string, string | undefined>>,
-) => SupplierGateway;
+/** Builds an adapter from the store config and the secrets it names. */
+export type SupplierGatewayFactory = AdapterFactory<SupplierGateway>;
 
 /** Failure of a supplier call. */
 export class SupplierError extends Error {

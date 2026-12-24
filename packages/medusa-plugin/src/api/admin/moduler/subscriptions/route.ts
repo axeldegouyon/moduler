@@ -19,14 +19,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
     take: limit,
     skip: offset,
   });
+  const views = await subscriptions.describeAll(rows);
   res.json({
     count,
-    subscriptions: await Promise.all(
-      rows.map(async (row) => ({
-        ...(await subscriptions.describe(row)),
-        customer_id: row.customer_id,
-        renewals: row.renewals,
-      })),
-    ),
+    subscriptions: rows.map((row, index) => ({
+      ...views[index],
+      customer_id: row.customer_id,
+      renewals: row.renewals,
+    })),
   });
 }

@@ -1,5 +1,6 @@
-import type { SupplierGateway, SupplierGatewayFactory } from "@moduler/config";
+import type { AdapterContext, SupplierGateway, SupplierGatewayFactory } from "@moduler/config";
 import { ManualSupplierAdapter } from "../../adapters/manual-supplier";
+import { chooseAdapter } from "../../lib/adapters";
 
 /** Gives the adapter a store chose in its config. */
 export class SupplierGatewayRegistry {
@@ -8,11 +9,11 @@ export class SupplierGatewayRegistry {
 
   /**
    * @param factories The adapters the store installed, by adapter key.
-   * @param env Where adapters read their credentials.
+   * @param context The store config and the secrets it names.
    */
   constructor(
     factories: Readonly<Record<string, SupplierGatewayFactory>>,
-    private readonly env: Readonly<Record<string, string | undefined>>,
+    private readonly context: AdapterContext,
   ) {
     this.#factories = { manual: () => new ManualSupplierAdapter(), ...factories };
   }
@@ -27,14 +28,8 @@ export class SupplierGatewayRegistry {
   forKey(adapterKey: string): SupplierGateway {
     const known = this.#gateways.get(adapterKey);
     if (known) return known;
-    if (!Object.hasOwn(this.#factories, adapterKey)) {
-      throw new Error(
-        `supplier.adapterKey: no adapter "${adapterKey}" is installed; found ${Object.keys(
-          this.#factories,
-        ).join(", ")}`,
-      );
-    }
-    const gateway = this.#factories[adapterKey](this.env);
+    const factory = chooseAdapter("supplier.adapterKey", adapterKey, this.#factories);
+    const gateway = factory(this.context);
     this.#gateways.set(adapterKey, gateway);
     return gateway;
   }

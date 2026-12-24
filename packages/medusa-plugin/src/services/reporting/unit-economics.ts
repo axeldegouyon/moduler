@@ -41,7 +41,7 @@ interface Dependencies {
   container: MedusaContainer;
   config: Pick<StoreConfig, "economics" | "regions" | "defaultRegion">;
   supply: SupplyModuleService;
-  quotes: Pick<ShippingQuoteService, "availableMethods">;
+  quotes: Pick<ShippingQuoteService, "averageCosts">;
   orders: Pick<OrderReader, "list">;
   reporting: ReportingModuleService;
 }
@@ -68,11 +68,12 @@ export class UnitEconomics {
    * @returns The variants, the weakest margin first.
    */
   async listVariants(): Promise<VariantEconomics[]> {
-    const { container, supply, config } = this.deps;
+    const { container, supply, quotes, config } = this.deps;
     const { region } = this;
-    const [products, ids] = await Promise.all([
+    const [products, ids, shippingCost] = await Promise.all([
       supply.listSupplierProducts({ supplier: { is_active: true } } as never),
       regionIds(container),
+      quotes.averageCosts(region.countries, region.currency),
     ]);
     const costs = new Map(products.map((row) => [row.variant_id, Number(row.unit_cost)]));
     const variants = await this.catalog(ids.get(region.id));
@@ -96,7 +97,7 @@ export class UnitEconomics {
               (sum, part) => sum + costs.get(part.variantId)! * part.quantity,
               0,
             ),
-            shippingCost: await this.averageShippingCost(variant.weight ?? 0),
+            shippingCost: shippingCost(variant.weight ?? 0),
           },
           config.economics,
         ),
@@ -182,24 +183,6 @@ export class UnitEconomics {
           : null,
       };
     });
-  }
-
-  /** @param weightG A parcel. @returns The cheapest method's cost, averaged over the main region. */
-  private async averageShippingCost(weightG: number): Promise<number> {
-    const { countries, currency } = this.region;
-    const costs = await Promise.all(
-      countries.map(async (countryCode) => {
-        const quotes = await this.deps.quotes.availableMethods({
-          countryCode,
-          currencyCode: currency,
-          weightG,
-          total: 0,
-        });
-        return quotes.length > 0 ? [Math.min(...quotes.map((quote) => quote.cost))] : [];
-      }),
-    );
-    const known = costs.flat();
-    return known.length > 0 ? known.reduce((sum, cost) => sum + cost, 0) / known.length : 0;
   }
 
   /** @param regionId The main region in Medusa. @returns Every published variant with its price. */

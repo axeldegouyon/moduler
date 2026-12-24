@@ -20,6 +20,8 @@ npm run dev
 
 The storefront is on <http://localhost:3000> and the admin on <http://localhost:9000/app>. Orders are placed without money and sent to a simulated supplier.
 
+To read the emails the store sends, run a test mailbox such as Mailpit and point the [SMTP settings](emails.md) to it.
+
 Create your operator account, then set up a second factor in your profile: the admin stays closed without one.
 
 ```sh
@@ -38,13 +40,15 @@ npx -w backend medusa user --email you@example.com --password "at least 12 chara
 | Pictures | `apps/storefront/public/images/` |
 | Page layouts | `apps/storefront/src/app/` |
 
-The backend and the storefront refuse to start when a setting or a secret is missing, and name it. The storefront's build fails when a legal page is missing in a language.
+Every setting of `store/store.config.ts` can also come from an environment variable: see [Change the settings](settings.md).
+
+The backend and the storefront refuse to start when a setting or a secret is missing, and name it. The storefront's build fails when a legal page is missing in a language or a page is wrong.
 
 Running `npm run seed` again changes only what differs, by handle and SKU. Have the legal texts checked by counsel: those of the starter are samples.
 
 ## 3. Take real payments
 
-1. In `store/store.config.ts`, fill in `payments.stripe`, `payments.paypal` or both, and list them in `paymentProviders` of each region in place of `system`.
+1. In `store/store.config.ts`, fill in `payments.stripe`, `payments.paypal` or both, and list them in `paymentProviders` of each region in place of `system`. The variables `STORE_PAYMENTS_…` do the same.
 2. Set their secrets in `.env`. The names are in `.env.example`.
 3. Create the webhooks at the providers. They reach the admin's address:
 
@@ -63,4 +67,4 @@ The sandbox supplier is for development only. Write an adapter with the [supplie
 
 ## 5. Go live
 
-Follow the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. Without Dittofeed, the store sends no email: customers get no confirmation and cannot sign in.
+Follow the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. A store sends no email until `email.adapterKey` is set: customers get no confirmation and cannot sign in.

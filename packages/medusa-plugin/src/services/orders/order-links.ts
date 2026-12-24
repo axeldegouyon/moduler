@@ -1,21 +1,19 @@
-import type { StoreConfig } from "@moduler/config";
+import { type StoreConfig, storeUrl } from "@moduler/config";
 import { signToken, type TokenPurpose, verifyToken } from "../../lib/crypto";
 
 const DAY_MS = 86_400_000;
-const STATUS_LINK_DAYS = 90;
 
 /** Builds and checks the signed links sent by email. */
 export class SignedLinks {
-  /** @param identity The store's identity. @param secret The signing secret. */
+  /** @param config The store config. @param secret The signing secret. */
   constructor(
-    private readonly identity: Pick<StoreConfig["identity"], "domain">,
+    private readonly config: Pick<StoreConfig, "identity" | "links">,
     private readonly secret: string,
   ) {}
 
   /** @returns The storefront's address, without a trailing slash. */
   get storeUrl(): string {
-    const { domain } = this.identity;
-    return `${domain.startsWith("localhost") ? "http" : "https"}://${domain}`;
+    return storeUrl(this.config);
   }
 
   /**
@@ -25,7 +23,7 @@ export class SignedLinks {
    * @param path The page, without its locale.
    * @param purpose What the token allows.
    * @param subject What the token is about.
-   * @param days How long the link works.
+   * @param days How long the link works; as long as the links about an order by default.
    * @returns The address.
    */
   link(
@@ -33,7 +31,7 @@ export class SignedLinks {
     path: string,
     purpose: TokenPurpose,
     subject: string,
-    days: number = STATUS_LINK_DAYS,
+    days: number = this.config.links.orderStatusDays,
   ): string {
     const token = this.sign(purpose, subject, days);
     // The fragment never reaches a server log or a referrer header.

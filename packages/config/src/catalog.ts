@@ -48,6 +48,18 @@ const productSchema = z.strictObject({
   published: z.boolean().default(true),
   subscribable: z.boolean().default(false),
   attributes: z.record(z.string(), z.unknown()).default({}),
+  /** The texts in the other languages of the store; one that is missing stays in the main one. */
+  translations: z
+    .record(
+      localeSchema,
+      z.strictObject({
+        title: text.optional(),
+        subtitle: text.optional(),
+        description: text.optional(),
+        attributes: z.record(z.string(), z.unknown()).default({}),
+      }),
+    )
+    .default({}),
   safety: z
     .strictObject({
       manufacturerName: text,
@@ -76,9 +88,17 @@ export const catalogSeedSchema = z
           name: text,
           description: z.string().default(""),
           parent: handle.optional(),
+          translations: z
+            .record(
+              localeSchema,
+              z.strictObject({ name: text.optional(), description: text.optional() }),
+            )
+            .default({}),
         }),
       )
       .default([]),
+    /** Words that many products share, by language: variant titles, option names and values. */
+    words: z.record(localeSchema, z.record(text, text)).default({}),
     products: z.array(productSchema).min(1),
   })
   .superRefine((seed, ctx) => {
@@ -100,12 +120,16 @@ export const catalogSeedSchema = z
       for (const category of product.categories) {
         if (!categories.has(category)) report([...path, "categories"], `${category} is unknown`);
       }
-      for (const [key, value] of Object.entries(product.attributes)) {
-        const type = attributes.get(key);
-        if (!type) report([...path, "attributes", key], "is not a defined attribute");
-        else if (!isAttributeValue(type, value)) {
-          report([...path, "attributes", key], `must be a ${type}`);
+      const checkAttributes = (values: Record<string, unknown>, at: (string | number)[]) => {
+        for (const [key, value] of Object.entries(values)) {
+          const type = attributes.get(key);
+          if (!type) report([...at, key], "is not a defined attribute");
+          else if (!isAttributeValue(type, value)) report([...at, key], `must be a ${type}`);
         }
+      };
+      checkAttributes(product.attributes, [...path, "attributes"]);
+      for (const [locale, translation] of Object.entries(product.translations)) {
+        checkAttributes(translation.attributes, [...path, "translations", locale, "attributes"]);
       }
       product.variants.forEach((variant, position) => {
         const at = [...path, "variants", position];
@@ -138,4 +162,18 @@ export function isAttributeValue(type: AttributeDefinition["type"], value: unkno
     return Array.isArray(value) && value.every((entry) => typeof entry === "string");
   }
   return typeof value === (type === "text" ? "string" : type);
+}
+
+/**
+ * Pick the texts of a language. `fr-BE` falls back on `fr`.
+ *
+ * @param translations Something in several languages.
+ * @param locale The language wanted.
+ * @returns The texts, or undefined when there are none.
+ */
+export function translationFor<T>(
+  translations: Readonly<Record<string, T>>,
+  locale: string,
+): T | undefined {
+  return translations[locale] ?? translations[locale.split("-")[0]!];
 }

@@ -1,9 +1,6 @@
 export const HANDOFF_STATUSES = ["PENDING", "SUBMITTED", "IN_MANUAL_QUEUE", "CANCELLED"] as const;
 export type HandoffStatus = (typeof HANDOFF_STATUSES)[number];
 
-/** Failed attempts after which an order goes to the manual queue. */
-export const MAX_HANDOFF_ATTEMPTS = 3;
-
 const ALLOWED: Record<HandoffStatus, readonly HandoffStatus[]> = {
   PENDING: ["SUBMITTED", "IN_MANUAL_QUEUE", "CANCELLED"],
   IN_MANUAL_QUEUE: ["SUBMITTED", "CANCELLED"],

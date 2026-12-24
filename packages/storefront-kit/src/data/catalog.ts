@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import { type StoreConfig, translationFor } from "@moduler/config";
 import type { Backend } from "./backend.js";
 import { regionOf } from "./public-config.js";
 import type {
@@ -14,6 +14,8 @@ import type {
 
 const LIST_FIELDS =
   "id,handle,title,subtitle,description,thumbnail,metadata,created_at,*images,*categories,*options,*options.values,*variants,*variants.options,*variants.options.option,*variants.calculated_price,+variants.inventory_quantity";
+const CATEGORY_FIELDS =
+  "id,handle,name,description,rank,parent_category.id,parent_category.handle,parent_category.name,category_children.id,category_children.handle,category_children.name";
 const PAGE = 100;
 
 interface RawVariant {
@@ -38,7 +40,11 @@ interface RawProduct {
   subtitle: string | null;
   description: string | null;
   thumbnail: string | null;
-  metadata: { attributes?: Record<string, unknown>; subscribable?: boolean } | null;
+  metadata: {
+    attributes?: Record<string, unknown>;
+    attribute_translations?: Record<string, Record<string, unknown>>;
+    subscribable?: boolean;
+  } | null;
   images: { url: string }[] | null;
   categories: CategoryLink[] | null;
   options: { title: string }[] | null;
@@ -166,7 +172,10 @@ export class Catalog {
         values: [...new Set(variants.flatMap((variant) => variant.options[title] ?? []))],
       })),
       variants,
-      attributes: raw.metadata?.attributes ?? {},
+      attributes: {
+        ...raw.metadata?.attributes,
+        ...translationFor(raw.metadata?.attribute_translations ?? {}, locale),
+      },
       subscribable: this.config.flags.subscriptions && raw.metadata?.subscribable === true,
       safety: extras.safety,
       claims: extras.claims,
@@ -199,38 +208,43 @@ export class Catalog {
   /**
    * List the categories.
    *
+   * @param locale The locale of the page.
    * @returns Every category with its parent and children.
    */
-  async listCategories(): Promise<Category[]> {
-    const { product_categories } = await this.backend.call<{ product_categories: RawCategory[] }>(
-      "/store/product-categories",
-      {
-        query: {
-          limit: PAGE,
-          fields:
-            "id,handle,name,description,rank,parent_category.id,parent_category.handle,parent_category.name,category_children.id,category_children.handle,category_children.name",
-        },
+  async listCategories(locale: string): Promise<Category[]> {
+    const categories: Category[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const { product_categories, count } = await this.backend.call<{
+        product_categories: RawCategory[];
+        count: number;
+      }>("/store/product-categories", {
+        query: { limit: PAGE, offset, locale, fields: CATEGORY_FIELDS },
         cached: true,
-      },
-    );
-    return product_categories.map((category) => ({
-      id: category.id,
-      handle: category.handle,
-      name: category.name,
-      description: category.description ?? "",
-      parent: category.parent_category,
-      children: category.category_children ?? [],
-    }));
+      });
+      categories.push(
+        ...product_categories.map((category) => ({
+          id: category.id,
+          handle: category.handle,
+          name: category.name,
+          description: category.description ?? "",
+          parent: category.parent_category,
+          children: category.category_children ?? [],
+        })),
+      );
+      if (offset + PAGE >= count) return categories;
+    }
   }
 
   /**
    * Find a category.
    *
    * @param handle Its handle.
+   * @param locale The locale of the page.
    * @returns The category, or null.
    */
-  async getCategory(handle: string): Promise<Category | null> {
-    return (await this.listCategories()).find((category) => category.handle === handle) ?? null;
+  async getCategory(handle: string, locale: string): Promise<Category | null> {
+    const categories = await this.listCategories(locale);
+    return categories.find((category) => category.handle === handle) ?? null;
   }
 
   /**
@@ -270,6 +284,7 @@ export class Catalog {
     return this.backend.call<{ products: RawProduct[]; count: number }>("/store/products", {
       query: {
         ...query,
+        locale,
         fields: LIST_FIELDS,
         region_id: await this.regionId(locale),
         country_code,

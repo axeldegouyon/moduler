@@ -16,7 +16,7 @@ import type SupplyModuleService from "../../modules/supply/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
-import { ORDER_LOCK_TIMEOUT_S, orderLockKey } from "./order-lock";
+import type { OrderLock } from "./order-lock";
 import type { OrderReader, StoreOrder } from "../store/order-reader";
 import type { SupplierGatewayRegistry } from "../supply/gateway-registry";
 
@@ -28,6 +28,7 @@ interface Dependencies {
   orders: OrderReader;
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
+  lock: Pick<OrderLock, "run">;
   adapterKey: string;
 }
 
@@ -66,38 +67,34 @@ export class OrderChanges {
    * @throws {MedusaError} If the order is already shipped.
    */
   async cancelAtSupplier(orderId: string, operatorId?: string): Promise<void> {
-    const { container, supply, events, orders } = this.deps;
+    const { supply, events, orders, lock } = this.deps;
     // The same lock as routing: an order is never sent while it is being cancelled.
-    await container.resolve(Modules.LOCKING).execute(
-      orderLockKey(orderId),
-      async () => {
-        const [supplierOrder] = await supply.listSupplierOrders({ order_id: orderId });
-        if (!supplierOrder || supplierOrder.handoff_status === "CANCELLED") return;
-        if (supplierOrder.stage === "SHIPPED" || supplierOrder.stage === "DELIVERED") {
-          throw new MedusaError(
-            MedusaError.Types.NOT_ALLOWED,
-            "A shipped order cannot be cancelled; open a return instead",
-          );
-        }
-        const order = await orders.read(orderId);
-        if (supplierOrder.supplier_ref) {
-          await this.askSupplierToCancel(supplierOrder.supplier_ref, order?.number ?? 0);
-        }
-        await supply.cancelSupplierOrder(supplierOrder.id, {
-          source: "operator",
-          operatorId,
-        });
-        if (!order) return;
-        await events.publish({
-          name: "order.stage_changed",
-          eventId: stageEventId(orderId, "CANCELLED"),
-          subjectId: order.subjectId,
-          customerId: order.customerId,
-          properties: { order_id: order.id, order_number: order.number, stage: "CANCELLED" },
-        });
-      },
-      { timeout: ORDER_LOCK_TIMEOUT_S },
-    );
+    await lock.run(orderId, async () => {
+      const [supplierOrder] = await supply.listSupplierOrders({ order_id: orderId });
+      if (!supplierOrder || supplierOrder.handoff_status === "CANCELLED") return;
+      if (supplierOrder.stage === "SHIPPED" || supplierOrder.stage === "DELIVERED") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "A shipped order cannot be cancelled; open a return instead",
+        );
+      }
+      const order = await orders.read(orderId);
+      if (supplierOrder.supplier_ref) {
+        await this.askSupplierToCancel(supplierOrder.supplier_ref, order?.number ?? 0);
+      }
+      await supply.cancelSupplierOrder(supplierOrder.id, {
+        source: "operator",
+        operatorId,
+      });
+      if (!order) return;
+      await events.publish({
+        name: "order.stage_changed",
+        eventId: stageEventId(orderId, "CANCELLED"),
+        subjectId: order.subjectId,
+        customerId: order.customerId,
+        properties: { order_id: order.id, order_number: order.number, stage: "CANCELLED" },
+      });
+    });
   }
 
   /**

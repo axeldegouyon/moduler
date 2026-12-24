@@ -1,22 +1,37 @@
 import type { StoreConfig } from "@moduler/config";
 import { type NextRequest, NextResponse } from "next/server";
+import { securityPolicy, type SecurityPolicyOptions } from "./security-policy.js";
 
 /**
- * Send an address without a language to the visitor's own, for example `/r/anna` to
- * `/fr/r/anna`. The app calls it from its `proxy.ts`.
+ * Build what runs before each page: it sends an address without a language to the visitor's own,
+ * for example `/r/anna` to `/fr/r/anna`, and adds the security policy of the store. The app
+ * calls it from its `proxy.ts`.
  *
  * @param config The store config.
+ * @param options What the security policy allows besides the third parties of the config.
  * @returns The proxy.
  */
-export function localeProxy(config: Pick<StoreConfig, "locales" | "defaultLocale">) {
+export function storeProxy(config: StoreConfig, options: SecurityPolicyOptions = {}) {
+  const policy = securityPolicy(config, options);
+  const isLocal = config.identity.domain.startsWith("localhost");
   return (request: NextRequest): NextResponse => {
-    const { pathname } = request.nextUrl;
-    if (config.locales.includes(pathname.split("/")[1]!)) return NextResponse.next();
-    const url = request.nextUrl.clone();
-    const locale = pickLocale(config, request.headers.get("accept-language"));
-    url.pathname = `/${locale}${pathname === "/" ? "" : pathname}`;
-    return NextResponse.redirect(url);
+    const response = localeResponse(config, request);
+    response.headers.set("Content-Security-Policy", policy);
+    if (!isLocal) {
+      response.headers.set("Strict-Transport-Security", "max-age=31536000");
+    }
+    return response;
   };
+}
+
+/** @param config The locales. @param request A request. @returns The page, or the way to it. */
+function localeResponse(config: StoreConfig, request: NextRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  if (config.locales.includes(pathname.split("/")[1]!)) return NextResponse.next();
+  const url = request.nextUrl.clone();
+  const locale = pickLocale(config, request.headers.get("accept-language"));
+  url.pathname = `/${locale}${pathname === "/" ? "" : pathname}`;
+  return NextResponse.redirect(url);
 }
 
 /**

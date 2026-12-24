@@ -12,7 +12,8 @@ export function fileHandler(backendUrl: string): (request: Request) => Promise<R
     if (!name || /[/\\]|^\.|^private-/i.test(name)) return NOT_FOUND();
     const file = await fetch(`${backendUrl}/static/${encodeURIComponent(name)}`, {
       signal: AbortSignal.timeout(15_000),
-    });
+    }).catch(() => null);
+    if (!file) return new Response(null, { status: 503 });
     const type = file.headers.get("content-type") ?? "";
     if (!file.ok || !type.startsWith("image/")) return NOT_FOUND();
     return new Response(file.body, {

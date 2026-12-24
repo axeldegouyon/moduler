@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import { paymentProviderId, type StoreConfig } from "@moduler/config";
 import { revalidateTag } from "next/cache";
 import { timingSafeEqual } from "node:crypto";
 import { parseHandle, REFERRAL_COOKIE } from "../affiliate/referral.js";
@@ -11,13 +11,9 @@ import { CookieJar } from "./cookies.js";
 import { FORWARDED_ROUTES, matchRoute } from "./routes.js";
 import type { Account, Address, Cart, SavedAddress, SavedCard, Subscription } from "./types.js";
 
-const MAX_BODY = 60_000_000;
+/** Largest body in bytes, unless the route says otherwise. */
+const MAX_BODY = 100_000;
 const REVALIDATE_HEADER = "x-moduler-revalidate";
-const PAYMENT_PROVIDERS: Readonly<Record<string, string>> = {
-  stripe: "pp_stripe_stripe",
-  paypal: "pp_paypal_paypal",
-  system: "pp_system_default",
-};
 
 type Body = Record<string, unknown>;
 
@@ -105,7 +101,7 @@ export class StoreApi {
       // The proxy in front of the store writes the visitor's address last.
       const ip = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
       const call: Call = {
-        body: await readBody(request),
+        body: await readBody(request, forwarded?.route.maxBody),
         query: url.searchParams,
         params: (own ?? forwarded)!.params,
         locale: locales.includes(locale) ? locale : defaultLocale,
@@ -116,7 +112,10 @@ export class StoreApi {
       const result = own ? await own.route(call) : await this.forward(call, forwarded!.route);
       return answer(result ? 200 : 204, result, cookies);
     } catch (error) {
-      if (!(error instanceof BackendError)) return answer(500, { message: "Unexpected error" });
+      if (!(error instanceof BackendError)) {
+        console.error(`${request.method} /api/store/${path} failed`, error);
+        return answer(500, { message: "Unexpected error" });
+      }
       return answer(error.status, { message: error.message }, cookies);
     }
   };
@@ -268,7 +267,7 @@ export class StoreApi {
   private async startPayment(call: Call): Promise<unknown> {
     const id = this.cartId(call);
     const { provider, save_card } = call.body as { provider: string; save_card?: boolean };
-    const provider_id = PAYMENT_PROVIDERS[provider] ?? provider;
+    const provider_id = paymentProviderId(provider);
     const token = call.cookies.get("customer");
     const { payment_collection } = await call.backend<{ payment_collection: { id: string } }>(
       "/store/payment-collections",
@@ -425,10 +424,11 @@ export class StoreApi {
     return { cart: this.view((await this.fetchCart(call, cart.id))!), missing };
   }
 
-  /** Record a browsing event, only with marketing consent. */
+  /** Record a browsing event, only if the visitor accepted a tool that uses it. */
   private async recordEvent({ body, cookies, backend, userAgent }: Call): Promise<unknown> {
     const choice = this.choiceOf(cookies);
-    if (!choice?.marketing) return undefined;
+    const isMeasured = choice?.analytics && this.options.config.analytics.sinks.length > 0;
+    if (!choice || !(choice.marketing || isMeasured)) return undefined;
     await backend("/store/moduler/events", {
       method: "POST",
       body: {
@@ -436,7 +436,7 @@ export class StoreApi {
         name: body.name,
         properties: body.properties,
         subject_id: choice.subjectId,
-        user_agent: userAgent,
+        ...(choice.marketing && { user_agent: userAgent }),
       },
     });
     return undefined;
@@ -466,7 +466,7 @@ export class StoreApi {
 
   /** @returns The visitor's privacy choice, if they made one. */
   private choiceOf(cookies: CookieJar) {
-    return parseChoice(cookies.read(CONSENT_COOKIE));
+    return parseChoice(cookies.read(CONSENT_COOKIE), this.options.config.consent.validDays);
   }
 
   /** @returns The id of the current cart. @throws {BackendError} If there is none. */
@@ -574,15 +574,23 @@ function isSameOrigin(request: Request): boolean {
  * Read the JSON body of a request.
  *
  * @param request The request.
+ * @param limit The largest size accepted, in bytes.
  * @returns The body, empty when there is none.
  * @throws {BackendError} If it is too large or not a JSON object.
  */
-async function readBody(request: Request): Promise<Body> {
-  if (request.method !== "POST") return {};
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
-    throw new BackendError(413, "Too large");
+async function readBody(request: Request, limit = MAX_BODY): Promise<Body> {
+  if (request.method !== "POST" || !request.body) return {};
+  const tooLarge = new BackendError(413, "Too large");
+  if (Number(request.headers.get("content-length") ?? 0) > limit) throw tooLarge;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  // The header may be missing or wrong, so what arrives is counted too.
+  for await (const part of request.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.byteLength;
+    if (size > limit) throw tooLarge;
+    parts.push(part);
   }
-  const text = await request.text();
+  const text = Buffer.concat(parts).toString("utf8");
   if (!text) return {};
   try {
     const body: unknown = JSON.parse(text);

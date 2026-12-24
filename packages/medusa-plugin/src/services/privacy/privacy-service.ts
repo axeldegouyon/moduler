@@ -1,3 +1,4 @@
+import type { MarketingGateway, StoreConfig } from "@moduler/config";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { hashEmail } from "../../lib/crypto";
@@ -7,7 +8,6 @@ import type EventsModuleService from "../../modules/events/service";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
-import type { MarketingGateway } from "../events/ports";
 import type { Emails } from "../notifications/emails";
 import type { SignedLinks } from "../orders/order-links";
 import type { SavedCards } from "../payments/saved-cards";
@@ -23,31 +23,17 @@ interface Dependencies {
   reviewDesk: Pick<ReviewDesk, "remove">;
   affiliates: AffiliatesModuleService;
   marketing: MarketingGateway | null;
-  emails: Pick<Emails, "send" | "forget" | "purge">;
+  emails: Pick<Emails, "send" | "forget">;
   cards: Pick<SavedCards, "list" | "remove">;
   links: SignedLinks;
   alerts: Pick<OperatorAlerts, "raise">;
-  storeName: string;
+  config: Pick<StoreConfig, "identity" | "links">;
   signingSecret: string;
 }
 
-const LINK_DAYS = 2;
-const DAY_MS = 86_400_000;
 const PAGE = 500;
 
-/** Days each kind of data is kept after it stops being useful. */
-const RETENTION_DAYS = {
-  emails: 30,
-  outbox: 30,
-  webhooks: 30,
-  reviewInvites: 30,
-  coupons: 90,
-  cartAttributions: 90,
-  privacyRequests: 3 * 365,
-  consents: 5 * 365,
-} as const;
-
-/** Lets people export or erase their data, and deletes what is no longer needed. */
+/** Lets people export or erase their data. */
 export class PrivacyService {
   /** @param deps The services that hold personal data. */
   constructor(private readonly deps: Dependencies) {}
@@ -61,7 +47,7 @@ export class PrivacyService {
    * @param locale The language of the email.
    */
   async request(email: string, kind: PrivacyRequestKind, locale: string): Promise<void> {
-    const { events, emails, links, signingSecret, storeName } = this.deps;
+    const { events, emails, links, signingSecret, config } = this.deps;
     const address = email.trim().toLowerCase();
     const request = await events.createPrivacyRequests({
       email_hash: hashEmail(address, signingSecret),
@@ -74,14 +60,14 @@ export class PrivacyService {
       locale,
       idempotencyKey: `privacy:${request.id}`,
       data: {
-        store_name: storeName,
+        store_name: config.identity.name,
         kind,
         confirm_url: links.link(
           locale,
           "privacy-request",
           "privacy-request",
           `${request.id} ${address}`,
-          LINK_DAYS,
+          config.links.privacyRequestDays,
         ),
       },
     });
@@ -218,42 +204,6 @@ export class PrivacyService {
         description: "Pay the balance, then close and anonymize the affiliate",
       });
     }
-  }
-
-  /**
-   * Delete the data whose retention has ended.
-   *
-   * @param now The current time.
-   */
-  async purgeExpired(now: Date = new Date()): Promise<void> {
-    const { events, reviews, affiliates, emails } = this.deps;
-    const before = (days: number) => ({ $lt: new Date(now.getTime() - days * DAY_MS) });
-    const pending = await events.listEventDeliveries(
-      { status: "PENDING" },
-      { select: ["event_id"], take: null as never },
-    );
-    const busy = new Set(pending.map((delivery) => delivery.event_id));
-    for (;;) {
-      const old = await events.listEventOutboxes(
-        { created_at: before(RETENTION_DAYS.outbox), event_id: { $nin: [...busy] } } as never,
-        { select: ["event_id"], take: PAGE },
-      );
-      if (old.length === 0) break;
-      await events.deleteEventOutboxes(old.map((row) => row.event_id));
-    }
-    await emails.purge(new Date(now.getTime() - RETENTION_DAYS.emails * DAY_MS));
-    await events.deleteInboundWebhooks({ received_at: before(RETENTION_DAYS.webhooks) } as never);
-    await events.deletePrivacyRequests({
-      requested_at: before(RETENTION_DAYS.privacyRequests),
-    } as never);
-    await events.deleteConsentRecords({ recorded_at: before(RETENTION_DAYS.consents) } as never);
-    await reviews.deleteReviewInvites({
-      expires_at: before(RETENTION_DAYS.reviewInvites),
-    } as never);
-    await affiliates.deleteIssuedCoupons({ expires_at: before(RETENTION_DAYS.coupons) } as never);
-    await affiliates.deleteCartAttributions({
-      captured_at: before(RETENTION_DAYS.cartAttributions),
-    } as never);
   }
 
   /**

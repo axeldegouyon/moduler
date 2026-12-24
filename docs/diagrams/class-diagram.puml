@@ -41,13 +41,17 @@ package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
     +identity / regions / locales
     +payments / supplier / shipping / returns
     +promotions / affiliates / lifecycle
-    +subscriptions / economics / analytics
+    +subscriptions / economics / consent
+    +email / marketing / analytics
+    +links / retention
     +flags / security
   }
   class StoreViews <<Next.js pages, theme>>
   class MdxPages <<store/content>>
   class CatalogFile <<store/catalog.json>>
   class SupplierAdapters <<apps/backend/src/suppliers.ts>>
+  class IntegrationAdapters <<apps/backend/src/integrations.ts>>
+  class StoreTrackers <<apps/storefront/src/lib/trackers.ts>>
 }
 
 package "Presentation   TB1: untrusted input" as P #E3F2FD {
@@ -71,11 +75,19 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
     }
     class ConsentManager {
       +get(): ConsentChoice
-      +save(purposes, policyVersion) / ask()
+      +save(purposes, policyVersion, validDays) / ask()
     }
-    class Tracking <<track(), Umami, Meta Pixel>> {
+    class Tracking <<track(), TrackingScripts>> {
       +track(name, properties)
     }
+    interface Tracker <<Strategy, chosen by analytics.adapterKey>> {
+      +purposes: ConsentPurpose [0..*]
+      +start(choice) / track(event)
+    }
+    class UmamiTracker <<Adapter, visits and replays>>
+    class MetaPixelTracker <<Adapter>>
+    class BackendTracker <<Adapter, events to the outbox>>
+    class StoreTracker <<Adapter of the store>>
   }
   package "Storefront kit, on the server  (@moduler/storefront-kit/server)" as KS #F5FAFF {
     class StoreApi <<handler of /api/store>> {
@@ -231,7 +243,12 @@ package "Application  (@moduler/medusa-plugin: services, called by routes, jobs,
     class PrivacyService {
       +request(email, kind) / confirm(token)
       +export(email) / erase(email)
-      +purgeExpired() <<job>>
+    }
+    class DataRetention {
+      +purgeExpired(now) <<job>>
+    }
+    class OrderRetention <<off by default>> {
+      +purge(now)
     }
     class OperatorAlerts {
       +raise(alert)
@@ -347,8 +364,9 @@ package "Domain" as D #FFF8E1 {
     class StatusMap <<@moduler/config>> {
       +translate(supplierStatus): stage or HOLD
     }
-    interface AnalyticsSink {
+    interface EventSink <<@moduler/config>> {
       +purpose: ConsentPurpose [0..1]
+      +events: EventName [0..*]
       +send(event): DeliveryResult
     }
     interface ConsentChecker {
@@ -357,13 +375,14 @@ package "Domain" as D #FFF8E1 {
     interface ContactResolver {
       +resolve(event): Contact [0..1]
     }
-    interface MarketingGateway {
+    interface MarketingGateway <<Strategy, @moduler/config>> {
       +identify(profile) / setSubscription(email, subscribed)
+      +track(email, event)
       +listOptOuts(emails) / listUnengaged(emails, since)
-      +erase(email)
+      +erase(email) / setup() [optional]
     }
-    interface TransactionalMailer {
-      +send(message)
+    interface TransactionalMailer <<Strategy, @moduler/config>> {
+      +send(message) / setup() [optional]
     }
     interface AffiliatePayoutGateway <<Strategy>> {
       +onboard(affiliate, returnUrl)
@@ -385,11 +404,21 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
   }
   package "Events and marketing   TB3: consent-gated" as EV #FFF3E0 {
     class ConsentGuardSink <<Decorator, wraps Meta and MARKETING endpoints>>
-    class DittofeedSink <<Adapter>>
+    class Integrations <<Factory, integrations.ts>> {
+      +createMailer(context, adapters) / createMarketing(context, adapters)
+      +createEventSinks(context, adapters)
+    }
+    class MarketingSink <<Adapter, events to the marketing tool>>
     class OrderEmailSink <<Adapter, emails about orders>>
     class MetaCapiSink <<Adapter>>
     class OutgoingWebhookSink <<Adapter, HMAC-signed, one per endpoint>>
-    class DittofeedNotificationProvider <<Medusa notification provider>>
+    class StoreSink <<Adapter of the store>>
+    class MailerNotificationProvider <<Medusa notification provider>>
+    class SmtpMailer <<Adapter>>
+    class DittofeedMailer <<Adapter>>
+    class StoreMailer <<Adapter of the store>>
+    class DittofeedMarketing <<Adapter>>
+    class StoreMarketing <<Adapter of the store>>
     class DittofeedClient <<HTTP client>>
   }
   package "Payments   TB4: Stripe, PayPal" as PAY #FFF3E0 {
@@ -427,6 +456,8 @@ MdxPages <.. PageList
 CatalogFile <.. CatalogImport
 StoreConfig <.. StoreSetup
 SupplierAdapters <.. SupplierGatewayRegistry
+IntegrationAdapters <.. Integrations
+StoreTrackers <.. Tracking
 
 ' Presentation
 Components ..> StoreProvider
@@ -435,8 +466,13 @@ AccountPages ..> StoreApi
 Checkout ..> StoreApi
 StoreProvider ..> StoreApi
 ConsentManager ..> StoreApi : consent
-Tracking ..> StoreApi : events, same event_id as Meta
+BackendTracker ..> StoreApi : events, same event_id as Meta
 Tracking ..> ConsentManager
+Tracking --> Tracker
+Tracker <|.. UmamiTracker
+Tracker <|.. MetaPixelTracker
+Tracker <|.. BackendTracker
+Tracker <|.. StoreTracker
 AccountPages ..> ConsentManager : referral
 StoreApi --> CookieJar
 StoreApi --> Backend
@@ -486,6 +522,9 @@ WebhookEndpoints --> SinkRegistry
 SignIn --> SignedLinks
 PrivacyService --> ReviewDesk
 PrivacyService --> Emails
+PrivacyService --> MarketingGateway
+DataRetention --> OrderRetention
+DataRetention --> Emails
 AffiliatePayouts --> Emails
 
 ' Application -> domain
@@ -503,7 +542,7 @@ AffiliatePayouts --> AffiliatesModuleService
 AffiliatePayouts --> AffiliatePayoutGateway
 EventPublisher --> EventsModuleService
 EventDispatcher --> EventsModuleService
-SinkRegistry --> AnalyticsSink
+SinkRegistry --> EventSink
 MarketingProfiles --> MarketingGateway
 PriceHistory --> ProductInfoModuleService
 ReviewDesk --> ReviewsModuleService
@@ -525,18 +564,28 @@ SupplierGateway <|........ ManualSupplierAdapter
 SupplierGateway <|........ SandboxSupplierAdapter
 SupplierGateway <........ SupplierGatewayRegistry : builds
 ShippingQuoteService <........ SupplierFulfillmentProvider : prices
-AnalyticsSink <|........ ConsentGuardSink
-AnalyticsSink <|........ DittofeedSink
-AnalyticsSink <|........ OrderEmailSink
-AnalyticsSink <|........ MetaCapiSink
-AnalyticsSink <|........ OutgoingWebhookSink
+EventSink <|........ ConsentGuardSink
+EventSink <|........ MarketingSink
+EventSink <|........ StoreSink
+EventSink <|........ OrderEmailSink
+EventSink <|........ MetaCapiSink
+EventSink <|........ OutgoingWebhookSink
 ConsentChecker <|.. EventsModuleService
 ContactResolver <|.. ContactDirectory
-MarketingGateway <|........ DittofeedClient
-TransactionalMailer <|........ DittofeedClient
-DittofeedSink ..> DittofeedClient
-DittofeedNotificationProvider ..> DittofeedClient
-Emails ........> DittofeedNotificationProvider : through Medusa
+MarketingGateway <|........ DittofeedMarketing
+MarketingGateway <|........ StoreMarketing
+TransactionalMailer <|........ SmtpMailer
+TransactionalMailer <|........ DittofeedMailer
+TransactionalMailer <|........ StoreMailer
+MarketingSink ..> MarketingGateway
+OrderEmailSink ..> TransactionalMailer
+MailerNotificationProvider ..> TransactionalMailer
+DittofeedMailer ..> DittofeedClient
+DittofeedMarketing ..> DittofeedClient
+Integrations ..> SmtpMailer : builds
+Integrations ..> DittofeedMailer : builds
+Integrations ..> DittofeedMarketing : builds
+Emails ........> MailerNotificationProvider : through Medusa
 AffiliatePayoutGateway <|........ PayPalPayoutsGateway
 AffiliatePayoutGateway <|........ StripeConnectGateway
 PayPalPayoutsGateway ..> PayPalClient

@@ -33,6 +33,11 @@ describe("fileHandler", () => {
     },
   );
 
+  it("says when the backend does not answer", async () => {
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("fetch failed")));
+    expect((await get("1-a.webp")).status).toBe(503);
+  });
+
   it("hides what is not a picture", async () => {
     vi.stubGlobal(
       "fetch",

@@ -58,7 +58,7 @@ interface Dependencies {
   cards: Pick<SavedCards, "retrieve">;
   events: Pick<EventPublisher, "publish">;
   notices: SubscriptionNotices;
-  config: Pick<StoreConfig, "subscriptions" | "flags" | "regions">;
+  config: Pick<StoreConfig, "subscriptions" | "flags" | "defaultLocale">;
 }
 
 /** Everything a customer does with a subscription. Charging it is done by the renewals. */
@@ -226,7 +226,8 @@ export class Subscriptions {
     const [method] = await supply.listSupplierShippingMethods({
       supplier_code: order.shipping_methods[0]?.data?.method_code,
       is_active: true,
-    });
+      supplier: { is_active: true },
+    } as never);
     if (!mandate || !card || !method) {
       throw new MedusaError(
         MedusaError.Types.UNEXPECTED_STATE,
@@ -278,14 +279,15 @@ export class Subscriptions {
    * List the subscriptions of a customer.
    *
    * @param customerId The signed-in customer.
+   * @param locale The language of the titles.
    * @returns The subscriptions, the newest first.
    */
-  async list(customerId: string): Promise<SubscriptionView[]> {
+  async list(customerId: string, locale?: string): Promise<SubscriptionView[]> {
     const rows = await this.deps.store.listSubscriptions(
       { customer_id: customerId },
       { order: { created_at: "DESC" } },
     );
-    return Promise.all(rows.map((row) => this.describe(row)));
+    return this.describeAll(rows, locale);
   }
 
   /**
@@ -342,11 +344,11 @@ export class Subscriptions {
 
   /** @param subscription An active subscription. Stops its charges until it is resumed. */
   async pause(subscription: SubscriptionRecord): Promise<void> {
-    await this.deps.store.updateSubscriptions({
+    const paused = await this.deps.store.updateSubscriptions({
       selector: { id: subscription.id, status: "ACTIVE" },
       data: { status: "PAUSED" },
     });
-    await this.publish(subscription, "subscription.paused");
+    if (paused.length > 0) await this.publish(subscription, "subscription.paused");
   }
 
   /**
@@ -433,13 +435,31 @@ export class Subscriptions {
    * Describe a subscription for the account page.
    *
    * @param row A subscription.
+   * @param locale The language of its title.
    * @returns What the customer sees.
    */
-  async describe(row: SubscriptionRecord): Promise<SubscriptionView> {
-    return {
+  async describe(row: SubscriptionRecord, locale?: string): Promise<SubscriptionView> {
+    const [view] = await this.describeAll([row], locale);
+    return view;
+  }
+
+  /**
+   * Describe subscriptions, reading their products once.
+   *
+   * @param rows The subscriptions.
+   * @param locale The language of the titles; the store's own by default.
+   * @returns What the customer sees, in the same order.
+   */
+  async describeAll(
+    rows: SubscriptionRecord[],
+    locale: string = this.deps.config.defaultLocale,
+  ): Promise<SubscriptionView[]> {
+    const variantIds = rows.map((row) => row.variant_id);
+    const titles = await this.deps.notices.titlesOf(variantIds, locale);
+    return rows.map((row) => ({
       id: row.id,
       status: row.status,
-      title: await this.deps.notices.titleOf(row.variant_id),
+      title: titles.get(row.variant_id) ?? "",
       variant_id: row.variant_id,
       quantity: row.quantity,
       interval_days: row.interval_days,
@@ -448,7 +468,7 @@ export class Subscriptions {
       currency_code: row.currency_code,
       shipping_address_id: row.shipping_address_id,
       card_id: row.payment_method_ref,
-    };
+    }));
   }
 
   /**

@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { describeOrder } from "../../../../../lib/order-reference";
 import { z } from "zod";
-import { parseInput, tokenText } from "../../../../../lib/http";
+import { localeOf, parseInput, tokenText } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";
 
 const schema = z.strictObject({
@@ -30,5 +30,5 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
   }
   if (action !== "view") await subscriptions[action](subscription);
   const updated = await customerOrders.retrieveSubscription(subscription.id);
-  res.json({ subscription: await subscriptions.describe(updated) });
+  res.json({ subscription: await subscriptions.describe(updated, localeOf(req)) });
 }

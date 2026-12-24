@@ -23,6 +23,9 @@ const supplier = {
   name: "Sandbox",
   shipFromCountry: "fr",
   credentialsEnv: [],
+  settings: {},
+  handoffAttempts: 3,
+  alertAfterHours: 12,
 };
 const paidOrder: PaidOrder = {
   id: "order_1",
@@ -60,7 +63,7 @@ moduleIntegrationTestRunner<SupplyModuleService>({
     const onStage = jest.fn(async (..._args: unknown[]) => undefined);
 
     const build = (adapterKey = "sandbox") => {
-      const gateways = new SupplierGatewayRegistry({ sandbox: () => sandbox }, {});
+      const gateways = new SupplierGatewayRegistry({ sandbox: () => sandbox }, {} as never);
       const quotes = new ShippingQuoteService(service, shipping);
       const shared = {
         supply: service,
@@ -72,6 +75,8 @@ moduleIntegrationTestRunner<SupplyModuleService>({
             return { eventId: "e", created: true };
           },
         },
+        lock: { run: (_id: string, change: () => Promise<unknown>) => change() },
+        settings: { ...supplier, adapterKey },
         alerts: { raise: async (alert: (typeof alerts)[number]) => void alerts.push(alert) },
         adapterKey,
       };
@@ -129,6 +134,17 @@ moduleIntegrationTestRunner<SupplyModuleService>({
       });
     });
 
+    it("averages the cheapest cost of each country, for many weights at once", async () => {
+      const { quotes } = build();
+      const costOf = await quotes.averageCosts(["fr", "us"], "eur");
+      const parcel = { countryCode: "fr", currencyCode: "eur", total: 0 };
+      for (const weightG of [300, 450]) {
+        const offered = await quotes.availableMethods({ ...parcel, weightG });
+        expect(costOf(weightG)).toBe(Math.min(...offered.map((quote) => quote.cost)));
+      }
+      expect(costOf(50_000)).toBe(0);
+    });
+
     describe("routing", () => {
       it("sends a paid order once, with one line per supplier SKU", async () => {
         const { routing } = build();
@@ -157,6 +173,24 @@ moduleIntegrationTestRunner<SupplyModuleService>({
           handoff_status: "SUBMITTED",
           supplier_ref: "PORTAL-1",
         });
+      });
+
+      it("tries the other orders when one cannot be read", async () => {
+        const { routing } = build();
+        sandbox.failNext(1);
+        const order = await routing.route("order_1");
+        const { shipping_method_id } = order;
+        await service.createSupplierOrders({
+          order_id: "order_0",
+          shipping_method_id,
+          shipping_cost: 1,
+          currency_code: "eur",
+          estimated_delivery_from: "2026-01-01",
+          estimated_delivery_to: "2026-01-02",
+          idempotency_key: "order:order_0",
+        } as never);
+        await expect(routing.retryPending()).rejects.toThrow("order_0");
+        expect((await service.retrieveSupplierOrder(order.id)).handoff_status).toBe("SUBMITTED");
       });
 
       it("never stores the address of a request in an error", async () => {
@@ -193,6 +227,22 @@ moduleIntegrationTestRunner<SupplyModuleService>({
         expect(await service.listShipments({})).toMatchObject([
           { tracking_number: `T-${supplier_ref}` },
         ]);
+      });
+
+      it("announces a stage again when saving it was interrupted", async () => {
+        const { routing, status } = build();
+        await routing.route("order_1");
+        onStage.mockRejectedValueOnce(new Error("interrupted"));
+        after(3);
+        expect(await status.pollOpenOrders()).toEqual({ polled: 1, failed: 1 });
+        expect(alerts).toHaveLength(1);
+        expect((await service.listSupplierOrders({}))[0].stage).toBe("RECEIVED");
+        expect(await status.pollOpenOrders()).toEqual({ polled: 1, failed: 0 });
+        const steps = published.filter(({ properties }) => properties.stage === "PREPARING");
+        expect(steps).toHaveLength(2);
+        expect(
+          new Set(steps.map((event) => (event as never as { eventId: string }).eventId)).size,
+        ).toBe(1);
       });
 
       it("alerts once on a hold, and ignores an unknown reference", async () => {

@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import { type StoreConfig, storeUrl } from "@moduler/config";
 
 /** The part of the store config the browser may read. */
 export interface PublicConfig {
@@ -20,10 +20,22 @@ export interface PublicConfig {
   returnDays: number;
   freeOver: Record<string, number>;
   subscriptions: { intervalsDays: number[]; discountPercent: number } | null;
-  umami: { scriptUrl: string; websiteId: string } | null;
-  metaPixelId: string | null;
+  analytics: {
+    /** The tracker of the store: "none", "umami", or one it installs. */
+    adapterKey: string;
+    umami: { scriptUrl: string; websiteId: string } | null;
+    /** What an installed tracker needs to know. */
+    settings: Record<string, unknown>;
+    metaPixelId: string | null;
+    /** Whether the backend passes events on to an analytics tool. */
+    hasServerSinks: boolean;
+  };
   flags: { reviews: boolean; affiliates: boolean; oneClickBuy: boolean; sessionReplay: boolean };
   attributionDays: number;
+  /** Days before the choice of trackers is asked again. */
+  consentDays: number;
+  /** Days before the email form is shown again. */
+  emailFormRepeatDays: number;
 }
 
 /**
@@ -63,8 +75,13 @@ export function toPublicConfig(config: StoreConfig): PublicConfig {
           discountPercent: subscriptions.discountPercent,
         }
       : null,
-    umami: analytics.umami ?? null,
-    metaPixelId: flags.metaCapi ? (analytics.metaPixelId ?? null) : null,
+    analytics: {
+      adapterKey: analytics.adapterKey,
+      umami: analytics.umami ?? null,
+      settings: analytics.settings,
+      metaPixelId: flags.metaCapi ? (analytics.metaPixelId ?? null) : null,
+      hasServerSinks: analytics.sinks.length > 0,
+    },
     flags: {
       reviews: flags.reviews,
       affiliates: flags.affiliates,
@@ -72,13 +89,9 @@ export function toPublicConfig(config: StoreConfig): PublicConfig {
       sessionReplay: flags.sessionReplay,
     },
     attributionDays: config.affiliates.attributionWindowDays,
+    consentDays: config.consent.validDays,
+    emailFormRepeatDays: config.lifecycle.emailFormRepeatDays,
   };
-}
-
-/** @param config The store config. @returns The store's address, without a final slash. */
-export function storeUrl(config: Pick<StoreConfig, "identity">): string {
-  const { domain } = config.identity;
-  return `${domain.startsWith("localhost") ? "http" : "https"}://${domain}`;
 }
 
 /**

@@ -106,6 +106,14 @@ describe("the door", () => {
     expect((await send("POST cart/items", { body: "{" })).status).toBe(400);
   });
 
+  it("refuses a body that is too large, whatever its size is said to be", async () => {
+    const body = { text: "x".repeat(200_000) };
+    expect((await send("POST contacts", { body })).status).toBe(413);
+    expect(calls).toEqual([]);
+    // Reviews carry photos.
+    expect((await send("POST reviews", { body })).status).toBe(204);
+  });
+
   it("hides internal errors", async () => {
     answers["GET /store/carts/cart_1"] = new Error("password=1234");
     const response = await send("GET cart", { cookies: { moduler_cart: "cart_1" } });

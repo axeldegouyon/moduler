@@ -2,14 +2,23 @@
   "attributes": [{ "key": "materials", "label": "Materials", "type": "list" }],
   "categories": [
     { "handle": "tableware", "name": "Tableware" },
-    { "handle": "cups", "name": "Cups", "parent": "tableware" }
+    {
+      "handle": "cups",
+      "name": "Cups",
+      "parent": "tableware",
+      "translations": { "fr": { "name": "Tasses" } }
+    }
   ],
+  "words": { "fr": { "Mug": "Tasse" } },
   "products": [
     {
       "handle": "sample-mug",
       "title": "Sample mug",
       "categories": ["cups"],
       "attributes": { "materials": ["stoneware"] },
+      "translations": {
+        "fr": { "title": "Tasse d'exemple", "attributes": { "materials": ["grès"] } }
+      },
       "subscribable": true,
       "safety": {
         "manufacturerName": "Sample Maker",

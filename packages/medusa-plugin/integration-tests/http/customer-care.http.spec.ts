@@ -54,7 +54,7 @@ medusaIntegrationTestRunner({
     it("publishes a moderated review whose photo lost its metadata", async () => {
       const { order } = await buyRouted([{ sku: "MUG", quantity: 1 }]);
       const { reviews } = getRuntime(getContainer());
-      const token = (await reviews.issueInvite(order.id))!;
+      const token = (await reviews.issueInvite(order.id, 30))!;
       const opened = await shopper.post("/store/moduler/reviews/lookup", { token });
       const photo = await sharp({
         create: { width: 20, height: 20, channels: 3, background: "red" },
@@ -208,6 +208,98 @@ medusaIntegrationTestRunner({
       expect(left).not.toMatch(/shopper@example.com/i);
       // Invoices are kept by law.
       expect((await runtime.orders.read(order.id))!.email).toBe("Shopper@Example.com");
+    });
+
+    it("deletes an order and all it holds once its legal period ends, and not before", async () => {
+      const runtime = getRuntime(getContainer());
+      const { Modules } = await import("@medusajs/framework/utils");
+      const { order } = await buyRouted([{ sku: "MUG", quantity: 1 }]);
+      const recent = await shopper.buy([{ sku: "MUG", quantity: 1 }], {
+        email: "recent@example.com",
+      });
+      const token = (await runtime.reviews.issueInvite(order.id, 30))!;
+      const { data } = await shopper.post("/store/moduler/reviews/lookup", { token });
+      const review = {
+        line_id: data.lines[0].id,
+        rating: 5,
+        body: "Great",
+        display_name: "Sam",
+        publish_consent: true,
+        photos: [],
+      };
+      const sent = await shopper.post("/store/moduler/reviews", {
+        token,
+        locale: "en",
+        reviews: [review],
+      });
+      expect(sent.status).toBe(201);
+
+      const { customerOrders } = runtime;
+      const subscription = await customerOrders.createSubscriptions({
+        id: "subs_1",
+        customer_id: "cus_1",
+        variant_id: "variant_1",
+        shipping_method_id: "method_1",
+        shipping_address_id: "address_1",
+        payment_method_ref: "pm_1",
+        quantity: 1,
+        interval_days: 30,
+        next_renewal_on: "2015-02-01",
+        amount: 20,
+        currency_code: "eur",
+        status: "CANCELLED",
+        mandate_text: "I agree",
+        mandate_version: "1",
+        mandate_at: new Date("2015-01-01"),
+        cancelled_at: new Date("2015-03-01"),
+      });
+      await customerOrders.createSubscriptionRenewals({
+        subscription_id: subscription.id,
+        renewal_on: "2015-02-01",
+        amount: 20,
+        currency_code: "eur",
+      });
+
+      const years = (count: number) => new Date(Date.now() + count * 365.25 * 86_400_000);
+      await runtime.retention.purgeExpired(years(9.9));
+      expect(await runtime.orders.read(order.id)).toBeTruthy();
+      expect(await runtime.reviews.listReviews({})).toHaveLength(1);
+
+      const orders = getContainer().resolve(Modules.ORDER);
+      const { __pg_connection__: database } = getContainer().cradle as {
+        __pg_connection__: {
+          raw(sql: string, values?: unknown[]): Promise<{ rows: Record<string, string>[] }>;
+        };
+      };
+      await database.raw(
+        `update "order" set updated_at = now() - interval '11 years' where id = ?`,
+        [order.id],
+      );
+      await runtime.retention.purgeExpired();
+      const kept = await orders.listOrders({}, { select: ["id"] });
+      expect(kept.map(({ id }) => id)).toEqual([recent.id]);
+      expect(await customerOrders.listSubscriptions({})).toHaveLength(0);
+      expect(await runtime.reviews.listReviews({})).toHaveLength(0);
+      expect(await runtime.supply.listSupplierOrders({ order_id: order.id })).toHaveLength(0);
+
+      // No table may keep who bought, whatever Medusa adds later. The run of the checkout is the
+      // exception: Medusa deletes it after three days.
+      const { rows } = await database.raw(
+        `select c.table_name, c.column_name from information_schema.columns c
+         join information_schema.tables t using (table_schema, table_name)
+         where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+           and c.table_name <> 'workflow_execution'
+           and c.data_type in ('text', 'jsonb', 'character varying')`,
+      );
+      const holding = await Promise.all(
+        rows.map(async ({ table_name, column_name }) => {
+          const found = await database.raw(
+            `select 1 from "${table_name}" where "${column_name}"::text ilike '%shopper@example.com%' limit 1`,
+          );
+          return found.rows.length > 0 ? [`${table_name}.${column_name}`] : [];
+        }),
+      );
+      expect(holding.flat()).toEqual([]);
     });
   },
 });

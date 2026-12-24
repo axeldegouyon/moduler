@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogSeedSchema } from "./catalog.js";
+import { catalogSeedSchema, translationFor } from "./catalog.js";
 
 const variant = (sku: string, over = {}) => ({
   sku,
@@ -54,6 +54,11 @@ describe("catalogSeedSchema", () => {
       "products.0.attributes.size",
     ],
     [
+      "an undefined attribute in another language",
+      [product("a", [variant("A")], { translations: { fr: { attributes: { size: 1 } } } })],
+      "products.0.translations.fr.attributes.size",
+    ],
+    [
       "an unknown category",
       [product("a", [variant("A")], { categories: ["x"] })],
       "products.0.categories",
@@ -64,5 +69,14 @@ describe("catalogSeedSchema", () => {
     const attributes = [{ key: "size", label: "Size", type: "number" }];
     const products = [product("a", [variant("A")], { attributes: { size: "big" } })];
     expect(problems({ attributes, products })).toEqual(["products.0.attributes.size"]);
+  });
+});
+
+describe("translationFor", () => {
+  it("falls back on the language without its country", () => {
+    const translations = { fr: "tasse", "fr-CA": "gobelet" };
+    expect(translationFor(translations, "fr-CA")).toBe("gobelet");
+    expect(translationFor(translations, "fr-BE")).toBe("tasse");
+    expect(translationFor(translations, "de")).toBeUndefined();
   });
 });

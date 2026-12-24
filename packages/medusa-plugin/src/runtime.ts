@@ -1,13 +1,10 @@
 import { container as rootContainer } from "@medusajs/framework";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig, SupplierGatewayFactory } from "@moduler/config";
-import { DittofeedClient, type DittofeedOptions, DittofeedSink } from "./adapters/dittofeed";
-import { PayPalClient } from "@moduler/payment-paypal";
-import { PayPalPayoutsGateway } from "./adapters/paypal-payouts";
-import { StripeConnectGateway } from "./adapters/stripe-connect";
-import { MetaCapiSink } from "./adapters/meta-capi-sink";
+import type { IntegrationAdapters, StoreConfig, SupplierGatewayFactory } from "@moduler/config";
+import { MarketingSink } from "./adapters/marketing-sink";
 import { OrderEmailSink } from "./adapters/order-email-sink";
+import { createEventSinks, createMarketing } from "./integrations";
 import { AFFILIATES_MODULE } from "./modules/affiliates";
 import type AffiliatesModuleService from "./modules/affiliates/service";
 import { EVENTS_MODULE } from "./modules/events";
@@ -23,18 +20,20 @@ import type ReviewsModuleService from "./modules/reviews/service";
 import { SUPPLY_MODULE } from "./modules/supply";
 import type SupplyModuleService from "./modules/supply/service";
 import { SignIn } from "./services/accounts/sign-in";
-import { OperatorAlerts } from "./services/alerts/operator-alerts";
-import type { BuiltInSinks } from "./services/events/built-in-sinks";
+import { type OperatorAlert, OperatorAlerts } from "./services/alerts/operator-alerts";
 import { EventDispatcher } from "./services/events/event-dispatcher";
 import { StorefrontCache } from "./services/store/storefront-cache";
-import type { OutboundEvent } from "./services/events/ports";
 import { EventPublisher } from "./services/events/event-publisher";
+import type { ConsentChecker } from "./services/events/ports";
 import { SinkRegistry } from "./services/events/sink-registry";
 import { LifecycleScheduler } from "./services/lifecycle/lifecycle-scheduler";
 import { MarketingProfiles } from "./services/marketing/marketing-profiles";
+import { JourneyLinks } from "./services/marketing/journey-links";
 import { Emails } from "./services/notifications/emails";
+import { OrderEmailDetails } from "./services/notifications/order-email-details";
 import { OrderChanges } from "./services/orders/order-changes";
 import { SignedLinks } from "./services/orders/order-links";
+import { OrderLock } from "./services/orders/order-lock";
 import { OrderLifecycle } from "./services/orders/order-lifecycle";
 import { OrderStatusService } from "./services/orders/order-status";
 import { Withdrawals } from "./services/orders/withdrawals";
@@ -45,10 +44,12 @@ import { SavedCards } from "./services/payments/saved-cards";
 import { AffiliateDesk } from "./services/payouts/affiliate-desk";
 import { AffiliatePayouts } from "./services/payouts/affiliate-payouts";
 import { AffiliatePortal } from "./services/payouts/affiliate-portal";
-import type { AffiliatePayoutGateway, PayoutProvider } from "./services/payouts/ports";
+import { createPayoutGateways } from "./services/payouts/gateways";
 import { SubscriptionNotices } from "./services/subscriptions/subscription-notices";
 import { SubscriptionRenewals } from "./services/subscriptions/subscription-renewals";
 import { Subscriptions } from "./services/subscriptions/subscriptions";
+import { DataRetention } from "./services/privacy/data-retention";
+import { OrderRetention } from "./services/privacy/order-retention";
 import { PrivacyService } from "./services/privacy/privacy-service";
 import { CartCodes } from "./services/promotions/cart-codes";
 import { CouponIssuer } from "./services/promotions/coupon-issuer";
@@ -69,8 +70,6 @@ import { WebhookEndpoints } from "./services/webhooks/webhook-endpoints";
 
 export const PLUGIN_NAME = "@moduler/medusa-plugin";
 
-const CART_LINK_DAYS = 14;
-
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** Options of the plugin in the store's `medusa-config`. */
@@ -78,6 +77,8 @@ export interface ModulerPluginOptions {
   config: StoreConfig;
   /** Supplier adapters installed by the store, by adapter key. */
   supplierAdapters?: Readonly<Record<string, SupplierGatewayFactory>>;
+  /** Email, marketing and analytics adapters installed by the store. */
+  integrations?: IntegrationAdapters;
 }
 
 /** Every service of the application, built once from the store config. */
@@ -100,48 +101,30 @@ export function getRuntime(container: MedusaContainer): Runtime {
     (entry) => typeof entry !== "string" && entry.resolve === PLUGIN_NAME,
   );
   const options = typeof plugin === "object" ? (plugin.options as unknown) : undefined;
-  const { config, supplierAdapters } = (options ?? {}) as Partial<ModulerPluginOptions>;
+  const { config, supplierAdapters, integrations } = (options ??
+    {}) as Partial<ModulerPluginOptions>;
   if (!config) throw new Error(`${PLUGIN_NAME}: the plugin options need the store config`);
   // The services outlive the request that first asks for them, so they get the root container.
-  const runtime = buildRuntime(rootContainer, config, supplierAdapters ?? {}, process.env);
+  const runtime = buildRuntime(
+    rootContainer,
+    { config, supplierAdapters, integrations },
+    process.env,
+  );
   runtimes.set(configModule, runtime);
   return runtime;
 }
 
 /**
- * Get the address and keys of the store's Dittofeed.
- *
- * @param config The store config.
- * @param env The environment.
- * @returns The options, or null when the store has no Dittofeed.
- */
-export function dittofeedOptions(config: StoreConfig, env: Env): DittofeedOptions | null {
-  const { dittofeed } = config.analytics;
-  if (!dittofeed) return null;
-  return {
-    url: dittofeed.url,
-    workspaceId: dittofeed.workspaceId,
-    marketingGroupId: dittofeed.marketingGroupId,
-    writeKey: env[dittofeed.writeKeyEnv]!,
-    adminKey: env[dittofeed.adminKeyEnv]!,
-    storeId: config.identity.id,
-    signingSecret: env.MODULER_SIGNING_SECRET!,
-  };
-}
-
-/**
- * Build the services: the only place where adapters are chosen.
+ * Build the services and connect them to each other.
  *
  * @param container Medusa's root container.
- * @param config The store config.
- * @param supplierAdapters The installed supplier adapters.
+ * @param options The store config and the adapters it installs.
  * @param env Where secrets are read.
  * @returns The services.
  */
 function buildRuntime(
   container: MedusaContainer,
-  config: StoreConfig,
-  supplierAdapters: Readonly<Record<string, SupplierGatewayFactory>>,
+  { config, supplierAdapters = {}, integrations }: ModulerPluginOptions,
   env: Env,
 ) {
   const signingSecret = env.MODULER_SIGNING_SECRET!;
@@ -160,15 +143,16 @@ function buildRuntime(
   const orders = new OrderReader(container);
   const contacts = new ContactDirectory(container);
   const emails = new Emails(container);
-  const links = new SignedLinks(config.identity, signingSecret);
+  const links = new SignedLinks(config, signingSecret);
   const mirror = new FulfillmentMirror(container);
   const alerts = new OperatorAlerts(logger, [
-    async ({ title, description }) => {
+    async (alert) => {
       await container.resolve(Modules.NOTIFICATION).createNotifications({
         to: "",
         channel: "feed",
         template: "admin-ui",
-        data: { title, description },
+        idempotency_key: `feed:${dailyKey(alert)}`,
+        data: { ...alert },
       });
     },
     (alert) =>
@@ -176,69 +160,47 @@ function buildRuntime(
         template: "operator_alert",
         to: config.identity.supportEmail,
         locale: config.defaultLocale,
-        idempotencyKey: `alert:${alert.title}:${alert.description}:${new Date().toISOString().slice(0, 10)}`,
+        idempotencyKey: dailyKey(alert),
         data: { ...alert },
       }),
   ]);
 
-  const dittofeed = dittofeedOptions(config, env);
-  const marketing = dittofeed ? new DittofeedClient(dittofeed) : null;
-  const builtInSinks: BuiltInSinks = {
-    email: new OrderEmailSink(
-      emails,
-      orders,
-      links,
-      config,
-      async (event, orderId) => {
-        const [supplierOrder] = await supply.listSupplierOrders(
-          { order_id: orderId },
-          { relations: ["shipments"] },
-        );
-        return {
-          trackings: (supplierOrder?.shipments ?? []).map((shipment) => ({
-            carrier: shipment.carrier,
-            number: shipment.tracking_number,
-            url: shipment.tracking_url,
-          })),
-          estimated_from: supplierOrder?.estimated_delivery_from,
-          estimated_to: supplierOrder?.estimated_delivery_to,
-          ...(event.name === "order.withdrawn" &&
-            (await describeWithdrawal(container, customerOrders, orders, event.properties))),
-        };
-      },
-      async (event) => {
-        if (event.name !== "order.withdrawn") return;
-        await customerOrders.updateWithdrawalStatements({
-          id: String(event.properties.withdrawal_id),
-          acknowledged_at: new Date(),
-        });
-      },
-    ),
-    ...(marketing && {
-      dittofeed: new DittofeedSink(marketing, contacts, (event, locale) =>
-        journeyLinks(event, locale ?? config.defaultLocale, links, reviews),
-      ),
-    }),
-    ...(config.flags.metaCapi && {
-      meta: new MetaCapiSink(
-        {
-          pixelId: config.analytics.metaPixelId!,
-          accessToken: env.META_CAPI_ACCESS_TOKEN!,
-          storeUrl: links.storeUrl,
-        },
-        contacts,
-      ),
-    }),
+  const lock = new OrderLock(container);
+  const consent: ConsentChecker = {
+    allows: (subject, purpose) => eventStore.allows(subject, purpose, config.consent.validDays),
   };
-  const sinks = new SinkRegistry(builtInSinks, eventStore, contacts, encryptionKey);
-  const events = new EventPublisher(eventStore, sinks);
-  const dispatcher = new EventDispatcher(eventStore, sinks, alerts);
 
-  const gateways = new SupplierGatewayRegistry(supplierAdapters, env);
+  const context = { config, env };
+  const marketing = createMarketing(context, integrations);
+  const journeyLinks = new JourneyLinks(links, reviews, config);
+  const orderEmails = new OrderEmailDetails(container, supply, customerOrders, orders);
+  const sinks = new SinkRegistry(
+    {
+      email: new OrderEmailSink(emails, orders, links, config, orderEmails),
+      ...(marketing && {
+        marketing: new MarketingSink(marketing, contacts, (event, locale) =>
+          journeyLinks.forEvent(event, locale),
+        ),
+      }),
+      ...createEventSinks({ ...context, contacts }, integrations),
+    },
+    consent,
+    contacts,
+    encryptionKey,
+  );
+  const events = new EventPublisher(eventStore, sinks);
+  const dispatcher = new EventDispatcher(
+    eventStore,
+    sinks,
+    alerts,
+    config.security.webhookMaxFailures,
+  );
+
+  const gateways = new SupplierGatewayRegistry(supplierAdapters, { config, env });
   const quotes = new ShippingQuoteService(supply, config.shipping);
   const supplierSync = new SupplierSync(supply, gateways, alerts, config);
-  const shared = { supply, gateways, orders, events, alerts, adapterKey };
-  const routing = new OrderRouting({ ...shared, quotes });
+  const shared = { supply, gateways, orders, events, alerts, adapterKey, lock };
+  const routing = new OrderRouting({ ...shared, quotes, settings: config.supplier });
   const lifecycle = new OrderLifecycle({
     container,
     orders,
@@ -246,16 +208,19 @@ function buildRuntime(
     affiliates,
     routing,
     alerts,
+    lock,
   });
   const status = new OrderStatusSync({
     ...shared,
     onStage: async (orderId, stage, occurredAt) => {
-      if (stage === "SHIPPED") await mirror.ship(orderId);
       if (stage !== "DELIVERED") return;
-      await mirror.deliver(orderId);
       const approveAfter = new Date(occurredAt);
       approveAfter.setUTCDate(approveAfter.getUTCDate() + config.returns.windowDays);
       await affiliates.scheduleApproval(orderId, approveAfter);
+    },
+    afterStage: async (orderId, stage) => {
+      if (stage === "SHIPPED") await mirror.ship(orderId);
+      if (stage === "DELIVERED") await mirror.deliver(orderId);
     },
   });
 
@@ -267,6 +232,7 @@ function buildRuntime(
     orders,
     events,
     alerts,
+    lock,
     adapterKey,
   });
   const orderStatus = new OrderStatusService(supply, orders, links, config.returns);
@@ -318,8 +284,26 @@ function buildRuntime(
     cards,
     links,
     alerts,
-    storeName: config.identity.name,
+    config,
     signingSecret,
+  });
+  const retention = new DataRetention({
+    container,
+    events: eventStore,
+    reviews,
+    affiliates,
+    emails,
+    orders: new OrderRetention({
+      container,
+      supply,
+      customerOrders,
+      reviews,
+      reviewDesk,
+      affiliates,
+      logger,
+      settings: config.retention.orders,
+    }),
+    settings: config.retention,
   });
 
   return {
@@ -365,6 +349,8 @@ function buildRuntime(
     orderStatus,
     withdrawals,
     privacy,
+    retention,
+    consent,
     profiles,
     reporting,
     economics,
@@ -377,6 +363,9 @@ function buildRuntime(
       container,
       events,
       store: eventStore,
+      consent,
+      supply,
+      alerts,
       contacts,
       coupons,
       orders,
@@ -410,100 +399,7 @@ function buildRuntime(
   };
 }
 
-/**
- * Build the payout providers the store enabled.
- *
- * @param config The store config.
- * @param env Where secrets are read.
- * @returns The gateways, by provider.
- */
-function createPayoutGateways(
-  config: StoreConfig,
-  env: Env,
-): ReadonlyMap<PayoutProvider, AffiliatePayoutGateway> {
-  const { payments, affiliates } = config;
-  const gateways: AffiliatePayoutGateway[] = [];
-  for (const provider of affiliates.payouts.providers) {
-    if (provider === "PAYPAL" && payments.paypal) {
-      const client = new PayPalClient({
-        clientId: payments.paypal.clientId,
-        clientSecret: env[payments.paypal.secretEnv]!,
-        environment: payments.paypal.environment,
-      });
-      gateways.push(new PayPalPayoutsGateway(client, env.PAYPAL_PAYOUTS_WEBHOOK_ID!));
-    }
-    if (provider === "STRIPE" && payments.stripe) {
-      gateways.push(
-        new StripeConnectGateway({
-          apiKey: env[payments.stripe.secretKeyEnv]!,
-          webhookSecret: env.STRIPE_CONNECT_WEBHOOK_SECRET!,
-        }),
-      );
-    }
-  }
-  return new Map(gateways.map((gateway) => [gateway.provider, gateway]));
-}
-
-/**
- * Build the links that marketing emails need. They are signed when the event is sent and
- * never stored with it.
- *
- * @param event The event.
- * @param locale The contact's locale.
- * @param links Signs links.
- * @param reviews Issues review links.
- * @returns The extra properties.
- */
-async function journeyLinks(
-  event: OutboundEvent,
-  locale: string,
-  links: SignedLinks,
-  reviews: ReviewsModuleService,
-): Promise<Record<string, string>> {
-  const { cart_id, order_id } = event.properties as { cart_id?: string; order_id?: string };
-  if (event.name === "cart.abandoned" && cart_id) {
-    return { resume_url: links.link(locale, "cart", "cart-resume", cart_id, CART_LINK_DAYS) };
-  }
-  if (event.name === "review.requested" && order_id) {
-    const token = await reviews.issueInvite(order_id);
-    return token ? { review_url: `${links.storeUrl}/${locale}/review#token=${token}` } : {};
-  }
-  return {};
-}
-
-/**
- * Describe a withdrawal for its acknowledgement email.
- *
- * @param container Medusa's container.
- * @param customerOrders The withdrawal statements.
- * @param orders Reads the titles of the items.
- * @param properties The properties of the event.
- * @returns The items, the date and time it was submitted, and how to return them.
- */
-async function describeWithdrawal(
-  container: MedusaContainer,
-  customerOrders: CustomerOrdersModuleService,
-  orders: OrderReader,
-  properties: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const statement = await customerOrders.retrieveWithdrawalStatement(
-    String(properties.withdrawal_id),
-    { relations: ["lines"] },
-  );
-  const order = await orders.read(statement.order_id);
-  const [opened] = await container
-    .resolve(Modules.ORDER)
-    .listReturns({ order_id: statement.order_id } as never, {
-      order: { created_at: "DESC" },
-      take: 1,
-    });
-  return {
-    return_instructions: opened?.metadata?.instructions ?? null,
-    withdrawn_by: statement.customer_name,
-    withdrawn_at: statement.submitted_at,
-    withdrawn_items: statement.lines.map((line) => ({
-      title: order?.lines.find(({ id }) => id === line.order_line_item_id)?.title ?? "",
-      quantity: line.quantity,
-    })),
-  };
+/** @param alert An alert. @returns A key that repeats it at most once a day. */
+function dailyKey({ title, description }: OperatorAlert): string {
+  return `alert:${title}:${description}:${new Date().toISOString().slice(0, 10)}`;
 }

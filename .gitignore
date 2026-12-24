@@ -43,6 +43,7 @@ desktop.ini
 .claude
 .agent/*
 !.agent/devlog.md
+!.agent/to-do.md
 
 # Documentation site
 site/

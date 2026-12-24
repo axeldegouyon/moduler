@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseHandle } from "../affiliate/referral.js";
-import { CONSENT_DAYS, parseChoice } from "../consent/choice.js";
+import { parseChoice } from "../consent/choice.js";
 import { formatDate, formatPrice } from "../i18n/format.js";
 import { createMessages, translator } from "../i18n/index.js";
 import { pickLocale } from "../proxy.js";
@@ -126,17 +126,17 @@ describe("parseChoice", () => {
   const choice = { subjectId: "s", analytics: true, marketing: "yes", policyVersion: "1", at };
 
   it("reads a choice, and only a clear yes is one", () => {
-    expect(parseChoice(JSON.stringify(choice), at)).toMatchObject({
+    expect(parseChoice(JSON.stringify(choice), 182, at)).toMatchObject({
       analytics: true,
       marketing: false,
     });
   });
 
-  it("asks again after six months, and when the cookie was tampered with", () => {
-    const later = at + CONSENT_DAYS * 86_400_000;
-    expect(parseChoice(JSON.stringify(choice), later)).toBeNull();
-    expect(parseChoice("{", at)).toBeNull();
-    expect(parseChoice("null", at)).toBeNull();
+  it("asks again once the choice is too old, and when the cookie was tampered with", () => {
+    const later = at + 182 * 86_400_000;
+    expect(parseChoice(JSON.stringify(choice), 182, later)).toBeNull();
+    expect(parseChoice("{")).toBeNull();
+    expect(parseChoice("null")).toBeNull();
     expect(parseChoice(undefined)).toBeNull();
   });
 });

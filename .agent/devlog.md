@@ -1,5 +1,37 @@
 # Devlog
 
+## 2026-12-24, self-review
+
+**Done**
+- Emails, campaigns and analytics no longer depend on Dittofeed and Umami. Ports `TransactionalMailer`, `MarketingGateway` and `EventSink` in `@moduler/config`, and `Tracker` in the storefront kit. A store installs an adapter and names it in its config.
+- New built-in SMTP mailer: a store without Dittofeed sends its emails.
+- Every setting of the store config can come from a `STORE_…` variable, in `.env` or Docker, without a new build. The names come from the schema, and a test keeps `.env.example` and `infra/settings.yaml` complete. New settings: length of links and sessions, retention, consent, delays, alerts, backups.
+- Products, categories and options are translated through Medusa's Translation Module; the starter's catalog is in English and French.
+- Orders can be deleted at the end of their legal retention, with everything that belongs to them (`retention.orders`, off by default).
+- `<Setting name="…" />` shows a setting in a page, so that legal texts follow the config. The build now compiles every page, and names the one that is wrong.
+- Guides: new one on settings; emails, analytics, operations, suppliers and payments rewritten to match. Diagrams and references updated.
+
+**Fixed**
+- Carts that never became an order were kept forever.
+- Pages were not refreshed after a change of translation, and an import sent one refresh per product.
+- Unpublished products were readable by id through Moduler's product route.
+- A code reserved for one customer was accepted when the cart had no email yet.
+- A failure on one cart, coupon or retention step stopped the ones after it.
+- Payment amounts in currencies with 0 or 3 decimals were wrong in Stripe's form.
+- Browser events left for the backend without any tool to receive them, and with the browser's name.
+- The storefront accepted large requests on every route, and answered 500 for a picture when the backend was down.
+- The CI called a Storybook script that does not exist.
+- The brand check failed when a deleted file was not committed yet.
+
+**Decisions**
+- Consent is enforced by Moduler, not by the adapters: a sink or tracker only states its purposes.
+- The security policy is set by the proxy at run time, because its origins depend on the settings. `IMAGE_HOSTS` still needs a build.
+- Deleting orders is opt-in, because it cannot be undone.
+- Medusa 2.25.4 fixes `cron-parser` but came out today: the seven-day rule applies.
+
+**Open**
+- See `to-do.md`.
+
 ## 2026-12-24
 
 **Done**
@@ -22,12 +54,6 @@
 - `tar` is overridden to 8.x, because Medusa's dependency brings a vulnerable version.
 - The template declares `@medusajs/utils`, because `@medusajs/settings` uses it without declaring it. Nothing in the template may bring Express 4 to the root, or Medusa's packages are duplicated: performance budgets use `lighthouse`, not `@lhci/cli`.
 - Error reports to Sentry switch off its data collection, which is on by default.
-
-**Open**
-- Stripe, PayPal, Meta, the private registry and GitHub Actions were never reached: no credentials were available. The backlog's status table lists what to try with real accounts.
-- After the first release, run `npm install` in `moduler-web-template`: its lockfile has no checksum for the `@moduler` packages until then.
-- Four moderate audit findings come through Medusa (`cron-parser`), and the backup image keeps those of restic's own dependencies: both wait for an upstream release.
-- ClickHouse is not backed up, and the rate limiter counts per process.
 
 ## 2026-12-23
 

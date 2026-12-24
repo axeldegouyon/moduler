@@ -1,5 +1,6 @@
 import type { Node } from "unist";
 import { visit } from "unist-util-visit";
+import { isPageSetting } from "./setting-text.js";
 
 /** The kit's components a page may use, with their attributes. */
 export const APPROVED_COMPONENTS: Readonly<Record<string, readonly string[]>> = {
@@ -10,6 +11,7 @@ export const APPROVED_COMPONENTS: Readonly<Record<string, readonly string[]>> = 
   FaqItem: ["question"],
   EmailCapture: ["benefit", "source"],
   ContactForm: [],
+  Setting: ["name"],
 };
 
 interface JsxNode extends Node {
@@ -42,6 +44,12 @@ export function onlyApprovedComponents() {
           throw new Error(
             `Line ${line}: <${name}> only accepts text in ${allowed.join(", ") || "nothing"}`,
           );
+        }
+      }
+      if (name === "Setting") {
+        const setting = attributes[0]?.value;
+        if (typeof setting !== "string" || !isPageSetting(setting)) {
+          throw new Error(`Line ${line}: "${setting}" is not a setting a page can show`);
         }
       }
     });

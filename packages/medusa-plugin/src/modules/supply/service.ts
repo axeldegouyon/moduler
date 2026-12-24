@@ -8,11 +8,7 @@ import {
 import type { ShippingMethodSpec, ShippingRateSpec } from "@moduler/config";
 import { lockKey, sql } from "../../lib/sql";
 import { applySnapshot } from "./domain/fulfilment-stage";
-import {
-  type HandoffStatus,
-  MAX_HANDOFF_ATTEMPTS,
-  transitionHandoff,
-} from "./domain/handoff-status";
+import { type HandoffStatus, transitionHandoff } from "./domain/handoff-status";
 import {
   OrderStageEvent,
   Shipment,
@@ -145,6 +141,7 @@ export default class SupplyModuleService extends MedusaService({
    *
    * @param id The supplier order.
    * @param failure The error, and whether trying again can help.
+   * @param maxAttempts Failed attempts after which the order goes to the manual queue.
    * @param sharedContext Medusa's transaction context.
    * @returns The resulting hand-off status.
    */
@@ -152,12 +149,13 @@ export default class SupplyModuleService extends MedusaService({
   async recordHandoffFailure(
     id: string,
     failure: { message: string; retryable: boolean },
+    maxAttempts: number,
     @MedusaContext() sharedContext: Context = {},
   ): Promise<HandoffStatus> {
     const order = await this.lockOrder(id, sharedContext);
     if (order.handoff_status !== "PENDING") return order.handoff_status;
     const attempts = order.attempts + 1;
-    const exhausted = attempts >= MAX_HANDOFF_ATTEMPTS || !failure.retryable;
+    const exhausted = attempts >= maxAttempts || !failure.retryable;
     const status = exhausted ? transitionHandoff("PENDING", "IN_MANUAL_QUEUE") : "PENDING";
     await this.updateSupplierOrders(
       {
@@ -219,12 +217,15 @@ export default class SupplyModuleService extends MedusaService({
    * Apply the supplier's view of an order. A late or repeated snapshot changes nothing.
    *
    * @param input The supplier order, its snapshot and where the snapshot comes from.
+   * @param beforeCommit Announces what changed. When it fails the change is not saved, so the
+   *   next snapshot tries again; it must be safe to repeat.
    * @param sharedContext Medusa's transaction context.
    * @returns What changed, for the events and alerts that follow.
    */
   @InjectTransactionManager()
   async applyOrderSnapshot(
     input: ApplySnapshotInput,
+    beforeCommit: (outcome: SnapshotOutcome) => Promise<void> = async () => undefined,
     @MedusaContext() sharedContext: Context = {},
   ): Promise<SnapshotOutcome> {
     const { supplierOrderId: id, snapshot, source, operatorId } = input;
@@ -280,12 +281,14 @@ export default class SupplyModuleService extends MedusaService({
         sharedContext,
       );
     }
-    return {
+    const outcome = {
       orderId: order.order_id,
       stage: change.stage,
       holdStarted: change.holdStarted,
       newTrackingNumbers: added.map((tracking) => tracking.trackingNumber),
     };
+    await beforeCommit(outcome);
+    return outcome;
   }
 
   /**

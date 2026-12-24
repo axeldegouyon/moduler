@@ -1,7 +1,11 @@
 import type { StoreConfig } from "@moduler/config";
-import { type DefaultEmailName, EMAIL_MODELS } from "../default-emails/models";
-import { renderEmail } from "../default-emails/render";
-import { setupDittofeed } from "../dittofeed-setup";
+import { setupIntegrations } from "../../../integrations";
+import {
+  CAMPAIGN_NAMES,
+  type DefaultEmailName,
+  EMAIL_MODELS,
+} from "../../../services/notifications/default-emails";
+import { renderEmail } from "../render";
 
 const GROUP = "5f0c1d3e-1111-4222-8333-444455556666";
 const env = {
@@ -12,6 +16,7 @@ const env = {
 const sender = {
   storeName: "Sample & Co",
   storeUrl: "https://example.com",
+  fromAddress: "store@example.com",
   supportEmail: "help@example.com",
   locales: ["en", "fr"],
   defaultLocale: "en",
@@ -25,14 +30,14 @@ const config = {
   },
   locales: ["en", "fr"],
   defaultLocale: "en",
-  analytics: {
-    dittofeed: {
-      url: "http://dittofeed:3000",
-      workspaceId: "ws",
-      marketingGroupId: GROUP,
-      writeKeyEnv: "DITTOFEED_WRITE_KEY",
-      adminKeyEnv: "DITTOFEED_ADMIN_KEY",
-    },
+  email: { adapterKey: "dittofeed" },
+  marketing: { adapterKey: "dittofeed" },
+  dittofeed: {
+    url: "http://dittofeed:3000",
+    workspaceId: "ws",
+    marketingGroupId: GROUP,
+    writeKeyEnv: "DITTOFEED_WRITE_KEY",
+    adminKeyEnv: "DITTOFEED_ADMIN_KEY",
   },
 } as unknown as StoreConfig;
 
@@ -78,12 +83,15 @@ describe("renderEmail", () => {
   });
 });
 
-describe("setupDittofeed", () => {
+describe("setupIntegrations with Dittofeed", () => {
   it("starts the emails customers wait for, and leaves campaigns to the operator", async () => {
     const saved = fakeDittofeed();
-    const report = await setupDittofeed(config, env);
+    const report = await setupIntegrations(config, {}, env);
     expect(report.created).toEqual(Object.keys(EMAIL_MODELS));
-    expect(saved[0]).toMatchObject({ path: "subscription-groups", body: { type: "OptIn" } });
+    expect(report.toStart).toEqual([...CAMPAIGN_NAMES]);
+    expect(saved.filter(({ path }) => path === "subscription-groups")).toMatchObject([
+      { body: { type: "OptIn", id: GROUP } },
+    ]);
     const journeys = saved.filter(({ path }) => path === "journeys").map(({ body }) => body);
     for (const journey of journeys) {
       const name = String(journey.name).replace("moduler.", "");
@@ -99,15 +107,22 @@ describe("setupDittofeed", () => {
       journeys: Object.keys(EMAIL_MODELS).map((name) => ({ id: name, name: `moduler.${name}` })),
       groups: [{ id: GROUP, name: "Offers", type: "OptIn" }],
     });
-    expect((await setupDittofeed(config, env)).created).toEqual([]);
-    expect(saved.map(({ path }) => path)).toEqual(Array(3).fill("user-properties"));
+    expect((await setupIntegrations(config, {}, env)).created).toEqual([]);
+    expect(new Set(saved.map(({ path }) => path))).toEqual(new Set(["user-properties"]));
   });
 
   it("refuses a marketing group that takes people who did not agree", async () => {
     fakeDittofeed({ groups: [{ id: GROUP, name: "Default", type: "OptOut" }] });
-    await expect(setupDittofeed(config, env)).rejects.toThrow("opt-in");
-    await expect(setupDittofeed({ ...config, analytics: {} } as never, env)).rejects.toThrow(
-      "analytics.dittofeed",
-    );
+    await expect(setupIntegrations(config, {}, env)).rejects.toThrow("opt-in");
+  });
+
+  it("prepares only the part of Dittofeed the store uses", async () => {
+    const saved = fakeDittofeed();
+    const emailsOnly = { ...config, marketing: { adapterKey: "none" } } as StoreConfig;
+    const report = await setupIntegrations(emailsOnly, {}, env);
+    expect(report.toStart).toEqual([]);
+    expect(report.created).toContain("order_placed");
+    expect(report.created).not.toContain("cart_abandoned");
+    expect(saved.map(({ path }) => path)).not.toContain("subscription-groups");
   });
 });

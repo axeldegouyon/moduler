@@ -1,11 +1,11 @@
-import { CONSENT_COOKIE, CONSENT_DAYS, type ConsentChoice, parseChoice } from "./choice.js";
+import { CONSENT_COOKIE, type ConsentChoice, parseChoice } from "./choice.js";
 import { REFERRAL_COOKIE } from "../affiliate/referral.js";
 import { storeApi } from "../client/api.js";
 import { parseCookies } from "../data/cookies.js";
 
 type Listener = () => void;
 
-/** Holds the visitor's privacy choice; nothing but Umami loads before there is one. */
+/** Holds the visitor's privacy choice; no tracker that needs one starts before it. */
 class ConsentManager {
   readonly #listeners = new Set<Listener>();
   #choice: ConsentChoice | null | undefined;
@@ -38,8 +38,13 @@ class ConsentManager {
    *
    * @param purposes What the visitor accepts.
    * @param policyVersion The version of the policy they could read.
+   * @param validDays Days before they are asked again.
    */
-  save(purposes: { analytics: boolean; marketing: boolean }, policyVersion: string): void {
+  save(
+    purposes: { analytics: boolean; marketing: boolean },
+    policyVersion: string,
+    validDays: number,
+  ): void {
     const previous = this.get();
     const choice: ConsentChoice = {
       subjectId: previous?.subjectId ?? crypto.randomUUID(),
@@ -47,7 +52,7 @@ class ConsentManager {
       policyVersion,
       at: Date.now(),
     };
-    writeCookie(CONSENT_COOKIE, JSON.stringify(choice), CONSENT_DAYS);
+    writeCookie(CONSENT_COOKIE, JSON.stringify(choice), validDays);
     if (!purposes.marketing) writeCookie(REFERRAL_COOKIE, "", 0);
     this.#choice = choice;
     this.#isAsking = false;

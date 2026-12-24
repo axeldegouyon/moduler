@@ -1,13 +1,15 @@
-import type { EmailTemplate } from "../../notifications/emails";
+import type { EmailTemplate } from "@moduler/config";
 
 /** The marketing emails a store may start from; the operator reviews and starts each one. */
-export type CampaignName =
-  | "cart_abandoned"
-  | "browse_abandoned"
-  | "how_to_use"
-  | "review_request"
-  | "cross_sell"
-  | "customer_inactive";
+export const CAMPAIGN_NAMES = [
+  "cart_abandoned",
+  "browse_abandoned",
+  "how_to_use",
+  "review_request",
+  "cross_sell",
+  "customer_inactive",
+] as const;
+export type CampaignName = (typeof CAMPAIGN_NAMES)[number];
 
 export type DefaultEmailName = EmailTemplate | CampaignName;
 
@@ -75,7 +77,7 @@ const CAMPAIGNS: Readonly<Record<CampaignName, EmailModel>> = {
 };
 
 /** Every default email, by name. */
-export const EMAIL_MODELS: Readonly<Record<string, EmailModel>> = {
+export const EMAIL_MODELS = {
   ...Object.fromEntries(
     Object.entries(TRANSACTIONAL).map(([name, model]) => [
       name,
@@ -85,4 +87,4 @@ export const EMAIL_MODELS: Readonly<Record<string, EmailModel>> = {
   ...Object.fromEntries(
     Object.entries(CAMPAIGNS).map(([name, model]) => [name, { ...model, isCampaign: true }]),
   ),
-};
+} as Readonly<Record<DefaultEmailName, EmailModel>>;

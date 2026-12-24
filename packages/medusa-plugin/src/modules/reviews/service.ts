@@ -12,8 +12,6 @@ import { Review, ReviewInvite, ReviewPhoto } from "./models";
 
 export type ReviewRecord = InferTypeOf<typeof Review>;
 
-/** Days a review link works. */
-const INVITE_DAYS = 30;
 export const MAX_REVIEW_PHOTOS = 3;
 
 export interface ReviewInput {
@@ -39,18 +37,20 @@ export default class ReviewsModuleService extends MedusaService({
    * its hash is stored.
    *
    * @param orderId The order.
+   * @param validDays How long the link works.
    * @param sharedContext Medusa's transaction context.
    * @returns The token of the link, or null when the order was already reviewed.
    */
   @InjectTransactionManager()
   async issueInvite(
     orderId: string,
+    validDays: number,
     @MedusaContext() sharedContext: Context = {},
   ): Promise<string | null> {
     const token = randomToken();
     const values = {
       token_hash: hashToken(token),
-      expires_at: new Date(Date.now() + INVITE_DAYS * 86_400_000),
+      expires_at: new Date(Date.now() + validDays * 86_400_000),
     };
     const [existing] = await this.listReviewInvites({ order_id: orderId }, {}, sharedContext);
     if (existing?.used_at) return null;

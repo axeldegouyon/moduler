@@ -1,6 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "zod";
-import { actorId, idText, parseInput } from "../../../../../lib/http";
+import { actorId, idText, localeOf, parseInput } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";
 
 const schema = z.strictObject({
@@ -22,5 +22,5 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
     cardId: body.card_id,
   });
   const updated = await subscriptions.own(req.params.id, actorId(req));
-  res.json({ subscription: await subscriptions.describe(updated) });
+  res.json({ subscription: await subscriptions.describe(updated, localeOf(req)) });
 }

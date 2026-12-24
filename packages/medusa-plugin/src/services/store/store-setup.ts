@@ -11,31 +11,16 @@ import {
   updateRegionsWorkflow,
   updateStoresWorkflow,
 } from "@medusajs/medusa/core-flows";
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { MedusaContainer, SalesChannelDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import { paymentProviderId, type StoreConfig } from "@moduler/config";
 import { SUPPLY_MODULE } from "../../modules/supply";
 import type SupplyModuleService from "../../modules/supply/service";
 
 const FULFILLMENT_PROVIDER = "supplier_supplier";
 const LOCATION_NAME = "Supplier";
-
-/** Medusa's id of the payment providers that Moduler names. */
-const PAYMENT_PROVIDERS: Readonly<Record<string, string>> = {
-  stripe: "pp_stripe_stripe",
-  paypal: "pp_paypal_paypal",
-  system: "pp_system_default",
-};
-
-/**
- * Get Medusa's id of a payment provider.
- *
- * @param name The name in the store config.
- * @returns The id; a name Moduler does not know is already Medusa's id.
- */
-export function paymentProviderId(name: string): string {
-  return PAYMENT_PROVIDERS[name] ?? name;
-}
+/** Marks the sales channel of the storefront, which keeps it when the store is renamed. */
+const CHANNEL_MARK = { moduler: "storefront" };
 
 /** Creates in Medusa what the store config describes. Running it again changes nothing. */
 export class StoreSetup {
@@ -56,6 +41,7 @@ export class StoreSetup {
     await this.ensureRegions();
     await this.ensureTaxes();
     const locationId = await this.ensureLocation(salesChannelId);
+    await this.ensureLocales();
     await this.updateStore(salesChannelId, locationId);
     await this.ensureShippingOptions(locationId);
     const publishableKey = await this.ensurePublishableKey(salesChannelId);
@@ -66,12 +52,22 @@ export class StoreSetup {
   private async ensureSalesChannel(): Promise<string> {
     const name = this.config.identity.name;
     const service = this.container.resolve(Modules.SALES_CHANNEL);
-    const [existing] = await service.listSalesChannels({ name });
-    if (existing) return existing.id;
+    const [marked] = await service.listSalesChannels({ metadata: CHANNEL_MARK } as never);
+    const existing = marked ?? (await service.listSalesChannels({ name }))[0];
+    const channel = existing ?? (await this.createSalesChannel(name));
+    await service.updateSalesChannels(channel.id, {
+      name,
+      metadata: { ...channel.metadata, ...CHANNEL_MARK },
+    } as never);
+    return channel.id;
+  }
+
+  /** @param name The name. @returns The new sales channel. */
+  private async createSalesChannel(name: string): Promise<SalesChannelDTO> {
     const { result } = await createSalesChannelsWorkflow(this.container).run({
       input: { salesChannelsData: [{ name }] },
     });
-    return result[0].id;
+    return result[0];
   }
 
   /** Create or update one region per region of the config. */
@@ -148,15 +144,26 @@ export class StoreSetup {
     return id;
   }
 
+  /** Declare the languages of the store, so that its products can be translated to them. */
+  private async ensureLocales(): Promise<void> {
+    const service = this.container.resolve(Modules.TRANSLATION);
+    const { locales } = this.config;
+    const known = new Set((await service.listLocales({ code: locales })).map(({ code }) => code));
+    const names = new Intl.DisplayNames(["en"], { type: "language" });
+    const missing = locales.filter((code) => !known.has(code));
+    if (missing.length === 0) return;
+    await service.createLocales(missing.map((code) => ({ code, name: names.of(code) ?? code })));
+  }
+
   /**
-   * Set the store's name, currencies and defaults.
+   * Set the store's name, currencies, languages and defaults.
    *
    * @param salesChannelId The default sales channel.
    * @param locationId The default location.
    */
   private async updateStore(salesChannelId: string, locationId: string): Promise<void> {
     const [store] = await this.container.resolve(Modules.STORE).listStores();
-    const { regions, defaultRegion, identity } = this.config;
+    const { regions, defaultRegion, identity, locales } = this.config;
     const main = regions.find((region) => region.id === defaultRegion)!;
     const currencies = [...new Set(regions.map((region) => region.currency))];
     await updateStoresWorkflow(this.container).run({
@@ -171,6 +178,7 @@ export class StoreSetup {
             is_default: currency_code === main.currency,
             is_tax_inclusive: true,
           })),
+          supported_locales: locales.map((locale_code) => ({ locale_code })),
         },
       },
     });

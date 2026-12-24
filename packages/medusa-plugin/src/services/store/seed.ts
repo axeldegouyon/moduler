@@ -26,6 +26,7 @@ export async function seedStore(
     shippingProfileId: await setup.ensureShippingProfile(),
     supplierId: await supplierSync.ensureSupplier(),
     locales: config.locales,
+    defaultLocale: config.defaultLocale,
   }).run(catalog);
   return { ...report, publishableKey };
 }

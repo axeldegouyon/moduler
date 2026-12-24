@@ -5,6 +5,7 @@ import {
   requiredSecrets,
   StoreConfigError,
   type StoreConfigInput,
+  storeVariables,
 } from "./store-config.js";
 
 const minimal = (): StoreConfigInput => ({
@@ -87,6 +88,115 @@ describe("defineStoreConfig", () => {
 
   it("refuses a return window below the legal minimum", () => {
     expect(problemsOf((c) => (c.returns = { windowDays: 7 }))[0]).toContain("returns.windowDays");
+  });
+});
+
+describe("environment variables", () => {
+  const define = (env: Record<string, string>, change: (config: any) => void = () => {}) => {
+    const config = minimal();
+    change(config);
+    return defineStoreConfig(config, env);
+  };
+
+  it("win over the config, whatever the type of the value", () => {
+    const config = define({
+      STORE_IDENTITY_NAME: " Other Store ",
+      STORE_RETURNS_WINDOW_DAYS: "30",
+      STORE_FLAGS_REVIEWS: "false",
+      STORE_LOCALES: "fr, en, de",
+      STORE_LIFECYCLE_ABANDONED_CART_HOURS: "2,30,80",
+      STORE_SHIPPING_PRICE: '{"type":"flat","amount":4.9}',
+      STORE_SHIPPING_FREE_OVER: '{"eur":70}',
+      STORE_ANALYTICS_SINKS: "none",
+    });
+    expect(config.identity.name).toBe("Other Store");
+    expect(config.returns.windowDays).toBe(30);
+    expect(config.flags.reviews).toBe(false);
+    expect(config.locales).toEqual(["fr", "en", "de"]);
+    expect(config.lifecycle.abandonedCartHours).toEqual([2, 30, 80]);
+    expect(config.shipping.price).toEqual({ type: "flat", amount: 4.9 });
+    expect(config.shipping.freeOver).toEqual({ eur: 70 });
+    expect(config.analytics.sinks).toEqual([]);
+  });
+
+  it("create an optional section, and leave the written config as it is", () => {
+    const input = minimal();
+    delete (input as { payments: { stripe?: object } }).payments.stripe;
+    const { payments } = defineStoreConfig(input, {
+      STORE_PAYMENTS_STRIPE_PUBLISHABLE_KEY: "pk_live_sample",
+    });
+    expect(payments.stripe).toMatchObject({
+      publishableKey: "pk_live_sample",
+      secretKeyEnv: "STRIPE_API_KEY",
+    });
+    expect(input.payments).toEqual({});
+  });
+
+  it("count as missing when they are empty", () => {
+    expect(define({ STORE_IDENTITY_NAME: "", STORE_SECURITY_REQUESTS_PER_MINUTE: " " })).toEqual(
+      define({}),
+    );
+  });
+
+  it.each([
+    ["STORE_RETURNS_WINDOW_DAYS", "soon", "returns.windowDays"],
+    ["STORE_FLAGS_REVIEWS", "yes", "flags.reviews"],
+    ["STORE_SHIPPING_FREE_OVER", "{eur", "shipping.freeOver"],
+    ["STORE_SHIPPING_PRICE", '{"type":"flat"}', "shipping.price"],
+  ])("are named when their value is refused: %s", (name, value, path) => {
+    const problem = new RegExp(`${path.replace(".", "\\.")}.*\\(from ${name}\\)`);
+    expect(() => define({ [name]: value })).toThrow(problem);
+  });
+
+  it("are listed once each, without the names of secrets", () => {
+    const names = storeVariables().map((variable) => variable.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(
+      expect.arrayContaining(["STORE_REGIONS", "STORE_RETENTION_ORDERS_AUTOMATIC"]),
+    );
+    expect(names.filter((name) => name.endsWith("_ENV"))).toEqual([]);
+  });
+});
+
+describe("integrations", () => {
+  it("need the section of the adapter they name", () => {
+    expect(problemsOf((c) => (c.email = { adapterKey: "smtp" }))[0]).toContain("email.smtp");
+    expect(problemsOf((c) => (c.marketing = { adapterKey: "dittofeed" }))[0]).toContain(
+      "dittofeed",
+    );
+    expect(problemsOf((c) => (c.analytics = { adapterKey: "umami" }))[0]).toContain("umami");
+  });
+
+  it("need their secrets, only when they are used", () => {
+    const smtp = { host: "smtp.example.com", user: "store" };
+    const using = (email: object) => requiredSecrets(defineStoreConfig({ ...minimal(), email }));
+    expect(using({ adapterKey: "smtp", smtp })).toContain("SMTP_PASSWORD");
+    expect(using({ adapterKey: "none", smtp })).not.toContain("SMTP_PASSWORD");
+    expect(using({ adapterKey: "own", credentialsEnv: ["OWN_KEY"] })).toContain("OWN_KEY");
+  });
+});
+
+describe("retention and payment methods", () => {
+  it("refuses events that would be deleted before the delays that read them", () => {
+    expect(problemsOf((c) => (c.retention = { eventDays: 10 }))[0]).toContain(
+      "retention.eventDays",
+    );
+    expect(problemsOf((c) => (c.retention = { abandonedCartDays: 7 }))[0]).toContain(
+      "retention.abandonedCartDays",
+    );
+  });
+
+  it("keeps orders unless the store decides otherwise", () => {
+    expect(defineStoreConfig(minimal()).retention.orders).toEqual({ automatic: false, years: 10 });
+  });
+
+  it("gives every region the store's methods, unless it has its own", () => {
+    const input = minimal();
+    delete input.regions[0]!.paymentProviders;
+    input.payments.providers = ["stripe", "system"];
+    expect(defineStoreConfig(input).regions[0]!.paymentProviders).toEqual(["stripe", "system"]);
+    delete input.payments.providers;
+    expect(() => defineStoreConfig(input)).toThrow(/payments\.providers: is required/);
   });
 });
 

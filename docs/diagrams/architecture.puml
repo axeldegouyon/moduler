@@ -22,6 +22,7 @@ title Moduler at a glance: how a storefront talks to Moduler
 
 rectangle "Outside the server (TB1: untrusted input)" #FFF3E0 {
   component "Shopper\nproduct page, add to cart, pay,\nconfirmation page + email" as SHOP
+  component "Analytics tool\nUmami or another tracker" as STATS
   component "Provider payment UI\nStripe Element or PayPal window,\ncard data never reaches our servers" as PUI
 }
 
@@ -46,12 +47,13 @@ rectangle "Application and domain" #E8F5E9 {
 rectangle "Payment providers (TB4)\nStripe: payment intents\nPayPal: orders" as PSP #FFF3E0
 rectangle "Other tools (TB2, TB3)" #FFF3E0 {
   component "Supplier" as SUP
-  component "Dittofeed: emails\nMeta: with consent" as SINKS
+  component "Emails: SMTP or Dittofeed\nMarketing: Dittofeed or another tool\nMeta: with consent" as SINKS
 }
 
 SHOP --> V
 SHOP --> K
 SHOP --> PUI
+SHOP --> STATS
 V --> API
 K --> API
 K --> EVT

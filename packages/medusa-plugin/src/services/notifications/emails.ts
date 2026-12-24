@@ -1,30 +1,8 @@
 import type { INotificationModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
+import type { EmailTemplate } from "@moduler/config";
 
 const PAGE = 500;
-
-/** Every transactional email of Moduler; each one is a template in the store's Dittofeed. */
-export type EmailTemplate =
-  | "order_placed"
-  | "order_preparing"
-  | "order_shipped"
-  | "order_delivered"
-  | "order_cancelled"
-  | "order_refunded"
-  | "withdrawal_acknowledged"
-  | "privacy_confirm"
-  | "customer_sign_in"
-  | "affiliate_sign_in"
-  | "affiliate_payout_method_missing"
-  | "affiliate_payout_method_changed"
-  | "subscription_renewal_notice"
-  | "subscription_payment_failed"
-  | "subscription_paused"
-  | "subscription_postponed"
-  | "subscription_cancelled"
-  | "contact_message"
-  | "operator_alert"
-  | "operator_password_reset";
 
 export interface Email {
   template: EmailTemplate;
@@ -48,7 +26,8 @@ export class Emails {
    */
   async send(email: Email): Promise<void> {
     await this.container.resolve(Modules.NOTIFICATION).createNotifications({
-      to: email.to,
+      // In lower case, so that a person's request finds every email sent to them.
+      to: email.to.trim().toLowerCase(),
       channel: "email",
       template: email.template,
       idempotency_key: email.idempotencyKey,

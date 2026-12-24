@@ -1,6 +1,10 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { checkContent, securityHeaders } from "../next-config.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { checkContent } from "../next-config.js";
+import { REQUIRED_PAGES } from "../pages/page-list.js";
 import { product, storeConfig } from "../testing/fixtures.js";
 import {
   breadcrumbsData,
@@ -101,24 +105,34 @@ describe("robots", () => {
   });
 });
 
-describe("securityHeaders", () => {
-  const policyOf = (overrides = {}, options = {}) =>
-    securityHeaders(storeConfig(overrides), options)[0]!.headers.find(
-      ({ key }) => key === "Content-Security-Policy",
-    )!.value;
+describe("checkContent", () => {
+  let directory: string;
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "content-"));
+    for (const locale of config.locales) {
+      mkdirSync(join(directory, locale));
+      for (const slug of REQUIRED_PAGES) write(locale, slug, "Text");
+    }
+  });
+  afterEach(() => rmSync(directory, { recursive: true }));
+  const write = (locale: string, slug: string, text: string) =>
+    writeFileSync(
+      join(directory, locale, `${slug}.mdx`),
+      `---\ntitle: A\ndescription: B\nversion: 1\n---\n${text}`,
+    );
 
-  it("allows only the third parties the store uses", () => {
-    expect(policyOf()).toContain("https://js.stripe.com");
-    expect(policyOf()).not.toMatch(/paypal|facebook|unsafe-eval/);
-    expect(policyOf()).toContain("frame-ancestors 'none'");
-    expect(policyOf({ flags: { metaCapi: true }, analytics: { metaPixelId: "1" } })).toContain(
-      "https://connect.facebook.net",
+  it("stops the build without content", async () => {
+    await expect(checkContent(config, "/nowhere")).rejects.toThrow(
+      'en: the page "terms" is missing',
     );
   });
-});
 
-describe("checkContent", () => {
-  it("stops the build without content", () => {
-    expect(() => checkContent(config, "/nowhere")).toThrow('en: the page "terms" is missing');
+  it("stops the build when a page cannot be shown", async () => {
+    write("en", "returns", '| Within |\n| --- |\n| <Setting name="returns.windowDays" /> days |');
+    await expect(checkContent(config, directory)).resolves.toBeUndefined();
+    write("en", "returns", '<Setting name="returns.windowDay" />');
+    await expect(checkContent(config, directory)).rejects.toThrow(
+      /^en\/returns\.mdx: .*Line 1: "returns\.windowDay" is not a setting a page can show/s,
+    );
   });
 });

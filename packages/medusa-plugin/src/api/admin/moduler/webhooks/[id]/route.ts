@@ -25,8 +25,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
 /** Delete an endpoint and its delivery log. */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { eventStore } = getRuntime(req.scope);
-  const deliveries = await eventStore.listEventDeliveries({ endpoint_id: req.params.id });
-  await eventStore.deleteEventDeliveries(deliveries.map((delivery) => delivery.id));
+  await eventStore.deleteEventDeliveries({ endpoint_id: req.params.id });
   await eventStore.deleteWebhookEndpoints(req.params.id);
   res.sendStatus(204);
 }

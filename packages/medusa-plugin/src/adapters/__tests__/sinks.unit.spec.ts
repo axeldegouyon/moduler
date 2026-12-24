@@ -1,9 +1,11 @@
+import type { OutboundEvent } from "@moduler/config";
 import { createHmac } from "node:crypto";
 import { encrypt } from "../../lib/crypto";
-import type { OutboundEvent } from "../../services/events/ports";
 import { SinkRegistry } from "../../services/events/sink-registry";
 import { ConsentGuardSink } from "../consent-guard-sink";
-import { DittofeedClient, DittofeedSink } from "../dittofeed";
+import { DittofeedClient } from "../dittofeed/client";
+import { DittofeedMarketing } from "../dittofeed/marketing";
+import { MarketingSink } from "../marketing-sink";
 import { MetaCapiSink } from "../meta-capi-sink";
 import { OutgoingWebhookSink, WEBHOOK_SIGNATURE_HEADER } from "../outgoing-webhook-sink";
 
@@ -24,18 +26,21 @@ const httpMock = (status = 200, body: object = {}) =>
 const sentBody = (http: jest.Mock, call = 0) => JSON.parse(http.mock.calls[call][1].body);
 
 const dittofeed = (http: jest.Mock) =>
-  new DittofeedClient(
-    {
-      url: "http://dittofeed:3000",
-      workspaceId: "ws",
-      marketingGroupId: "group",
-      writeKey: "Basic key",
-      adminKey: "admin",
-      storeId: "sample",
-      signingSecret: "secret",
-    },
-    http as never,
+  new DittofeedMarketing(
+    { config: { dittofeed: { marketingGroupId: "group" } }, env: {} } as never,
+    new DittofeedClient(
+      {
+        url: "http://dittofeed:3000",
+        workspaceId: "ws",
+        writeKey: "Basic key",
+        adminKey: "admin",
+        signingSecret: "secret",
+      },
+      http as never,
+    ),
   );
+const sinkTo = (http: jest.Mock, contacts: ConstructorParameters<typeof MarketingSink>[1]) =>
+  new MarketingSink(dittofeed(http), contacts, async () => ({ resume_url: "signed" }));
 
 describe("ConsentGuardSink", () => {
   it.each([true, false])("sends only with consent (%s)", async (allowed) => {
@@ -49,23 +54,24 @@ describe("ConsentGuardSink", () => {
   });
 });
 
-describe("DittofeedSink", () => {
+describe("MarketingSink on Dittofeed", () => {
   it("sends nothing about a person without an email", async () => {
     const http = httpMock();
-    const result = await new DittofeedSink(dittofeed(http), unknown).send(event);
+    const result = await sinkTo(http, unknown).send(event);
     expect(result.status).toBe("SKIPPED_NO_EMAIL");
     expect(http).not.toHaveBeenCalled();
   });
 
   it("uses the event id as the message id and hides the email", async () => {
     const http = httpMock();
-    expect((await new DittofeedSink(dittofeed(http), known).send(event)).status).toBe("SENT");
+    expect((await sinkTo(http, known).send(event)).status).toBe("SENT");
     expect(sentBody(http).messageId).toBe(event.eventId);
+    expect(sentBody(http).properties).toMatchObject({ order_id: "order_1", resume_url: "signed" });
     expect(JSON.stringify(sentBody(http)).toLowerCase()).not.toContain("example.com");
   });
 
   it("asks for a retry when Dittofeed is down", async () => {
-    const result = await new DittofeedSink(dittofeed(httpMock(503)), known).send(event);
+    const result = await sinkTo(httpMock(503), known).send(event);
     expect(result).toEqual({ status: "RETRY", responseCode: 503 });
   });
 
@@ -88,7 +94,12 @@ describe("DittofeedSink", () => {
 });
 
 describe("MetaCapiSink", () => {
-  const options = { pixelId: "1", accessToken: "token", storeUrl: "https://store.example.com" };
+  const options = {
+    pixelId: "1",
+    accessToken: "token",
+    apiVersion: "v27.0",
+    storeUrl: "https://store.example.com",
+  };
 
   it("sends the same event id, with the email and phone hashed", async () => {
     const http = httpMock();
@@ -169,23 +180,26 @@ describe("OutgoingWebhookSink", () => {
 });
 
 describe("SinkRegistry", () => {
-  const sink = { purpose: "MARKETING" as const, send: async () => ({ status: "SENT" as const }) };
+  const send = async () => ({ status: "SENT" as const });
   const deny = { allows: async () => false };
   const registry = new SinkRegistry(
-    { meta: sink, dittofeed: { ...sink, purpose: null } as never },
+    {
+      meta: { purpose: "MARKETING", events: ["order.placed"], send },
+      marketing: { purpose: null, send },
+    },
     deny,
     known,
     "key",
   );
 
-  it("sends Meta only the events it uses", () => {
-    expect(registry.namesFor("order.placed").sort()).toEqual(["dittofeed", "meta"]);
-    expect(registry.namesFor("order.delivered")).toEqual(["dittofeed"]);
+  it("gives a sink only the events it names", () => {
+    expect(registry.namesFor("order.placed").sort()).toEqual(["marketing", "meta"]);
+    expect(registry.namesFor("order.delivered")).toEqual(["marketing"]);
   });
 
-  it("guards Meta and marketing endpoints, and not Dittofeed", async () => {
+  it("guards what needs consent, and nothing else", async () => {
     expect((await registry.forName("meta")!.send(event)).status).toBe("SKIPPED_NO_CONSENT");
-    expect((await registry.forName("dittofeed")!.send(event)).status).toBe("SENT");
+    expect((await registry.forName("marketing")!.send(event)).status).toBe("SENT");
     const marketing = registry.forEndpoint({
       url: "https://hooks.example.com",
       purpose: "MARKETING",

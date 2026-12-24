@@ -22,14 +22,14 @@ describe("delivery retries", () => {
 
 describe("consent", () => {
   it("denies by default, after a refusal and after six months", () => {
-    expect(isConsentValid(undefined, now)).toBe(false);
-    expect(isConsentValid({ granted: false, recorded_at: now }, now)).toBe(false);
+    expect(isConsentValid(undefined, 182, now)).toBe(false);
+    expect(isConsentValid({ granted: false, recorded_at: now }, 182, now)).toBe(false);
     const old = new Date("2025-11-30T00:00:00Z");
-    expect(isConsentValid({ granted: true, recorded_at: old }, now)).toBe(false);
+    expect(isConsentValid({ granted: true, recorded_at: old }, 182, now)).toBe(false);
   });
 
   it("allows a recent agreement", () => {
     const recent = new Date("2026-01-01T00:00:00Z");
-    expect(isConsentValid({ granted: true, recorded_at: recent }, now)).toBe(true);
+    expect(isConsentValid({ granted: true, recorded_at: recent }, 182, now)).toBe(true);
   });
 });

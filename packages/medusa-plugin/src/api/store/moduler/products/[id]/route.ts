@@ -1,13 +1,14 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { translationFor } from "@moduler/config";
+import { localeOf } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";
 import { readOffers } from "../../../../../services/store/product-offers";
 
 /** Give what Moduler adds to a product: safety, approved claims and its rating. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { productInfo, reviews, config } = getRuntime(req.scope);
-  // Medusa reads the locale of every store request, from the query or a header.
-  const locale = (req as MedusaRequest & { locale?: string }).locale ?? config.defaultLocale;
+  const locale = localeOf(req) ?? config.defaultLocale;
   const { id } = req.params;
   const currency = config.regions.some((region) => region.currency === req.query.currency)
     ? (req.query.currency as string)
@@ -15,8 +16,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
   const { data: variants } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "variant",
     fields: ["id"],
-    filters: { product_id: id },
+    // A draft must not be readable by anyone who guesses or remembers its id.
+    filters: { product: { id, status: "published" } } as never,
   });
+  if (variants.length === 0) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown product");
   const [[safety], claims, published, priorPrices, offers] = await Promise.all([
     productInfo.listProductSafetyInfos({ product_id: id }),
     productInfo.listPublicClaims(id, locale),
@@ -31,6 +34,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
       req.scope,
       variants.map((variant) => variant.id),
       currency,
+      locale,
     ),
   ]);
   const warnings = (safety?.warnings ?? {}) as Record<string, string>;
@@ -42,7 +46,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
           responsible_person_name: safety.responsible_person_name,
           responsible_person_address: safety.responsible_person_address,
           identifier: safety.product_identifier,
-          warnings: warnings[locale] ?? warnings[config.defaultLocale] ?? null,
+          warnings: translationFor(warnings, locale) ?? warnings[config.defaultLocale] ?? null,
         }
       : null,
     claims,

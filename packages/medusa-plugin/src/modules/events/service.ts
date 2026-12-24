@@ -8,6 +8,7 @@ import {
 } from "@medusajs/framework/utils";
 import {
   type ConsentPurpose,
+  type DeliveryResult,
   EVENT_SCHEMA_VERSION,
   type EventName,
   type EventProperties,
@@ -15,12 +16,7 @@ import {
 } from "@moduler/config";
 import { lockKey, sql } from "../../lib/sql";
 import { isConsentValid } from "./domain/consent";
-import {
-  type DeliveryResult,
-  type DeliveryStatus,
-  MAX_ENDPOINT_FAILURES,
-  nextAttemptAt,
-} from "./domain/delivery";
+import { type DeliveryStatus, nextAttemptAt } from "./domain/delivery";
 import {
   ConsentRecord,
   EventDelivery,
@@ -149,6 +145,7 @@ export default class EventsModuleService extends MedusaService({
    *
    * @param deliveryId The delivery.
    * @param result What the sink did.
+   * @param maxFailures Failures in a row after which an endpoint is disabled.
    * @param now The current time.
    * @param sharedContext Medusa's transaction context.
    * @returns The delivery's status, and the endpoint when this attempt disabled it.
@@ -157,6 +154,7 @@ export default class EventsModuleService extends MedusaService({
   async recordDelivery(
     deliveryId: string,
     result: DeliveryResult,
+    maxFailures: number,
     now: Date = new Date(),
     @MedusaContext() sharedContext: Context = {},
   ): Promise<{ status: DeliveryStatus; disabledEndpointId: string | null }> {
@@ -190,7 +188,7 @@ export default class EventsModuleService extends MedusaService({
        from (select id, is_active from webhook_endpoint where id = ? for update) previous
        where e.id = previous.id
        returning previous.is_active and not e.is_active as just_disabled`,
-      [failed, failed, MAX_ENDPOINT_FAILURES, endpointId],
+      [failed, failed, maxFailures, endpointId],
     );
     return { status, disabledEndpointId: endpoint?.just_disabled ? endpointId : null };
   }
@@ -247,6 +245,7 @@ export default class EventsModuleService extends MedusaService({
    *
    * @param subject The visitor and, when known, the customer.
    * @param purpose The purpose.
+   * @param validDays Days after which a choice is asked again.
    * @param now The current time.
    * @param sharedContext Medusa's context.
    * @returns True only with a valid agreement.
@@ -255,6 +254,7 @@ export default class EventsModuleService extends MedusaService({
   async allows(
     subject: { subjectId: string; customerId?: string | null },
     purpose: ConsentPurpose,
+    validDays: number,
     now: Date = new Date(),
     @MedusaContext() sharedContext: Context = {},
   ): Promise<boolean> {
@@ -267,8 +267,9 @@ export default class EventsModuleService extends MedusaService({
       return record;
     };
     const own = await latest({ subject_id: subject.subjectId });
-    if (own || !subject.customerId) return isConsentValid(own, now);
-    return isConsentValid(await latest({ customer_id: subject.customerId }), now);
+    if (own || !subject.customerId) return isConsentValid(own, validDays, now);
+    const known = await latest({ customer_id: subject.customerId });
+    return isConsentValid(known, validDays, now);
   }
 
   /**

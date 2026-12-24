@@ -1,9 +1,8 @@
-import type { ConsentPurpose, EventName } from "@moduler/config";
+import type { ContactResolver, EventName, EventSink } from "@moduler/config";
 import { ConsentGuardSink } from "../../adapters/consent-guard-sink";
 import { OutgoingWebhookSink } from "../../adapters/outgoing-webhook-sink";
 import { decrypt } from "../../lib/crypto";
-import { type BuiltInSinks, SINK_EVENTS } from "./built-in-sinks";
-import type { AnalyticsSink, ConsentChecker, ContactResolver } from "./ports";
+import type { ConsentChecker } from "./ports";
 
 export interface WebhookTarget {
   url: string;
@@ -14,40 +13,38 @@ export interface WebhookTarget {
 /** Builds the sinks of a store and puts each one behind the consent it needs. */
 export class SinkRegistry {
   /**
-   * @param builtIn The sinks the store config enables, by name.
+   * @param sinks The sinks the store config enables, by name.
    * @param consent Where choices are recorded.
    * @param contacts Finds who an event is about.
    * @param encryptionKey Decrypts the endpoint secrets.
    */
   constructor(
-    private readonly builtIn: BuiltInSinks,
+    private readonly sinks: Readonly<Record<string, EventSink>>,
     private readonly consent: ConsentChecker,
     private readonly contacts: ContactResolver,
     private readonly encryptionKey: string,
   ) {}
 
   /**
-   * List the built-in sinks that receive an event.
+   * List the sinks that receive an event, without the webhook endpoints.
    *
    * @param event The event name.
    * @returns The sink names.
    */
   namesFor(event: EventName): string[] {
-    return (Object.keys(this.builtIn) as (keyof BuiltInSinks)[]).filter((name) => {
-      const accepted = SINK_EVENTS[name];
-      return this.builtIn[name] && (!accepted || accepted.includes(event));
-    });
+    return Object.entries(this.sinks).flatMap(([name, { events }]) =>
+      !events || events.includes(event) ? [name] : [],
+    );
   }
 
   /**
-   * Get a built-in sink, guarded.
+   * Get a sink, guarded.
    *
    * @param name The sink name stored on the delivery.
    * @returns The sink, or null when the store no longer enables it.
    */
-  forName(name: string): AnalyticsSink | null {
-    const sink = this.builtIn[name as keyof BuiltInSinks];
-    return sink ? this.guard(sink) : null;
+  forName(name: string): EventSink | null {
+    return Object.hasOwn(this.sinks, name) ? this.guard(this.sinks[name]) : null;
   }
 
   /**
@@ -56,7 +53,7 @@ export class SinkRegistry {
    * @param endpoint The endpoint.
    * @returns The sink.
    */
-  forEndpoint(endpoint: WebhookTarget): AnalyticsSink {
+  forEndpoint(endpoint: WebhookTarget): EventSink {
     const secret = decrypt(endpoint.secret_encrypted, this.encryptionKey);
     return this.guard(new OutgoingWebhookSink({ ...endpoint, secret }, this.contacts));
   }
@@ -67,8 +64,7 @@ export class SinkRegistry {
    * @param sink The sink.
    * @returns The sink itself when it needs no consent.
    */
-  private guard(sink: AnalyticsSink): AnalyticsSink {
-    const purpose: ConsentPurpose | null = sink.purpose;
-    return purpose ? new ConsentGuardSink(sink, this.consent, purpose) : sink;
+  private guard(sink: EventSink): EventSink {
+    return sink.purpose ? new ConsentGuardSink(sink, this.consent, sink.purpose) : sink;
   }
 }

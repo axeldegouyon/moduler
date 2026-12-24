@@ -8,6 +8,7 @@ import {
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, ProductStatus } from "@medusajs/framework/utils";
 import { type CatalogSeed, catalogSeedSchema } from "@moduler/config";
+import { CatalogTranslations } from "./catalog-translations";
 import { PRODUCT_INFO_MODULE } from "../../modules/product-info";
 import type ProductInfoModuleService from "../../modules/product-info/service";
 import { SUPPLY_MODULE } from "../../modules/supply";
@@ -24,7 +25,9 @@ interface Targets {
   locationId: string;
   shippingProfileId: string;
   supplierId: string;
+  /** The languages of the store, and the one its catalog is written in. */
   locales: readonly string[];
+  defaultLocale: string;
 }
 
 export interface ImportReport {
@@ -32,12 +35,14 @@ export interface ImportReport {
   updated: number;
 }
 
-interface KnownProduct {
+export interface KnownProduct {
   id: string;
   handle: string;
+  options: { id: string; title: string; values: { id: string; value: string }[] }[];
   variants: {
     id: string;
     sku: string;
+    title: string;
     inventory_items: { inventory_item_id: string; required_quantity: number }[];
   }[];
 }
@@ -69,6 +74,8 @@ export class CatalogImport {
     }
     const seed = parsed.data;
     const categories = await this.importCategories(seed.categories);
+    const translations = new CatalogTranslations(this.container, this.targets, seed.words);
+    await translations.saveCategories(seed.categories, categories);
     const weights = new Map(
       seed.products.flatMap((product) =>
         product.variants.map((variant) => [variant.sku, variant.weightG ?? 0] as const),
@@ -81,6 +88,7 @@ export class CatalogImport {
     for (const bundles of [false, true]) {
       for (const product of seed.products.filter((entry) => isBundle(entry) === bundles)) {
         report[await this.importProduct(product, categories, weights)] += 1;
+        await translations.saveProduct(product, (await this.findProduct(product.handle))!);
       }
     }
     return report;
@@ -154,7 +162,13 @@ export class CatalogImport {
       category_ids: product.categories.map((handle) => categories.get(handle)!),
       sales_channels: [{ id: this.targets.salesChannelId }],
       shipping_profile_id: this.targets.shippingProfileId,
-      metadata: { attributes: product.attributes, subscribable: product.subscribable },
+      metadata: {
+        attributes: product.attributes,
+        attribute_translations: Object.fromEntries(
+          Object.entries(product.translations).map(([locale, texts]) => [locale, texts.attributes]),
+        ),
+        subscribable: product.subscribable,
+      },
     };
     const variants = product.variants.map((variant) => {
       const known = existing?.variants.find((candidate) => candidate.sku === variant.sku);
@@ -354,6 +368,11 @@ export class CatalogImport {
         "handle",
         "variants.id",
         "variants.sku",
+        "variants.title",
+        "options.id",
+        "options.title",
+        "options.values.id",
+        "options.values.value",
         "variants.inventory_items.inventory_item_id",
         "variants.inventory_items.required_quantity",
       ],

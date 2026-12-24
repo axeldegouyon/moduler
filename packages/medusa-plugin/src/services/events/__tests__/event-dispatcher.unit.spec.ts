@@ -3,7 +3,7 @@ import { EventDispatcher } from "../event-dispatcher";
 
 const delivery = (id: string, over = {}) => ({
   id,
-  sink: "dittofeed",
+  sink: "marketing",
   endpoint: null,
   event: {
     event_id: id,
@@ -24,7 +24,7 @@ const setup = (send: () => Promise<object>, outcome: object) => {
   };
   const alerts = { raise: jest.fn(async (..._args: unknown[]) => undefined) };
   const sinks = { forName: () => ({ purpose: null, send }), forEndpoint: jest.fn() };
-  const dispatcher = new EventDispatcher(events as never, sinks as never, alerts);
+  const dispatcher = new EventDispatcher(events as never, sinks as never, alerts, 50);
   return { dispatcher, events, alerts };
 };
 
@@ -35,7 +35,7 @@ describe("EventDispatcher", () => {
       disabledEndpointId: null,
     });
     expect(await dispatcher.dispatchPending()).toBe(2);
-    expect(events.recordDelivery).toHaveBeenCalledWith("a", { status: "SENT" });
+    expect(events.recordDelivery).toHaveBeenCalledWith("a", { status: "SENT" }, 50);
     expect(alerts.raise).not.toHaveBeenCalled();
   });
 
@@ -52,14 +52,16 @@ describe("EventDispatcher", () => {
     ]);
   });
 
-  it("alerts the operator with the order number after the last failure", async () => {
+  it("alerts once per sink with an order number, and once per disabled endpoint", async () => {
     const { dispatcher, alerts } = setup(async () => ({ status: "RETRY" }), {
       status: "FAILED",
       disabledEndpointId: "whend_1",
     });
     await dispatcher.dispatchPending();
     const text = JSON.stringify(alerts.raise.mock.calls);
+    expect(text).toContain("2 to marketing failed");
     expect(text).toContain("order 1001");
+    expect(alerts.raise).toHaveBeenCalledTimes(3);
     expect(text).toContain("whend_1");
   });
 });

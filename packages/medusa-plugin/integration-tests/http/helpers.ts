@@ -139,9 +139,9 @@ export class Shopper {
 
   async cart(
     items: { sku: string; quantity: number }[],
-    options: { country?: string; email?: string; metadata?: object } = {},
+    options: { country?: string; email?: string; locale?: string; metadata?: object } = {},
   ) {
-    const { country = "fr", email = "shopper@example.com", metadata } = options;
+    const { country = "fr", email = "shopper@example.com", locale, metadata } = options;
     const { data } = await this.get("/store/regions");
     const region = data.regions.find((entry: { countries: { iso_2: string }[] }) =>
       entry.countries.some(({ iso_2 }) => iso_2 === country),
@@ -149,6 +149,7 @@ export class Shopper {
     const created = await this.post("/store/carts", {
       region_id: region.id,
       email,
+      locale,
       metadata,
       shipping_address: { ...ADDRESS, country_code: country },
       items: await Promise.all(

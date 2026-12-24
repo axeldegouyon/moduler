@@ -1,13 +1,14 @@
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { EventProperties } from "@moduler/config";
+import { runEach } from "../../lib/run-each";
 import { stableUuid } from "../../lib/subject";
 import { orderPlacedEventId } from "../events/event-ids";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import type { EventPublisher } from "../events/event-publisher";
-import { ORDER_LOCK_TIMEOUT_S, orderLockKey } from "./order-lock";
+import type { OrderLock } from "./order-lock";
 import type { OrderReader, StoreOrder } from "../store/order-reader";
 import type { OrderRouting } from "../supply/order-routing";
 
@@ -17,6 +18,7 @@ interface Dependencies {
   events: Pick<EventPublisher, "publish">;
   affiliates: AffiliatesModuleService;
   routing: Pick<OrderRouting, "route">;
+  lock: Pick<OrderLock, "run">;
   alerts: Pick<OperatorAlerts, "raise">;
 }
 
@@ -64,7 +66,7 @@ export class OrderLifecycle {
    * @param orderId The order.
    */
   async captureAndRoute(orderId: string): Promise<void> {
-    await this.exclusively(orderId, async () => {
+    await this.deps.lock.run(orderId, async () => {
       const order = await this.deps.orders.read(orderId);
       if (!order || order.status === "canceled") return;
       for (const payment of order.payments) {
@@ -83,20 +85,7 @@ export class OrderLifecycle {
    * @param orderId The order.
    */
   async route(orderId: string): Promise<void> {
-    await this.exclusively(orderId, () => this.routeIfPaid(orderId));
-  }
-
-  /**
-   * Run a change alone: a placed order and its captured payment trigger routing at the same
-   * time, and an order must not be sent while it is being cancelled.
-   *
-   * @param orderId The order.
-   * @param change The change.
-   */
-  private async exclusively(orderId: string, change: () => Promise<void>): Promise<void> {
-    await this.deps.container
-      .resolve(Modules.LOCKING)
-      .execute(orderLockKey(orderId), change, { timeout: ORDER_LOCK_TIMEOUT_S });
+    await this.deps.lock.run(orderId, () => this.routeIfPaid(orderId));
   }
 
   /**
@@ -127,6 +116,7 @@ export class OrderLifecycle {
    * @param isRouted Tells whether an order already has a supplier order.
    * @param now The current time.
    * @returns How many were tried.
+   * @throws {AggregateError} If some of them failed, once they have all been tried.
    */
   async recover(
     isRouted: (orderIds: string[]) => Promise<ReadonlySet<string>>,
@@ -138,7 +128,7 @@ export class OrderLifecycle {
     });
     const routed = await isRouted(recent.map((order) => order.id));
     const missing = recent.filter((order) => !routed.has(order.id));
-    for (const order of missing) await this.captureAndRoute(order.id);
+    await runEach(missing.map((order) => () => this.captureAndRoute(order.id)));
     return missing.length;
   }
 

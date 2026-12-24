@@ -1,7 +1,6 @@
-import type { StoreConfig } from "@moduler/config";
+import { type StoreConfig, storeUrl } from "@moduler/config";
 import type { Metadata, MetadataRoute } from "next";
 import type { Catalog } from "../data/catalog.js";
-import { storeUrl } from "../data/public-config.js";
 import type { Product } from "../data/types.js";
 import type { PageList } from "../pages/page-list.js";
 
@@ -94,7 +93,7 @@ export async function buildSitemap(options: {
   const { config, catalog, pages } = options;
   const base = storeUrl(config);
   const [categories, products] = await Promise.all([
-    catalog.listCategories(),
+    catalog.listCategories(config.defaultLocale),
     catalog.listHandles(),
   ]);
   const { locales } = config;

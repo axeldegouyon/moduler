@@ -1,3 +1,4 @@
+import type { StoreConfig } from "@moduler/config";
 import Link from "next/link";
 import { MDXRemote } from "next-mdx-remote/rsc";
 import type { ComponentProps, ComponentType } from "react";
@@ -9,31 +10,33 @@ import { ProductCard, ProductGrid } from "../components/products.js";
 import type { Catalog } from "../data/catalog.js";
 import { APPROVED_COMPONENTS, onlyApprovedComponents } from "./approved-components.js";
 import type { Page } from "./page-list.js";
+import { settingText } from "./setting-text.js";
 
 /**
  * Renders a page of the store's content.
  *
- * @param props The page and the catalog its products come from.
+ * @param props The page, the catalog its products come from, and the config its settings come from.
  */
-export function PageContent({ page, catalog }: { page: Page; catalog: Catalog }) {
+export function PageContent(props: { page: Page; catalog: Catalog; config: StoreConfig }) {
+  const { page, catalog, config } = props;
   return (
     <MDXRemote
       source={page.source}
-      components={componentsOf(catalog, page.locale)}
+      components={componentsOf(catalog, config, page.locale)}
       options={{ mdxOptions: { remarkPlugins: [remarkGfm, onlyApprovedComponents] } }}
     />
   );
 }
 
-/** @param catalog The catalog. @param locale The page's locale. @returns What a page may use. */
-function componentsOf(catalog: Catalog, locale: string) {
+/** @param catalog The catalog. @param config The store config. @param locale The page's locale. @returns What a page may use. */
+function componentsOf(catalog: Catalog, config: StoreConfig, locale: string) {
   const components = {
     ProductGrid: async (props: { products?: string; category?: string; limit?: string }) => {
       const limit = Math.min(Number(props.limit) || 12, 48);
       if (props.products) {
         return <ProductGrid products={await readProducts(catalog, props.products, locale)} />;
       }
-      const category = props.category ? await catalog.getCategory(props.category) : null;
+      const category = props.category ? await catalog.getCategory(props.category, locale) : null;
       const { products } = await catalog.listProducts(locale, {
         ...(category && { categoryId: category.id }),
         limit,
@@ -52,6 +55,7 @@ function componentsOf(catalog: Catalog, locale: string) {
     FaqItem,
     EmailCapture,
     ContactForm,
+    Setting: ({ name }: { name: string }) => settingText(config, name, locale),
   } satisfies Record<keyof typeof APPROVED_COMPONENTS, unknown>;
   return {
     ...(components as unknown as Record<string, ComponentType>),

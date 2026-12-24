@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { moduleIntegrationTestRunner } from "@medusajs/test-utils";
 import { EVENTS_MODULE } from "..";
-import { MAX_ENDPOINT_FAILURES } from "../domain/delivery";
 import * as models from "../models";
 import type EventsModuleService from "../service";
 
+const MAX_FAILURES = 50;
 jest.setTimeout(60_000);
 
 moduleIntegrationTestRunner<EventsModuleService>({
@@ -85,23 +85,31 @@ moduleIntegrationTestRunner<EventsModuleService>({
       it("retries a failure and stops after a success", async () => {
         await service.publish(viewed(), ["meta"]);
         const [delivery] = await service.claimDueDeliveries(1);
-        const retry = await service.recordDelivery(delivery.id, {
-          status: "RETRY",
-          responseCode: 503,
-        });
+        const retry = await service.recordDelivery(
+          delivery.id,
+          {
+            status: "RETRY",
+            responseCode: 503,
+          },
+          MAX_FAILURES,
+        );
         expect(retry.status).toBe("PENDING");
-        await service.recordDelivery(delivery.id, { status: "SENT", responseCode: 200 });
+        await service.recordDelivery(
+          delivery.id,
+          { status: "SENT", responseCode: 200 },
+          MAX_FAILURES,
+        );
         const stored = await service.retrieveEventDelivery(delivery.id);
         expect(stored).toMatchObject({ status: "SENT", attempts: 2, next_attempt_at: null });
       });
 
       it("disables an endpoint once, at its last allowed failure", async () => {
-        const { id } = await endpoint({ consecutive_failures: MAX_ENDPOINT_FAILURES - 1 });
+        const { id } = await endpoint({ consecutive_failures: MAX_FAILURES - 1 });
         await service.publish(viewed(), []);
         const [delivery] = await service.claimDueDeliveries(1);
-        const first = await service.recordDelivery(delivery.id, { status: "RETRY" });
+        const first = await service.recordDelivery(delivery.id, { status: "RETRY" }, MAX_FAILURES);
         expect(first.disabledEndpointId).toBe(id);
-        const second = await service.recordDelivery(delivery.id, { status: "RETRY" });
+        const second = await service.recordDelivery(delivery.id, { status: "RETRY" }, MAX_FAILURES);
         expect(second.disabledEndpointId).toBeNull();
         expect((await service.retrieveWebhookEndpoint(id)).is_active).toBe(false);
       });
@@ -110,7 +118,11 @@ moduleIntegrationTestRunner<EventsModuleService>({
         const { id } = await endpoint({ consecutive_failures: 7 });
         await service.publish(viewed(), []);
         const [delivery] = await service.claimDueDeliveries(1);
-        await service.recordDelivery(delivery.id, { status: "SENT", responseCode: 204 });
+        await service.recordDelivery(
+          delivery.id,
+          { status: "SENT", responseCode: 204 },
+          MAX_FAILURES,
+        );
         expect((await service.retrieveWebhookEndpoint(id)).consecutive_failures).toBe(0);
       });
     });
@@ -126,23 +138,23 @@ moduleIntegrationTestRunner<EventsModuleService>({
 
       it("denies without a choice and follows the latest one", async () => {
         const id = randomUUID();
-        expect(await service.allows({ subjectId: id }, "MARKETING")).toBe(false);
+        expect(await service.allows({ subjectId: id }, "MARKETING", 182)).toBe(false);
         await choose(id, true);
-        expect(await service.allows({ subjectId: id }, "MARKETING")).toBe(true);
+        expect(await service.allows({ subjectId: id }, "MARKETING", 182)).toBe(true);
         await choose(id, false);
-        expect(await service.allows({ subjectId: id }, "MARKETING")).toBe(false);
+        expect(await service.allows({ subjectId: id }, "MARKETING", 182)).toBe(false);
       });
 
       it("never lets another device override this visitor's refusal", async () => {
         const [phone, laptop] = [randomUUID(), randomUUID()];
         await choose(phone, true, "cus_1");
-        expect(await service.allows({ subjectId: laptop, customerId: "cus_1" }, "MARKETING")).toBe(
-          true,
-        );
+        expect(
+          await service.allows({ subjectId: laptop, customerId: "cus_1" }, "MARKETING", 182),
+        ).toBe(true);
         await choose(laptop, false);
-        expect(await service.allows({ subjectId: laptop, customerId: "cus_1" }, "MARKETING")).toBe(
-          false,
-        );
+        expect(
+          await service.allows({ subjectId: laptop, customerId: "cus_1" }, "MARKETING", 182),
+        ).toBe(false);
       });
     });
 

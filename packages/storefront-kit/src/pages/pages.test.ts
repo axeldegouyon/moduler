@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { storeConfig } from "../testing/fixtures.js";
 import { onlyApprovedComponents } from "./approved-components.js";
 import { PageList, parsePage, REQUIRED_PAGES } from "./page-list.js";
+import { settingText } from "./setting-text.js";
 
 let directory: string;
 beforeEach(() => {
@@ -57,6 +59,19 @@ describe("parsePage", () => {
   });
 });
 
+describe("settingText", () => {
+  it("shows a setting in the language of the page", () => {
+    const config = storeConfig({ retention: { consentDays: 1825 } });
+    expect(settingText(config, "identity.name", "en")).toBe(config.identity.name);
+    expect(settingText(config, "retention.consentDays", "en")).toBe("1,825");
+  });
+
+  it("shows a dash for what the store did not fill in, and nothing internal", () => {
+    expect(settingText(storeConfig(), "identity.legalEntity.vatNumber", "en")).toBe("–");
+    expect(settingText(storeConfig(), "supplier.name", "en")).toBe("–");
+  });
+});
+
 describe("onlyApprovedComponents", () => {
   const compile = (source: string) =>
     compileMDX({
@@ -76,6 +91,8 @@ describe("onlyApprovedComponents", () => {
     ["raw HTML", '<iframe src="https://evil.test" />'],
     ["an inherited name", "<constructor />"],
     ["a fragment", "<>text</>"],
+    ["a setting that is not public", '<Setting name="supplier.name" />'],
+    ["a setting without a name", "<Setting />"],
     ["an expression", "{process.env.SECRET}"],
     ["an expression in a line", "Text {1 + 1}"],
     ["an import", 'import fs from "node:fs"'],
@@ -84,6 +101,6 @@ describe("onlyApprovedComponents", () => {
     ["spread attributes", "<ProductCard {...globalThis} />"],
     ["an unknown attribute", '<ProductCard product="a" onClick="alert(1)" />'],
   ])("refuses %s", async (_name, source) => {
-    await expect(compile(source)).rejects.toThrow(/allowed|only accepts/);
+    await expect(compile(source)).rejects.toThrow(/allowed|only accepts|not a setting/);
   });
 });

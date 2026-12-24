@@ -1,7 +1,8 @@
 import type { InputConfigWithArrayModules } from "@medusajs/framework/types";
-import { assertSecrets, type StoreConfig } from "@moduler/config";
+import { assertSecrets, type StoreConfig, storeUrl } from "@moduler/config";
+import { createMailer } from "../integrations";
 import { JsonLogger, type LoggedError } from "../lib/logger";
-import { dittofeedOptions, type ModulerPluginOptions, PLUGIN_NAME } from "../runtime";
+import { type ModulerPluginOptions, PLUGIN_NAME } from "../runtime";
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Provider = { resolve: string; id: string; options?: Record<string, unknown> };
@@ -22,24 +23,29 @@ export interface ModulerMedusaOptions extends ModulerPluginOptions {
  * @throws {StoreConfigError} If a secret the config needs is not set; the message names it.
  */
 export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigWithArrayModules {
-  const { config, supplierAdapters, env = process.env, paymentProviders = [], onError } = options;
+  const { config, supplierAdapters, integrations, env = process.env } = options;
+  const { paymentProviders = [], onError } = options;
   // An image is built without any secret; the app that starts from it needs them all.
-  if (!process.argv.slice(2).includes("build")) assertSecrets(config, env);
-  const { domain } = config.identity;
-  const storeUrl = `${domain.startsWith("localhost") ? "http" : "https"}://${domain}`;
+  const isBuild = process.argv.slice(2).includes("build");
+  if (!isBuild) assertSecrets(config, env);
+  const storefront = storeUrl(config);
   const adminUrl = env.ADMIN_URL ?? "http://localhost:9000";
   const redisUrl = env.REDIS_URL;
+  const logger = new JsonLogger(env.LOG_LEVEL, undefined, onError);
+  if (!isBuild && env.NODE_ENV === "production" && config.email.adapterKey === "none") {
+    logger.warn('No email is sent: email.adapterKey is "none"');
+  }
 
   return {
-    logger: new JsonLogger(env.LOG_LEVEL, undefined, onError) as never,
+    logger: logger as never,
     projectConfig: {
       databaseUrl: env.DATABASE_URL,
       ...(redisUrl && { redisUrl }),
       ...(env.WORKER_MODE && { workerMode: env.WORKER_MODE as "shared" | "worker" | "server" }),
       http: {
-        storeCors: storeUrl,
+        storeCors: storefront,
         adminCors: adminUrl,
-        authCors: `${storeUrl},${adminUrl}`,
+        authCors: `${storefront},${adminUrl}`,
         jwtSecret: env.JWT_SECRET,
         cookieSecret: env.COOKIE_SECRET,
         // Customers and affiliates sign in with an email link only, so their email is verified.
@@ -48,7 +54,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
     },
     // The admin is served by the backend itself, whatever its address.
     admin: { disable: env.DISABLE_ADMIN === "true", backendUrl: "/" },
-    plugins: [{ resolve: PLUGIN_NAME, options: { config, supplierAdapters } }],
+    plugins: [{ resolve: PLUGIN_NAME, options: { config, supplierAdapters, integrations } }],
     modules: [
       {
         resolve: "@medusajs/medusa/auth",
@@ -73,7 +79,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
       },
       {
         resolve: "@medusajs/medusa/file",
-        options: { providers: [fileProvider(storeUrl, env)] },
+        options: { providers: [fileProvider(storefront, env)] },
       },
       {
         resolve: "@medusajs/medusa/payment",
@@ -88,8 +94,9 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
       },
       {
         resolve: "@medusajs/medusa/notification",
-        options: { providers: notificationProviders(config, env) },
+        options: { providers: notificationProviders(options, env) },
       },
+      { resolve: "@medusajs/medusa/translation" },
       ...(redisUrl ? redisModules(redisUrl) : []),
     ],
   } as InputConfigWithArrayModules;
@@ -161,22 +168,33 @@ function fileProvider(storeUrl: string, env: Env): Provider {
   };
 }
 
-/** @param config The store config. @param env The secrets. @returns The admin feed, and emails. */
-function notificationProviders(config: StoreConfig, env: Env): Provider[] {
-  const dittofeed = dittofeedOptions(config, env);
+/**
+ * Choose how notifications leave Medusa.
+ *
+ * @param options The store config and the adapters it installs.
+ * @param env The secrets.
+ * @returns The feed of the admin, and the store's mailer.
+ */
+function notificationProviders(
+  { config, integrations }: ModulerPluginOptions,
+  env: Env,
+): Provider[] {
   const local = (channels: string[]) => ({
     resolve: "@medusajs/medusa/notification-local",
     id: "local",
     options: { name: "local", channels },
   });
-  // Without Dittofeed, as in development, emails are recorded in the admin and not sent.
-  if (!dittofeed) return [local(["feed", "email"])];
+  // Without a mailer, as in development, emails are recorded in the admin and not sent.
+  if (config.email.adapterKey === "none") return [local(["feed", "email"])];
   return [
     local(["feed"]),
     {
-      resolve: `${PLUGIN_NAME}/providers/dittofeed-notification`,
-      id: "dittofeed",
-      options: { channels: ["email"], ...dittofeed },
+      resolve: `${PLUGIN_NAME}/providers/mailer-notification`,
+      id: "mailer",
+      options: {
+        channels: ["email"],
+        createMailer: () => createMailer({ config, env }, integrations),
+      },
     },
   ];
 }

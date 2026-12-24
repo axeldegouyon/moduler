@@ -2,6 +2,7 @@ import { type FulfilmentStage, SupplierError, type SupplierOrderSnapshot } from 
 import type SupplyModuleService from "../../modules/supply/service";
 import type { StageSource } from "../../modules/supply/types";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
+import { stableUuid } from "../../lib/subject";
 import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
 import type { SupplierGatewayRegistry } from "./gateway-registry";
@@ -14,8 +15,10 @@ interface Dependencies {
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
   adapterKey: string;
-  /** Runs once per stage reached, for example to start the return window of a delivered order. */
+  /** Runs before a stage is saved, and again if saving fails, so it must be safe to repeat. */
   onStage?: (orderId: string, stage: FulfilmentStage, occurredAt: Date) => Promise<void>;
+  /** Runs after a stage is saved. A failure raises an alert and changes nothing else. */
+  afterStage?: (orderId: string, stage: FulfilmentStage) => Promise<void>;
 }
 
 /** Keeps order stages in step with the supplier. */
@@ -43,7 +46,7 @@ export class OrderStatusSync {
    * @returns How many orders were read, and how many could not be.
    */
   async pollOpenOrders(): Promise<{ polled: number; failed: number }> {
-    const { supply, gateways, adapterKey } = this.deps;
+    const { supply, gateways, alerts, adapterKey } = this.deps;
     if (!gateways.forKey(adapterKey).capabilities().tracking) return { polled: 0, failed: 0 };
     const open = await supply.listSupplierOrders({
       handoff_status: "SUBMITTED",
@@ -54,8 +57,12 @@ export class OrderStatusSync {
       try {
         await this.refresh(id, supplier_ref!, "poll");
       } catch (error) {
-        if (!(error instanceof SupplierError)) throw error;
         failed += 1;
+        if (error instanceof SupplierError) continue;
+        await alerts.raise({
+          title: "The progress of an order could not be saved",
+          description: `Supplier order ${id}: ${(error as Error).message}`,
+        });
       }
     }
     return { polled: open.length, failed };
@@ -107,13 +114,11 @@ export class OrderStatusSync {
     source: StageSource,
     operatorId?: string,
   ): Promise<void> {
-    const { supply, orders, events, alerts, onStage } = this.deps;
-    const outcome = await supply.applyOrderSnapshot({
-      supplierOrderId,
-      snapshot,
-      source,
-      operatorId,
-    });
+    const { supply, orders, alerts, afterStage } = this.deps;
+    const outcome = await supply.applyOrderSnapshot(
+      { supplierOrderId, snapshot, source, operatorId },
+      ({ orderId, stage }) => this.announce(orderId, stage, snapshot.occurredAt ?? new Date()),
+    );
     if (!outcome.stage && !outcome.holdStarted) return;
     const order = await orders.read(outcome.orderId);
     if (!order) return;
@@ -125,25 +130,55 @@ export class OrderStatusSync {
       });
     }
     if (!outcome.stage) return;
-    const occurredAt = snapshot.occurredAt ?? new Date();
+    try {
+      await afterStage?.(order.id, outcome.stage);
+    } catch (error) {
+      await alerts.raise({
+        title: "Medusa does not show the progress of an order",
+        description: `Order ${order.number}, ${outcome.stage}: ${(error as Error).message}`,
+      });
+    }
+  }
+
+  /**
+   * Publish a stage. Its events have fixed ids, so repeating it publishes them once.
+   *
+   * @param orderId The order.
+   * @param stage The stage reached, if any.
+   * @param occurredAt When.
+   */
+  private async announce(
+    orderId: string,
+    stage: FulfilmentStage | null,
+    occurredAt: Date,
+  ): Promise<void> {
+    const { orders, events, onStage } = this.deps;
+    const order = stage && (await orders.read(orderId));
+    if (!order) return;
     const about = { subjectId: order.subjectId, customerId: order.customerId, occurredAt };
     const reference = { order_id: order.id, order_number: order.number };
     await events.publish({
       ...about,
       name: "order.stage_changed",
-      eventId: stageEventId(order.id, outcome.stage),
-      properties: { ...reference, stage: outcome.stage },
+      eventId: stageEventId(order.id, stage),
+      properties: { ...reference, stage },
     });
-    if (outcome.stage === "SHIPPED") {
-      await events.publish({ ...about, name: "order.shipped", properties: reference });
+    if (stage === "SHIPPED") {
+      await events.publish({
+        ...about,
+        name: "order.shipped",
+        eventId: stableUuid(`order.shipped:${order.id}`),
+        properties: reference,
+      });
     }
-    if (outcome.stage === "DELIVERED") {
+    if (stage === "DELIVERED") {
       await events.publish({
         ...about,
         name: "order.delivered",
+        eventId: stableUuid(`order.delivered:${order.id}`),
         properties: { ...reference, product_ids: order.productIds },
       });
     }
-    await onStage?.(order.id, outcome.stage, occurredAt);
+    await onStage?.(order.id, stage, occurredAt);
   }
 }

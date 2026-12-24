@@ -94,7 +94,7 @@ moduleIntegrationTestRunner<SupplyModuleService>({
       it("goes to the manual queue on the third failure", async () => {
         const { id } = await place();
         const fail = () =>
-          service.recordHandoffFailure(id, { message: "supplier timeout", retryable: true });
+          service.recordHandoffFailure(id, { message: "supplier timeout", retryable: true }, 3);
         expect([await fail(), await fail(), await fail()]).toEqual([
           "PENDING",
           "PENDING",
@@ -105,13 +105,13 @@ moduleIntegrationTestRunner<SupplyModuleService>({
       it("goes to the manual queue at once when retrying cannot help", async () => {
         const { id } = await place();
         expect(
-          await service.recordHandoffFailure(id, { message: "unknown SKU", retryable: false }),
+          await service.recordHandoffFailure(id, { message: "unknown SKU", retryable: false }, 3),
         ).toBe("IN_MANUAL_QUEUE");
       });
 
       it("records the operator who placed the order by hand", async () => {
         const { id } = await place();
-        await service.recordHandoffFailure(id, { message: "down", retryable: false });
+        await service.recordHandoffFailure(id, { message: "down", retryable: false }, 3);
         await service.markSubmitted(id, "REF-9", { source: "operator", operatorId: "user_1" });
         const [event] = await service.listOrderStageEvents({ supplier_order_id: id });
         expect(event).toMatchObject({ source: "operator", recorded_by: "user_1" });

@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { getRuntime } from "../runtime";
 
-/** Alert on the orders that wait for twelve hours, every hour. */
+/** Alert on the orders that wait too long for the supplier, every hour. */
 export default async function run(container: MedusaContainer): Promise<void> {
   await getRuntime(container).routing.alertStuck();
 }

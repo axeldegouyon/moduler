@@ -7,7 +7,7 @@ export default async function onCatalogChanged({ container }: SubscriberArgs<{ i
 }
 
 export const config: SubscriberConfig = {
-  event: ["product", "product-variant", "product-category"].flatMap((entity) =>
+  event: ["product", "product-variant", "product-category", "translation"].flatMap((entity) =>
     ["created", "updated", "deleted"].map((change) => `${entity}.${change}`),
   ),
 };

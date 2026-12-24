@@ -10,7 +10,6 @@ import { RateLimiter } from "../lib/rate-limit";
 import { getRuntime } from "../runtime";
 
 const limiter = new RateLimiter();
-const MIN_ADMIN_PASSWORD = 12;
 
 /** What the admin reads to show the profile, where a second factor is set up. None is about a customer. */
 const OPEN_ADMIN_PATHS =
@@ -54,11 +53,12 @@ function requireSecondFactor(
 /** Refuse short passwords to operators, the only accounts that have one. */
 function strongPassword(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction): void {
   const { password } = (req.body ?? {}) as { password?: unknown };
-  if (typeof password === "string" && password.length >= MIN_ADMIN_PASSWORD) return next();
+  const { adminPasswordLength } = getRuntime(req.scope).config.security;
+  if (typeof password === "string" && password.length >= adminPasswordLength) return next();
   next(
     new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      `Choose a password of at least ${MIN_ADMIN_PASSWORD} characters`,
+      `Choose a password of at least ${adminPasswordLength} characters`,
     ),
   );
 }

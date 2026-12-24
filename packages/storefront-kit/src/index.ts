@@ -49,3 +49,11 @@ export { ReviewFormPage } from "./orders/review-form.js";
 export { WithdrawalPage } from "./orders/withdrawal.js";
 export { TrackingScripts } from "./tracking/scripts.js";
 export { track } from "./tracking/track.js";
+export {
+  loadScript,
+  productsOf,
+  type Tracker,
+  type TrackerFactory,
+  type TrackingEvent,
+  worthOf,
+} from "./tracking/tracker.js";
