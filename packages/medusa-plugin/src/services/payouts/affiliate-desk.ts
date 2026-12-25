@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { cents } from "../../lib/money";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 

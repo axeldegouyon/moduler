@@ -16,8 +16,8 @@ import {
 import { useLinkToken } from "../client/link-token.js";
 import { useStore } from "../client/store.js";
 import { consent, writeCookie } from "../consent/manager.js";
-import { parseCookies } from "../data/cookies.js";
-import { countryName } from "../i18n/format.js";
+import { LOCALE_COOKIE, parseCookies } from "../data/cookies.js";
+import { countryName } from "../client/format.js";
 
 const CAPTURE_COOKIE = "moduler_capture";
 
@@ -154,7 +154,10 @@ export function PrivacyRequestPage() {
   );
 }
 
-/** Links to the same page in the store's other languages and countries. */
+/**
+ * Links to the same page in the store's other languages and countries. The one the visitor
+ * chooses is kept, because they ask for it: this needs no consent.
+ */
 export function LocaleSwitcher() {
   const { config, locale, t } = useStore();
   const pathname = usePathname();
@@ -174,6 +177,7 @@ export function LocaleSwitcher() {
                 lang={other}
                 prefetch={false}
                 aria-current={other === locale ? "true" : undefined}
+                onClick={() => writeCookie(LOCALE_COOKIE, other, 365)}
               >
                 {name}
                 {country && ` (${countryName(country, other)})`}

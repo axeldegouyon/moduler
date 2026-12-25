@@ -6,7 +6,7 @@ import type {
   EventName,
   EventSink,
   OutboundEvent,
-} from "@moduler/config";
+} from "@modulerjs/config";
 import { ForbiddenDestinationError, postToPublicHttps } from "../lib/public-https";
 
 export const WEBHOOK_SIGNATURE_HEADER = "x-moduler-signature";

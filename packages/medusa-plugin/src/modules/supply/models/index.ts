@@ -6,3 +6,4 @@ export { SupplierOrder } from "./supplier-order";
 export { SupplierOrderLine } from "./supplier-order-line";
 export { SupplierProduct } from "./supplier-product";
 export { SupplierShippingMethod } from "./supplier-shipping-method";
+export { UnroutedOrder } from "./unrouted-order";

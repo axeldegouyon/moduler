@@ -1,10 +1,10 @@
 "use client";
 
+import type { PaymentRendererProps } from "@modulerjs/config/browser";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { type FormEvent, useMemo, useState } from "react";
 import { CheckField, ErrorMessage, useTask } from "../client/form.js";
 import { useStore } from "../client/store.js";
-import type { PaymentRendererProps } from "./payment.js";
 import { stripeClient } from "./stripe-client.js";
 
 /** Methods that let the customer pay later, as Stripe names them. */
@@ -38,7 +38,6 @@ export default function StripePayment(props: PaymentRendererProps) {
   const { config, locale } = useStore();
   const [saveCard, setSaveCard] = useState(false);
   const { publishableKey, configuration } = config.stripe!;
-  const offersPayLater = props.amount >= (config.payLaterMinimum ?? 0);
   const isSaved = props.mustSaveCard || saveCard;
   const stripe = useMemo(() => stripeClient(publishableKey), [publishableKey]);
   return (
@@ -51,7 +50,7 @@ export default function StripePayment(props: PaymentRendererProps) {
         locale: locale.slice(0, 2) as "auto",
         setupFutureUsage: isSaved ? "off_session" : null,
         ...(configuration && { paymentMethodConfiguration: configuration }),
-        ...(!offersPayLater && { excludedPaymentMethodTypes: PAY_LATER }),
+        ...(!props.offersPayLater && { excludedPaymentMethodTypes: PAY_LATER }),
       }}
     >
       <PaymentForm {...props} isSaved={isSaved} saveCard={saveCard} setSaveCard={setSaveCard} />

@@ -2,7 +2,7 @@ import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Button, Checkbox, Code, Label, Text } from "@medusajs/ui";
 import { useState } from "react";
 import { api, useAction, useApi } from "../../../lib/api";
-import { dateTime } from "../../../lib/format";
+import { useText } from "../../../lib/text";
 import { ConfirmButton, DataTable, FormDrawer, Pager, Panel, Ready, Status } from "../../../lib/ui";
 
 const LIMIT = 50;
@@ -33,27 +33,28 @@ function EndpointForm(props: {
   onSubmit: (body: object) => Promise<boolean>;
 }) {
   const { row, eventNames, onSubmit } = props;
+  const { t } = useText();
   const [chosen, setChosen] = useState<string[]>(row?.event_types ?? []);
   return (
     <FormDrawer
       primary={!row}
-      button={row ? "Edit" : "Add an endpoint"}
-      title={row ? "Edit the endpoint" : "Add an endpoint"}
+      button={row ? t("common.edit") : t("webhooks.add")}
+      title={row ? t("webhooks.edit") : t("webhooks.add")}
       fields={[
-        { name: "url", label: "Address (HTTPS)", type: "url", value: row?.url },
+        { name: "url", label: t("webhooks.url"), type: "url", value: row?.url },
         {
           name: "purpose",
-          label: "Purpose",
+          label: t("webhooks.purpose"),
           type: "select",
           options: ["OPERATIONS", "MARKETING"],
           value: row?.purpose,
-          hint: "A marketing tool receives only the events of people who accepted marketing.",
+          hint: t("webhooks.purposeHint"),
         },
       ]}
       onSubmit={(values) => onSubmit({ ...values, event_types: chosen })}
     >
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm">Events</legend>
+        <legend className="mb-2 text-sm">{t("webhooks.events")}</legend>
         {eventNames.map((name) => (
           <div key={name} className="flex items-center gap-2">
             <Checkbox
@@ -75,6 +76,7 @@ function EndpointForm(props: {
 
 /** What was sent to an endpoint, with a way to send it again. */
 function Deliveries({ endpoint }: { endpoint: EndpointRow }) {
+  const { t, dateTime } = useText();
   const [offset, setOffset] = useState(0);
   const log = useApi<{ deliveries: DeliveryRow[]; count: number }>(
     `webhooks/${endpoint.id}/deliveries?limit=${LIMIT}&offset=${offset}`,
@@ -82,10 +84,10 @@ function Deliveries({ endpoint }: { endpoint: EndpointRow }) {
   const { isRunning, run } = useAction(log.reload);
   return (
     <Panel
-      title={`Deliveries to ${endpoint.url}`}
+      title={t("webhooks.deliveriesTo", { url: endpoint.url })}
       actions={
         <Button size="small" variant="secondary" onClick={log.reload}>
-          Refresh
+          {t("webhooks.refresh")}
         </Button>
       }
     >
@@ -94,16 +96,16 @@ function Deliveries({ endpoint }: { endpoint: EndpointRow }) {
           <>
             <DataTable
               rows={data.deliveries}
-              empty="Nothing was sent yet."
+              empty={t("webhooks.noDeliveries")}
               columns={[
-                { label: "Event", cell: (row) => row.event_name },
-                { label: "Happened", cell: (row) => dateTime(row.occurred_at) },
-                { label: "Status", cell: (row) => <Status code={row.status} /> },
-                { label: "Attempts", cell: (row) => row.attempts },
-                { label: "Answer", cell: (row) => row.response_code ?? "–" },
-                { label: "Sent", cell: (row) => dateTime(row.sent_at) },
+                { label: t("webhooks.event"), cell: (row) => row.event_name },
+                { label: t("webhooks.happened"), cell: (row) => dateTime(row.occurred_at) },
+                { label: t("common.status"), cell: (row) => <Status code={row.status} /> },
+                { label: t("webhooks.attempts"), cell: (row) => row.attempts },
+                { label: t("webhooks.answer"), cell: (row) => row.response_code ?? "–" },
+                { label: t("webhooks.sent"), cell: (row) => dateTime(row.sent_at) },
                 {
-                  label: "Actions",
+                  label: t("common.actions"),
                   cell: (row) =>
                     row.status !== "PENDING" && (
                       <Button
@@ -113,11 +115,11 @@ function Deliveries({ endpoint }: { endpoint: EndpointRow }) {
                         onClick={() =>
                           run(
                             () => api(`deliveries/${row.id}/resend`, { method: "POST" }),
-                            "It is sent again within a minute",
+                            t("webhooks.resent"),
                           )
                         }
                       >
-                        Send again
+                        {t("webhooks.resend")}
                       </Button>
                     ),
                 },
@@ -133,6 +135,7 @@ function Deliveries({ endpoint }: { endpoint: EndpointRow }) {
 
 /** Addresses of other tools that receive the store's events. */
 export default function WebhooksPage() {
+  const { t } = useText();
   const endpoints = useApi<{ endpoints: EndpointRow[]; event_names: string[] }>("webhooks");
   const { isRunning, run } = useAction(endpoints.reload);
   const [secret, setSecret] = useState<string | null>(null);
@@ -143,7 +146,7 @@ export default function WebhooksPage() {
   return (
     <div className="flex flex-col gap-3">
       <Panel
-        title="Outgoing webhooks"
+        title={t("menu.webhooks")}
         actions={
           endpoints.data && (
             <EndpointForm
@@ -155,7 +158,7 @@ export default function WebhooksPage() {
                     body,
                   });
                   setSecret(created.secret);
-                }, "Endpoint added")
+                }, t("webhooks.added"))
               }
             />
           )
@@ -163,10 +166,10 @@ export default function WebhooksPage() {
       >
         {secret && (
           <div className="flex flex-wrap items-center gap-2 px-6 py-4" role="status">
-            <Text>Copy the signing secret now, it is not shown again:</Text>
+            <Text>{t("webhooks.secret")}</Text>
             <Code>{secret}</Code>
             <Button size="small" variant="secondary" onClick={() => setSecret(null)}>
-              Done
+              {t("webhooks.done")}
             </Button>
           </div>
         )}
@@ -174,28 +177,29 @@ export default function WebhooksPage() {
           {(data) => (
             <DataTable
               rows={data.endpoints}
-              empty="No tool receives events yet."
+              empty={t("webhooks.none")}
               columns={[
-                { label: "Address", cell: (row) => row.url },
-                { label: "Events", cell: (row) => row.event_types.join(", ") },
-                { label: "Purpose", cell: (row) => <Status code={row.purpose} /> },
+                { label: t("webhooks.address"), cell: (row) => row.url },
+                { label: t("webhooks.events"), cell: (row) => row.event_types.join(", ") },
+                { label: t("webhooks.purpose"), cell: (row) => <Status code={row.purpose} /> },
                 {
-                  label: "State",
+                  label: t("webhooks.state"),
                   cell: (row) => (
                     <>
                       <Status code={row.is_active ? "ACTIVE" : "OFF"} />
-                      {row.consecutive_failures > 0 && ` ${row.consecutive_failures} failures`}
+                      {row.consecutive_failures > 0 &&
+                        ` ${t("webhooks.failures", { count: row.consecutive_failures })}`}
                     </>
                   ),
                 },
                 {
-                  label: "Actions",
+                  label: t("common.actions"),
                   cell: (row) => (
                     <div className="flex flex-wrap gap-2">
                       <EndpointForm
                         row={row}
                         eventNames={data.event_names}
-                        onSubmit={(body) => change(row.id, body, "Endpoint saved")}
+                        onSubmit={(body) => change(row.id, body, t("webhooks.saved"))}
                       />
                       <Button
                         size="small"
@@ -205,11 +209,11 @@ export default function WebhooksPage() {
                           change(
                             row.id,
                             { is_active: !row.is_active },
-                            row.is_active ? "Endpoint turned off" : "Endpoint turned on",
+                            row.is_active ? t("webhooks.turnedOff") : t("webhooks.turnedOn"),
                           )
                         }
                       >
-                        {row.is_active ? "Turn off" : "Turn on"}
+                        {row.is_active ? t("webhooks.turnOff") : t("webhooks.turnOn")}
                       </Button>
                       <Button
                         size="small"
@@ -223,25 +227,27 @@ export default function WebhooksPage() {
                             }>(`webhooks/${row.id}/test`, { method: "POST" });
                             if (!accepted) {
                               throw new Error(
-                                `The endpoint refused the test (${responseCode ?? "no answer"})`,
+                                t("webhooks.testRefused", {
+                                  answer: responseCode ?? t("webhooks.noAnswer"),
+                                }),
                               );
                             }
-                          }, "The endpoint accepted the test")
+                          }, t("webhooks.testAccepted"))
                         }
                       >
-                        Send a test
+                        {t("webhooks.test")}
                       </Button>
                       <Button
                         size="small"
                         variant="secondary"
                         onClick={() => setOpenId(row.id === openId ? null : row.id)}
                       >
-                        Deliveries
+                        {t("webhooks.deliveries")}
                       </Button>
                       <ConfirmButton
-                        button="New secret"
-                        title="Replace the signing secret?"
-                        description="The old secret stops working at once."
+                        button={t("webhooks.newSecret")}
+                        title={t("webhooks.newSecretTitle")}
+                        description={t("webhooks.newSecretText")}
                         disabled={isRunning}
                         onConfirm={() =>
                           run(async () => {
@@ -250,18 +256,18 @@ export default function WebhooksPage() {
                               { method: "POST" },
                             );
                             setSecret(answer.secret);
-                          }, "Secret replaced")
+                          }, t("webhooks.newSecretDone"))
                         }
                       />
                       <ConfirmButton
-                        button="Delete"
-                        title="Delete this endpoint?"
-                        description="Its delivery log is deleted too."
+                        button={t("common.delete")}
+                        title={t("webhooks.deleteTitle")}
+                        description={t("webhooks.deleteText")}
                         disabled={isRunning}
                         onConfirm={() =>
                           run(
                             () => api(`webhooks/${row.id}`, { method: "DELETE" }),
-                            "Endpoint deleted",
+                            t("webhooks.deleted"),
                           )
                         }
                       />
@@ -278,4 +284,4 @@ export default function WebhooksPage() {
   );
 }
 
-export const config = defineRouteConfig({ label: "Outgoing webhooks" });
+export const config = defineRouteConfig({ label: "menu.webhooks", translationNs: "moduler" });

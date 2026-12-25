@@ -5,7 +5,7 @@ import type {
   EventProperties,
   MarketingGateway,
   StoreConfig,
-} from "@moduler/config";
+} from "@modulerjs/config";
 import { runEach } from "../../lib/run-each";
 import { stableUuid, subjectOf } from "../../lib/subject";
 import type EventsModuleService from "../../modules/events/service";
@@ -403,9 +403,9 @@ export class LifecycleScheduler {
       const { couponValidDays } = this.settings;
       return await coupons.issueSingleUse(template, email, reason, couponValidDays);
     } catch (error) {
-      await alerts.raise({
-        title: "A reminder was sent without its code",
-        description: `Promotion ${template}: ${(error as Error).message}`,
+      await alerts.raise("reminderWithoutCode", {
+        code: template,
+        error: (error as Error).message,
       });
       return undefined;
     }

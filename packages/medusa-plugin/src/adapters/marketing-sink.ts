@@ -4,7 +4,7 @@ import type {
   EventSink,
   MarketingGateway,
   OutboundEvent,
-} from "@moduler/config";
+} from "@modulerjs/config";
 
 /** Sends events to the marketing tool, only for people whose email the store knows. */
 export class MarketingSink implements EventSink {

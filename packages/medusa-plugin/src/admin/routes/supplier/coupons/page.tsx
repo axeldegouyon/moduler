@@ -1,6 +1,6 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { api, useAction, useApi } from "../../../lib/api";
-import { dateTime } from "../../../lib/format";
+import { useText } from "../../../lib/text";
 import { DataTable, FormDrawer, Panel, Ready } from "../../../lib/ui";
 
 interface CouponRow {
@@ -14,24 +14,25 @@ interface CouponRow {
 
 /** Single-use codes, issued by the reminders or by hand. */
 export default function CouponsPage() {
+  const { t, dateTime } = useText();
   const coupons = useApi<{ coupons: CouponRow[] }>("coupons");
   const { run } = useAction(coupons.reload);
   return (
     <Panel
-      title="Single-use codes"
+      title={t("menu.coupons")}
       actions={
         <FormDrawer
           primary
-          button="Issue a code"
-          title="Issue a single-use code"
-          description="It copies the discount of a promotion and works once, for one email."
+          button={t("coupons.issue")}
+          title={t("coupons.issueTitle")}
+          description={t("coupons.issueText")}
           fields={[
-            { name: "template_code", label: "Code of the promotion to copy" },
-            { name: "email", label: "Customer's email", type: "email" },
-            { name: "reason", label: "Reason" },
+            { name: "template_code", label: t("coupons.template") },
+            { name: "email", label: t("coupons.email"), type: "email" },
+            { name: "reason", label: t("common.reason") },
             {
               name: "days",
-              label: "Valid for (days)",
+              label: t("coupons.days"),
               type: "number",
               min: 1,
               max: 365,
@@ -42,7 +43,7 @@ export default function CouponsPage() {
             run(
               () =>
                 api("coupons", { method: "POST", body: { ...values, days: Number(values.days) } }),
-              "Code issued",
+              t("coupons.issued"),
             )
           }
         />
@@ -52,13 +53,13 @@ export default function CouponsPage() {
         {(data) => (
           <DataTable
             rows={data.coupons.map((coupon) => ({ ...coupon, id: coupon.promotion_id }))}
-            empty="No code issued yet."
+            empty={t("coupons.none")}
             columns={[
-              { label: "Code", cell: (row) => row.code ?? "Deleted" },
-              { label: "For", cell: (row) => row.recipient_email },
-              { label: "Reason", cell: (row) => row.reason },
-              { label: "Expires", cell: (row) => dateTime(row.expires_at) },
-              { label: "Used", cell: (row) => dateTime(row.redeemed_at) },
+              { label: t("coupons.code"), cell: (row) => row.code ?? t("coupons.deleted") },
+              { label: t("coupons.for"), cell: (row) => row.recipient_email },
+              { label: t("common.reason"), cell: (row) => row.reason },
+              { label: t("coupons.expires"), cell: (row) => dateTime(row.expires_at) },
+              { label: t("coupons.used"), cell: (row) => dateTime(row.redeemed_at) },
             ]}
           />
         )}
@@ -67,4 +68,4 @@ export default function CouponsPage() {
   );
 }
 
-export const config = defineRouteConfig({ label: "Single-use codes" });
+export const config = defineRouteConfig({ label: "menu.coupons", translationNs: "moduler" });

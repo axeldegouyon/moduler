@@ -1,7 +1,7 @@
 import { container as rootContainer } from "@medusajs/framework";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { IntegrationAdapters, StoreConfig, SupplierGatewayFactory } from "@moduler/config";
+import type { IntegrationAdapters, StoreConfig, SupplierGatewayFactory } from "@modulerjs/config";
 import { MarketingSink } from "./adapters/marketing-sink";
 import { OrderEmailSink } from "./adapters/order-email-sink";
 import { createEventSinks, createMarketing } from "./integrations";
@@ -68,7 +68,7 @@ import { SupplierProducts } from "./services/supply/supplier-products";
 import { SupplierSync } from "./services/supply/supplier-sync";
 import { WebhookEndpoints } from "./services/webhooks/webhook-endpoints";
 
-export const PLUGIN_NAME = "@moduler/medusa-plugin";
+export const PLUGIN_NAME = "@modulerjs/medusa-plugin";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -77,7 +77,7 @@ export interface ModulerPluginOptions {
   config: StoreConfig;
   /** Supplier adapters installed by the store, by adapter key. */
   supplierAdapters?: Readonly<Record<string, SupplierGatewayFactory>>;
-  /** Email, marketing and analytics adapters installed by the store. */
+  /** Email, marketing, analytics and payment adapters installed by the store. */
   integrations?: IntegrationAdapters;
 }
 
@@ -145,25 +145,29 @@ function buildRuntime(
   const emails = new Emails(container);
   const links = new SignedLinks(config, signingSecret);
   const mirror = new FulfillmentMirror(container);
-  const alerts = new OperatorAlerts(logger, [
-    async (alert) => {
-      await container.resolve(Modules.NOTIFICATION).createNotifications({
-        to: "",
-        channel: "feed",
-        template: "admin-ui",
-        idempotency_key: `feed:${dailyKey(alert)}`,
-        data: { ...alert },
-      });
-    },
-    (alert) =>
-      emails.send({
-        template: "operator_alert",
-        to: config.identity.supportEmail,
-        locale: config.defaultLocale,
-        idempotencyKey: dailyKey(alert),
-        data: { ...alert },
-      }),
-  ]);
+  const alerts = new OperatorAlerts(
+    logger,
+    [
+      async (alert) => {
+        await container.resolve(Modules.NOTIFICATION).createNotifications({
+          to: "",
+          channel: "feed",
+          template: "admin-ui",
+          idempotency_key: `feed:${dailyKey(alert)}`,
+          data: { ...alert },
+        });
+      },
+      (alert) =>
+        emails.send({
+          template: "operator_alert",
+          to: config.identity.supportEmail,
+          locale: config.defaultLocale,
+          idempotencyKey: dailyKey(alert),
+          data: { ...alert },
+        }),
+    ],
+    config.defaultLocale,
+  );
 
   const lock = new OrderLock(container);
   const consent: ConsentChecker = {
@@ -209,6 +213,7 @@ function buildRuntime(
     routing,
     alerts,
     lock,
+    supply,
   });
   const status = new OrderStatusSync({
     ...shared,

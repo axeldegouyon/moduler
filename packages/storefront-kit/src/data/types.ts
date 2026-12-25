@@ -165,7 +165,7 @@ export interface PlacedOrder {
   order_number: number;
   total: number;
   currency_code: string;
-  product_ids: string[];
+  items: { product_id: string; quantity: number }[];
   event_id: string | null;
   status_url: string;
 }

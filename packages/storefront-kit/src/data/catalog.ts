@@ -1,4 +1,4 @@
-import { type StoreConfig, translationFor } from "@moduler/config";
+import { type StoreConfig, translationFor } from "@modulerjs/config";
 import type { Backend } from "./backend.js";
 import { regionOf } from "./public-config.js";
 import type {

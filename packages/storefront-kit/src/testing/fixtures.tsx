@@ -1,57 +1,91 @@
-import { defineStoreConfig, type StoreConfigInput } from "@moduler/config";
+import { defineIntegration, defineStoreConfig, type StoreConfigInput, z } from "@modulerjs/config";
 import type { ReactNode } from "react";
 import { type PaymentRenderers, StoreProvider } from "../client/store.js";
 import { toPublicConfig } from "../data/public-config.js";
 import type { Account, Cart, Product, ReviewPage } from "../data/types.js";
-import { createMessages } from "../i18n/index.js";
+import { createMessages } from "@modulerjs/languages/interface";
+
+/** An advertising tool that also receives the events on the server. */
+export const ads = defineIntegration({
+  family: "analytics",
+  name: "ads",
+  settings: z.strictObject({ account: z.string() }),
+  purposes: () => ["MARKETING"],
+  receivesEvents: true,
+  origins: () => ({ script: ["https://ads.example.test"], frame: ["https://ads.example.test"] }),
+  forBrowser: (settings) => settings,
+});
+/** An analytics tool that counts everyone, and records those who agree. */
+export const stats = defineIntegration({
+  family: "analytics",
+  name: "stats",
+  settings: z.strictObject({ site: z.string(), replays: z.boolean().default(false) }),
+  purposes: ({ replays }) => (replays ? ["ANALYTICS"] : []),
+  receivesEvents: true,
+  origins: () => ({ connect: ["https://stats.example.test"] }),
+  forBrowser: (settings) => settings,
+});
+/** A payment provider with its own component. */
+export const wallet = defineIntegration({
+  family: "payments",
+  name: "wallet",
+  settings: z.strictObject({ clientId: z.string() }),
+  origins: () => ({ script: ["https://pay.example.test"], frame: ["https://pay.example.test"] }),
+  forBrowser: (settings) => settings,
+});
+const integrations = [ads, stats, wallet] as const;
+export type Overrides = Partial<StoreConfigInput<typeof integrations>>;
 
 /** @param overrides What differs. @returns The config of a store with every feature on. */
-export function storeConfig(overrides: Partial<StoreConfigInput> = {}) {
-  return defineStoreConfig({
-    identity: {
-      id: "example",
-      name: "Example",
-      domain: "localhost:3000",
-      supportEmail: "help@example.test",
-      legalEntity: { name: "Example SAS", address: "1 Rue Haute, Lyon", country: "fr" },
+export function storeConfig(overrides: Overrides = {}) {
+  return defineStoreConfig(
+    {
+      identity: {
+        id: "example",
+        name: "Example",
+        domain: "localhost:3000",
+        supportEmail: "help@example.test",
+        legalEntity: { name: "Example SAS", address: "1 Rue Haute, Lyon", country: "fr" },
+      },
+      regions: [
+        {
+          id: "eu",
+          name: "Europe",
+          currency: "eur",
+          countries: ["fr", "de"],
+          vatRates: { fr: 20, de: 19 },
+          defaultLocale: "en",
+          paymentProviders: ["system"],
+        },
+        {
+          id: "be",
+          name: "Belgium",
+          currency: "eur",
+          countries: ["be"],
+          vatRates: { be: 21 },
+          defaultLocale: "fr-BE",
+          paymentProviders: ["system"],
+        },
+      ],
+      defaultRegion: "eu",
+      locales: ["en", "fr", "fr-BE"],
+      defaultLocale: "en",
+      supplier: { adapterKey: "manual", name: "Example supplier", shipFromCountry: "fr" },
+      shipping: { price: { type: "pass_through" }, freeOver: { eur: 50 } },
+      payments: { stripe: { publishableKey: "pk_test_example" } },
+      subscriptions: { intervalsDays: [30, 60], discountPercent: 10 },
+      flags: { affiliates: true, subscriptions: true, oneClickBuy: true },
+      ...overrides,
     },
-    regions: [
-      {
-        id: "eu",
-        name: "Europe",
-        currency: "eur",
-        countries: ["fr", "de"],
-        vatRates: { fr: 20, de: 19 },
-        defaultLocale: "en",
-        paymentProviders: ["system"],
-      },
-      {
-        id: "be",
-        name: "Belgium",
-        currency: "eur",
-        countries: ["be"],
-        vatRates: { be: 21 },
-        defaultLocale: "fr-BE",
-        paymentProviders: ["system"],
-      },
-    ],
-    defaultRegion: "eu",
-    locales: ["en", "fr", "fr-BE"],
-    defaultLocale: "en",
-    supplier: { adapterKey: "manual", name: "Example supplier", shipFromCountry: "fr" },
-    shipping: { price: { type: "pass_through" }, freeOver: { eur: 50 } },
-    payments: { stripe: { publishableKey: "pk_test_example" } },
-    subscriptions: { intervalsDays: [30, 60], discountPercent: 10 },
-    flags: { affiliates: true, subscriptions: true, oneClickBuy: true },
-    ...overrides,
-  });
+    integrations,
+  );
 }
 
 /** Wraps a component with the store it needs. */
 export function Store(props: {
   children: ReactNode;
   locale?: string;
-  overrides?: Partial<StoreConfigInput>;
+  overrides?: Overrides;
   paymentRenderers?: PaymentRenderers;
 }) {
   const { children, locale = "en", overrides, paymentRenderers } = props;

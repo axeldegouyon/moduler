@@ -1,4 +1,5 @@
-import { CONSENT_COOKIE, type ConsentChoice, parseChoice } from "./choice.js";
+import type { ConsentChoice, TrackingPurpose } from "@modulerjs/config/browser";
+import { CONSENT_COOKIE, parseChoice } from "./choice.js";
 import { REFERRAL_COOKIE } from "../affiliate/referral.js";
 import { storeApi } from "../client/api.js";
 import { parseCookies } from "../data/cookies.js";
@@ -36,16 +37,16 @@ class ConsentManager {
   /**
    * Store a choice, here and as a proof in the backend.
    *
-   * @param purposes What the visitor accepts.
+   * @param accepted What the visitor accepts.
    * @param policyVersion The version of the policy they could read.
    * @param validDays Days before they are asked again.
    */
-  save(
-    purposes: { analytics: boolean; marketing: boolean },
-    policyVersion: string,
-    validDays: number,
-  ): void {
+  save(accepted: readonly TrackingPurpose[], policyVersion: string, validDays: number): void {
     const previous = this.get();
+    const purposes = {
+      analytics: accepted.includes("analytics"),
+      marketing: accepted.includes("marketing"),
+    };
     const choice: ConsentChoice = {
       subjectId: previous?.subjectId ?? crypto.randomUUID(),
       ...purposes,

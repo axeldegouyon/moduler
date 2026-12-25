@@ -1,7 +1,7 @@
 import { batchTranslationsWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import { type CatalogSeed, translationFor } from "@moduler/config";
+import { type CatalogSeed, translationFor } from "@modulerjs/config";
 import type { KnownProduct } from "./catalog-import";
 
 /** The texts of one record in one language, as Medusa stores them. */

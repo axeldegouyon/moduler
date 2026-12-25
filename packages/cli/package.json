@@ -1,0 +1,41 @@
+{
+  "name": "@modulerjs/cli",
+  "version": "1.0.0",
+  "description": "Commands of a Moduler store: its secrets, its deployment with Docker, its updates and backups.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/cli"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "type": "module",
+  "bin": {
+    "moduler": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node -e \"fs.chmodSync('dist/main.js', 0o755)\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "typedocOptions": {
+    "entryPoints": [
+      "src/index.ts"
+    ]
+  }
+}

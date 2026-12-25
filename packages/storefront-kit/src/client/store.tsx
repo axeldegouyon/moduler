@@ -11,11 +11,12 @@ import {
   useRef,
   useState,
 } from "react";
-import type { PaymentRendererProps } from "../checkout/payment.js";
+import { type Translate, translator } from "@modulerjs/languages";
+import type { MessageKey, Messages } from "@modulerjs/languages/interface";
+import type { PaymentRendererProps } from "@modulerjs/config/browser";
 import { type PublicConfig, regionOf } from "../data/public-config.js";
 import type { Cart } from "../data/types.js";
-import { formatDate, formatPrice } from "../i18n/format.js";
-import { type Messages, type Translate, translator } from "../i18n/index.js";
+import { formatDate, formatPrice } from "./format.js";
 import { track } from "../tracking/track.js";
 import { storeApi } from "./api.js";
 
@@ -50,7 +51,7 @@ export interface StoreContextValue {
   config: PublicConfig;
   locale: string;
   region: PublicConfig["regions"][number];
-  t: Translate;
+  t: Translate<MessageKey>;
   /** Write a price in the reader's way. */
   money: (amount: number, currency?: string) => string;
   date: (value: string, withYear?: boolean) => string;
@@ -67,7 +68,8 @@ const CartContext = createContext<CartActions | null>(null);
 /**
  * Give every component the store's public config, texts and cart.
  *
- * @param props The config, the locale, its texts, and renderers of extra payment providers.
+ * @param props The config, the locale, its texts, and the components of the payment
+ *   integrations.
  */
 export function StoreProvider(props: {
   config: PublicConfig;
@@ -85,7 +87,7 @@ export function StoreProvider(props: {
       config,
       locale,
       region,
-      t: translator(messages),
+      t: translator<MessageKey>(messages, locale),
       money: (amount, currency = region.currency) => formatPrice(amount, currency, locale),
       date: (day, withYear) => formatDate(day, locale, withYear),
       href: (path) => `/${locale}${path === "/" ? "" : path}`,

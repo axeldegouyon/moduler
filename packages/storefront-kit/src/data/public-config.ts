@@ -1,4 +1,5 @@
-import { type StoreConfig, storeUrl } from "@moduler/config";
+import { consentPurposes, type StoreConfig, storeUrl } from "@modulerjs/config";
+import type { TrackingPurpose } from "@modulerjs/config/browser";
 
 /** The part of the store config the browser may read. */
 export interface PublicConfig {
@@ -15,23 +16,22 @@ export interface PublicConfig {
     paymentProviders: string[];
   }[];
   stripe: { publishableKey: string; configuration: string | null } | null;
-  paypal: { clientId: string } | null;
+  /** What the component of each payment integration needs, by name. */
+  paymentSettings: Record<string, Readonly<Record<string, unknown>>>;
   payLaterMinimum: number | null;
   returnDays: number;
   freeOver: Record<string, number>;
   subscriptions: { intervalsDays: number[]; discountPercent: number } | null;
-  analytics: {
-    /** The tracker of the store: "none", "umami", or one it installs. */
-    adapterKey: string;
-    umami: { scriptUrl: string; websiteId: string } | null;
-    /** What an installed tracker needs to know. */
-    settings: Record<string, unknown>;
-    metaPixelId: string | null;
-    /** Whether the backend passes events on to an analytics tool. */
-    hasServerSinks: boolean;
-  };
-  flags: { reviews: boolean; affiliates: boolean; oneClickBuy: boolean; sessionReplay: boolean };
+  /** The tools that measure visits in the browser, with what their scripts need. */
+  trackers: { name: string; settings: Readonly<Record<string, unknown>> }[];
+  /** What the visitor is asked, in this order. Empty when nothing needs their consent. */
+  consentPurposes: TrackingPurpose[];
+  /** The purposes of the tools that receive the browsing events from the backend. */
+  serverPurposes: TrackingPurpose[];
+  flags: { reviews: boolean; affiliates: boolean; oneClickBuy: boolean };
   attributionDays: number;
+  /** How long a sign-in link works. */
+  signInMinutes: number;
   /** Days before the choice of trackers is asked again. */
   consentDays: number;
   /** Days before the email form is shown again. */
@@ -45,7 +45,7 @@ export interface PublicConfig {
  * @returns The public part, listed key by key so that nothing else ever leaks.
  */
 export function toPublicConfig(config: StoreConfig): PublicConfig {
-  const { identity, payments, analytics, flags, subscriptions } = config;
+  const { identity, payments, flags, subscriptions } = config;
   return {
     storeName: identity.name,
     storeUrl: storeUrl(config),
@@ -65,7 +65,9 @@ export function toPublicConfig(config: StoreConfig): PublicConfig {
           configuration: payments.stripe.paymentMethodConfiguration ?? null,
         }
       : null,
-    paypal: payments.paypal ? { clientId: payments.paypal.clientId } : null,
+    paymentSettings: Object.fromEntries(
+      browserPartsOf(config, "payments").map(({ name, settings }) => [name, settings]),
+    ),
     payLaterMinimum: payments.payLaterMinimum ?? null,
     returnDays: config.returns.windowDays,
     freeOver: config.shipping.freeOver as Record<string, number>,
@@ -75,23 +77,45 @@ export function toPublicConfig(config: StoreConfig): PublicConfig {
           discountPercent: subscriptions.discountPercent,
         }
       : null,
-    analytics: {
-      adapterKey: analytics.adapterKey,
-      umami: analytics.umami ?? null,
-      settings: analytics.settings,
-      metaPixelId: flags.metaCapi ? (analytics.metaPixelId ?? null) : null,
-      hasServerSinks: analytics.sinks.length > 0,
-    },
+    trackers: browserPartsOf(config, "analytics"),
+    consentPurposes: consentPurposes(config).map(nameOf),
+    serverPurposes: serverPurposesOf(config),
     flags: {
       reviews: flags.reviews,
       affiliates: flags.affiliates,
       oneClickBuy: flags.oneClickBuy,
-      sessionReplay: flags.sessionReplay,
     },
     attributionDays: config.affiliates.attributionWindowDays,
+    signInMinutes: config.links.signInMinutes,
     consentDays: config.consent.validDays,
     emailFormRepeatDays: config.lifecycle.emailFormRepeatDays,
   };
+}
+
+/** @param purpose A purpose, as the backend names it. @returns Its name in the browser. */
+const nameOf = (purpose: string) => purpose.toLowerCase() as TrackingPurpose;
+
+/** @param config The store config. @param family A family. @returns What its scripts receive. */
+function browserPartsOf({ integrations }: StoreConfig, family: "analytics" | "payments") {
+  return integrations.flatMap(({ family: own, name, browserSettings }) =>
+    own === family && browserSettings ? [{ name, settings: browserSettings }] : [],
+  );
+}
+
+/**
+ * List what the browsing events serve once the backend has them.
+ *
+ * @param config The store config.
+ * @returns The purposes: marketing whenever visitors are asked for it, because campaigns and
+ *   webhooks use the events, and analytics only when a tool receives them.
+ */
+export function serverPurposesOf(config: StoreConfig): TrackingPurpose[] {
+  const isMeasured = config.integrations.some(
+    ({ receivesEvents, purposes }) => receivesEvents && purposes.includes("ANALYTICS"),
+  );
+  return consentPurposes(config)
+    .filter((purpose) => purpose === "MARKETING" || isMeasured)
+    .map(nameOf);
 }
 
 /**

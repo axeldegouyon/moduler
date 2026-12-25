@@ -6,7 +6,7 @@ import {
   Modules,
   PromotionActions,
 } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 
 /** Why a code was refused; the storefront words it. */

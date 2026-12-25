@@ -1,9 +1,9 @@
 "use client";
 
+import type { ConsentChoice, TrackingPurpose } from "@modulerjs/config/browser";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useStore } from "../client/store.js";
-import type { ConsentChoice } from "./choice.js";
 import { consent } from "./manager.js";
 
 const none = () => null;
@@ -16,7 +16,8 @@ export function useConsent(): ConsentChoice | null {
 
 /**
  * Asks for a choice. Refusing is as visible and as quick as accepting, and nothing is
- * ticked in advance.
+ * ticked in advance. It asks only for what the store's tools need, and shows nothing when they
+ * need nothing.
  *
  * @param props The path of the cookie policy.
  */
@@ -26,12 +27,13 @@ export function ConsentBanner({ policyPath }: { policyPath: string }) {
   const isAsking = useSyncExternalStore(consent.subscribe, consent.isAsking, no);
   const [isMounted, setMounted] = useState(false);
   const [isDetailed, setDetailed] = useState(false);
-  const [purposes, setPurposes] = useState({ analytics: false, marketing: false });
+  const [chosen, setChosen] = useState<readonly TrackingPurpose[]>([]);
+  const { consentPurposes: asked } = config;
   // The server cannot know the choice of a static page's visitor.
   useEffect(() => setMounted(true), []);
-  if (!isMounted || (choice && !isAsking)) return null;
-  const save = (analytics: boolean, marketing: boolean) =>
-    consent.save({ analytics, marketing }, policyVersion, config.consentDays);
+  if (asked.length === 0 || !isMounted || (choice && !isAsking)) return null;
+  const save = (accepted: readonly TrackingPurpose[]) =>
+    consent.save(accepted, policyVersion, config.consentDays);
   return (
     <section className="mk-consent" aria-label={t("consent.title")}>
       <p>
@@ -39,33 +41,35 @@ export function ConsentBanner({ policyPath }: { policyPath: string }) {
       </p>
       {isDetailed && (
         <div className="mk-consent-details">
-          {(["analytics", "marketing"] as const).map((purpose) => (
+          {asked.map((purpose) => (
             <label key={purpose}>
               <input
                 type="checkbox"
-                checked={purposes[purpose]}
-                onChange={(event) => setPurposes({ ...purposes, [purpose]: event.target.checked })}
+                checked={chosen.includes(purpose)}
+                onChange={(event) =>
+                  setChosen(
+                    event.target.checked
+                      ? [...chosen, purpose]
+                      : chosen.filter((other) => other !== purpose),
+                  )
+                }
               />
               {t(`consent.${purpose}`)}
             </label>
           ))}
-          <button
-            type="button"
-            className="mk-button-secondary"
-            onClick={() => save(purposes.analytics, purposes.marketing)}
-          >
+          <button type="button" className="mk-button-secondary" onClick={() => save(chosen)}>
             {t("consent.save")}
           </button>
         </div>
       )}
       <div className="mk-consent-actions">
-        <button type="button" className="mk-button" onClick={() => save(false, false)}>
+        <button type="button" className="mk-button" onClick={() => save([])}>
           {t("consent.refuse")}
         </button>
-        <button type="button" className="mk-button" onClick={() => save(true, true)}>
+        <button type="button" className="mk-button" onClick={() => save(asked)}>
           {t("consent.accept")}
         </button>
-        {!isDetailed && (
+        {!isDetailed && asked.length > 1 && (
           <button type="button" className="mk-link" onClick={() => setDetailed(true)}>
             {t("consent.choose")}
           </button>
@@ -75,9 +79,10 @@ export function ConsentBanner({ policyPath }: { policyPath: string }) {
   );
 }
 
-/** Opens the choice again, from the footer of every page. */
+/** Opens the choice again, from the footer of every page, when there is something to choose. */
 export function ConsentSettingsButton() {
-  const { t } = useStore();
+  const { t, config } = useStore();
+  if (config.consentPurposes.length === 0) return null;
   return (
     <button type="button" className="mk-link" onClick={() => consent.ask()}>
       {t("consent.settings")}

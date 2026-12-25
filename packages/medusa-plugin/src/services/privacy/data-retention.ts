@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { runEach } from "../../lib/run-each";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type EventsModuleService from "../../modules/events/service";

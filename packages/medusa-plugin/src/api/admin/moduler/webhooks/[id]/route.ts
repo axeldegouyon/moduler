@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { EVENT_NAMES } from "@moduler/config";
+import { EVENT_NAMES } from "@modulerjs/config";
 import { z } from "zod";
 import { actorId, parseInput } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";

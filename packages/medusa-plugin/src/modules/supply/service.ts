@@ -5,7 +5,7 @@ import {
   MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
-import type { ShippingMethodSpec, ShippingRateSpec } from "@moduler/config";
+import type { ShippingMethodSpec, ShippingRateSpec } from "@modulerjs/config";
 import { lockKey, sql } from "../../lib/sql";
 import { applySnapshot } from "./domain/fulfilment-stage";
 import { type HandoffStatus, transitionHandoff } from "./domain/handoff-status";
@@ -18,6 +18,7 @@ import {
   SupplierOrderLine,
   SupplierProduct,
   SupplierShippingMethod,
+  UnroutedOrder,
 } from "./models";
 import type {
   ApplySnapshotInput,
@@ -42,7 +43,29 @@ export default class SupplyModuleService extends MedusaService({
   SupplierOrderLine,
   SupplierProduct,
   SupplierShippingMethod,
+  UnroutedOrder,
 }) {
+  /**
+   * Remember that an order must reach the supplier. Repeating it changes nothing.
+   *
+   * @param orderId The order.
+   * @param nextAttemptAt When the recovery job may take it over.
+   * @param sharedContext Medusa's transaction context.
+   */
+  @InjectTransactionManager()
+  async expectRouting(
+    orderId: string,
+    nextAttemptAt: Date,
+    @MedusaContext() sharedContext: Context = {},
+  ): Promise<void> {
+    await sql(
+      sharedContext,
+      `insert into unrouted_order (order_id, next_attempt_at) values (?, ?)
+       on conflict (order_id) do nothing`,
+      [orderId, nextAttemptAt],
+    );
+  }
+
   /**
    * Create the supplier order of a paid order, once.
    *

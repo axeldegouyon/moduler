@@ -182,6 +182,15 @@ package "Supply   order data shared with suppliers" as SU #FFF3E0 {
     last_error : text
     *created_at : datetime
     submitted_at : datetime
+    alerted_at : datetime  ' last time the operators were told that it waits
+  }
+  entity "unrouted_order" as unrouted {
+    *order_id : identifier <<PK, FK>>
+    --
+    *attempts : integer
+    *next_attempt_at : datetime
+    last_error : text
+    alerted_at : datetime
   }
   entity "supplier_order_line" as sline {
     *id : identifier <<PK>>
@@ -475,6 +484,7 @@ product ||--o{ review : "rated by"
 supplier ||--o{ sprod : offers
 variant ||--o{ sprod : "sourced as"
 order ||--o{ sorder : "routed as"
+order ||--o| unrouted : "waits as"
 sorder ||--|{ sline : covers
 line ||--o{ sline : "fulfilled by"
 sprod ||--o{ sline : "ordered as"

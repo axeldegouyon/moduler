@@ -4,6 +4,12 @@ import { countryCodeSchema, currencyCodeSchema, localeSchema } from "./money.js"
 const text = z.string().trim().min(1);
 const handle = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be a lower-case slug");
 const price = z.number().nonnegative();
+const imagePath = z
+  .string()
+  .regex(
+    /^(?!.*\.\.)[\w-][\w./-]*\.(avif|gif|jpe?g|png|webp)$/i,
+    "must be an address, or the path of a picture next to the catalog",
+  );
 const prices = z
   .record(currencyCodeSchema, price)
   .refine((value) => Object.keys(value).length > 0, {
@@ -44,7 +50,8 @@ const productSchema = z.strictObject({
   subtitle: text.optional(),
   description: z.string().default(""),
   categories: z.array(handle).default([]),
-  images: z.array(z.url()).default([]),
+  /** Addresses, or paths of files next to the catalog, which the import uploads. */
+  images: z.array(z.union([z.url(), imagePath])).default([]),
   published: z.boolean().default(true),
   subscribable: z.boolean().default(false),
   attributes: z.record(z.string(), z.unknown()).default({}),

@@ -10,10 +10,16 @@
   "packageRules": [
     { "groupName": "Medusa", "matchPackageNames": ["@medusajs/**"] },
     {
+      "description": "Its fixes can be about security before any advisory says so. They still need a review.",
+      "matchPackageNames": ["@medusajs/**"],
+      "matchUpdateTypes": ["patch"],
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
+    },
+    {
       "groupName": "Next and React",
       "matchPackageNames": ["next", "react", "react-dom", "@types/react", "@types/react-dom"]
     },
-    { "groupName": "Storybook", "matchPackageNames": ["storybook", "@storybook/**"] },
     {
       "groupName": "tools",
       "matchDepTypes": ["devDependencies"],
@@ -21,5 +27,6 @@
       "automerge": false
     }
   ],
+  "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": { "enabled": true, "schedule": ["at any time"], "minimumReleaseAge": null }
 }

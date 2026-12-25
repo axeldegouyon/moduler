@@ -5,7 +5,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { CustomerAddressDTO, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { SUBJECT_KEY } from "../../lib/subject";
 import { regionIds } from "../store/regions";
 

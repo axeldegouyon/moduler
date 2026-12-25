@@ -1,4 +1,4 @@
-import type { ConsentPurpose } from "@moduler/config";
+import type { ConsentPurpose } from "@modulerjs/config";
 
 /** Tells whether a person agreed to a purpose. */
 export interface ConsentChecker {

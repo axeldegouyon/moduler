@@ -8,10 +8,7 @@ export default async function handle({ event, container }: SubscriberArgs<{ id: 
   try {
     await subscriptions.startFromOrder(event.data.id);
   } catch (error) {
-    await alerts.raise({
-      title: "A subscription could not be opened",
-      description: (error as Error).message,
-    });
+    await alerts.raise("subscriptionNotOpened", { error: (error as Error).message });
     throw error;
   }
 }

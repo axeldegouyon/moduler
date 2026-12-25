@@ -10,7 +10,8 @@ The name is `STORE_`, then the path of the setting in capitals:
 |---|---|
 | `identity.name` | `STORE_IDENTITY_NAME="Harbour Lane"` |
 | `returns.windowDays` | `STORE_RETURNS_WINDOW_DAYS=30` |
-| `locales` | `STORE_LOCALES=en,fr` |
+| `locales` | `STORE_LOCALES=en,fr,es,de` |
+| `email.smtp.host` | `STORE_EMAIL_SMTP_HOST=smtp.example.com` |
 | `shipping.freeOver` | `STORE_SHIPPING_FREE_OVER='{"eur":60}'` |
 
 - `.env.example` lists every variable with its value in the starter. Uncomment the ones you change.
@@ -22,9 +23,24 @@ Apply a change on a server with `docker compose up -d`. No image is built again.
 
 | Change | Also needed |
 |---|---|
-| Regions, countries, payment providers, supplier name | In development, `npm run seed`. Compose runs it at every start |
-| A new language | Its pages in `store/content/`, its texts in `store/messages/`, its products in `store/catalog.json`, then `docker compose up -d --build` |
-| `IMAGE_HOSTS` | `docker compose up -d --build` |
+| Regions, countries, languages, payment providers, supplier name | In development, `npm run configure`. Compose runs it at every start |
+| A language the images do not have | See [Languages](languages.md), then `npm run deploy` |
+| `IMAGE_HOSTS` | `npm run deploy` |
+
+## Cache of the catalog
+
+The storefront keeps its pages until the catalog changes, so it reads the backend rarely. The backend can also keep its own answers about products, categories and regions, in Redis. It helps a store with many products, or whose products change often.
+
+| Variable | Default | Use |
+|---|---|---|
+| `STORE_CACHE_CATALOG` | `false` | Turns this cache on. It needs `REDIS_URL`, which Compose sets |
+| `STORE_CACHE_CATALOG_SECONDS` | `300` | How long an answer is kept when nothing says that it changed |
+
+- A change in the admin or an import clears it at once, prices and sales included. A sale that starts or ends by its date shows after this time at most, and so does a restored backup.
+- Carts, stock, payments, orders, customers and the rights of operators are never kept. The price of a cart is always read from the database.
+- Medusa still marks this cache as work in progress, so it is off until you need it.
+
+On our development computer, with the sample products and ten visitors at a time, a list of products takes 80 ms instead of 210, and a product 68 ms instead of 178. Categories gain a quarter, regions nothing.
 
 ## In a page
 
@@ -32,14 +48,4 @@ A page shows the current value of a setting with `<Setting name="returns.windowD
 
 ## Several stores with the same images
 
-Each store keeps its own server or Compose project, its own `.env` and its own data. What differs in `.env` is `COMPOSE_PROJECT_NAME`, the addresses, the ports, the secrets and the `STORE_…` variables. Products, pages, colours and pictures are in the images: stores that differ there need their own copy of the starter.
-
-## Add a language
-
-The interface, the pages, the products and the emails sent by SMTP exist in English and French. For another language, such as German:
-
-1. Add `de` to `locales`.
-2. Copy `store/content/en/` to `store/content/de/` and `store/messages/en.ts` to `store/messages/de.ts`, translate them, and add the new messages where `en` and `fr` are listed.
-3. In `store/catalog.json`, add `de` to the `translations` of each product, category and option, and to `words`. A text without a translation shows in the default language.
-4. Give the emails their German words: see the [emails guide](emails.md).
-5. Run `npm test`, which names every missing translation, then `npm run seed`.
+Each store keeps its own server or Compose project, its own `.env` and its own data. What differs in `.env` is `COMPOSE_PROJECT_NAME`, the addresses, the ports, the secrets and the `STORE_…` variables. Pages, colours and the pictures of the theme are in the images: stores that differ there need their own copy of the starter. Products are in the database of each store.

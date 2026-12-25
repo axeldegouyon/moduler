@@ -1,5 +1,6 @@
-import type { StoreConfig } from "@moduler/config";
-import { PayPalClient } from "@moduler/payment-paypal";
+import { settingsOf, type StoreConfig } from "@modulerjs/config";
+import { paypal } from "@modulerjs/integration-payment-paypal";
+import { PayPalClient } from "@modulerjs/integration-payment-paypal/server";
 import { PayPalPayoutsGateway } from "../../adapters/paypal-payouts";
 import { StripeConnectGateway } from "../../adapters/stripe-connect";
 import type { AffiliatePayoutGateway, PayoutProvider } from "./ports";
@@ -18,11 +19,12 @@ export function createPayoutGateways(
   const { payments, affiliates } = config;
   const gateways: AffiliatePayoutGateway[] = [];
   for (const provider of affiliates.payouts.providers) {
-    if (provider === "PAYPAL" && payments.paypal) {
+    if (provider === "PAYPAL") {
+      const { clientId, environment, secretEnv } = settingsOf(config, paypal);
       const client = new PayPalClient({
-        clientId: payments.paypal.clientId,
-        clientSecret: env[payments.paypal.secretEnv]!,
-        environment: payments.paypal.environment,
+        clientId,
+        clientSecret: env[secretEnv]!,
+        environment,
       });
       gateways.push(new PayPalPayoutsGateway(client, env.PAYPAL_PAYOUTS_WEBHOOK_ID!));
     }

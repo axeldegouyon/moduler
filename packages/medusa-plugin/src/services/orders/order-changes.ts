@@ -8,7 +8,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
-import { SupplierError } from "@moduler/config";
+import { SupplierError } from "@modulerjs/config";
 import { cents } from "../../lib/money";
 import { stableUuid } from "../../lib/subject";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
@@ -232,10 +232,7 @@ export class OrderChanges {
         }
       }
     }
-    await alerts.raise({
-      title: "Cancel an order in the supplier's portal",
-      description: `Order ${orderNumber} (supplier reference ${supplierRef}) was cancelled`,
-    });
+    await alerts.raise("cancelAtSupplier", { number: orderNumber, reference: supplierRef });
   }
 
   /**
@@ -270,10 +267,7 @@ export class OrderChanges {
         if (!(error instanceof SupplierError)) throw error;
       }
     }
-    await alerts.raise({
-      title: "Open a return in the supplier's portal",
-      description: `Order ${order.number} is being returned by its customer`,
-    });
+    await alerts.raise("returnAtSupplier", { number: order.number });
     return null;
   }
 }

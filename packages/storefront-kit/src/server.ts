@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { StoreApi } from "./data/api.js";
 import { Backend } from "./data/backend.js";
 import { Catalog } from "./data/catalog.js";
@@ -11,7 +11,7 @@ export { Backend, BackendError, type BackendOptions } from "./data/backend.js";
 export { Catalog, type ProductQuery } from "./data/catalog.js";
 export { PageContent } from "./pages/page-content.js";
 export { isGuide, type Page, PageList, REQUIRED_PAGES } from "./pages/page-list.js";
-export { storeUrl } from "@moduler/config";
+export { storeUrl } from "@modulerjs/config";
 export * from "./seo/seo.js";
 
 export interface Storefront {

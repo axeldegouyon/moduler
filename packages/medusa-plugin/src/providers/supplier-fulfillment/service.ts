@@ -5,7 +5,7 @@ import type {
   FulfillmentOption,
 } from "@medusajs/framework/types";
 import { AbstractFulfillmentProviderService, MedusaError } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { SUPPLY_MODULE } from "../../modules/supply";
 import type SupplyModuleService from "../../modules/supply/service";
 import { type Parcel, ShippingQuoteService } from "../../services/supply/shipping-quotes";

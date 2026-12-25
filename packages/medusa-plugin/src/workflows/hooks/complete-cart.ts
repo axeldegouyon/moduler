@@ -29,9 +29,10 @@ orderCreated(
   },
   async (created, { container }) => {
     if (!created) return;
-    const { eventStore, affiliates } = getRuntime(container);
+    const { eventStore, affiliates, supply } = getRuntime(container);
     await eventStore.deleteEventOutboxes(orderPlacedEventId(created.cart_id));
     await affiliates.deleteCommissionEntries({ order_id: created.order_id });
     await affiliates.deleteOrderAttributions(created.order_id);
+    await supply.deleteUnroutedOrders([created.order_id]);
   },
 );

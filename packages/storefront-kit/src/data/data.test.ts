@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseHandle } from "../affiliate/referral.js";
 import { parseChoice } from "../consent/choice.js";
-import { formatDate, formatPrice } from "../i18n/format.js";
-import { createMessages, translator } from "../i18n/index.js";
+import { formatDate, formatPrice } from "../client/format.js";
 import { pickLocale } from "../proxy.js";
 import { storeConfig } from "../testing/fixtures.js";
 import { type RawCart, toCart } from "./cart.js";
@@ -149,22 +148,7 @@ describe("parseHandle", () => {
   });
 });
 
-describe("texts", () => {
-  it("has the same texts and placeholders in both languages", () => {
-    const [en, fr] = [createMessages("en"), createMessages("fr-BE")];
-    expect(Object.keys(fr).sort()).toEqual(Object.keys(en).sort());
-    const names = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
-    for (const key of Object.keys(en) as (keyof typeof en)[]) {
-      expect([key, names(fr[key])]).toEqual([key, names(en[key])]);
-    }
-  });
-
-  it("fills placeholders and lets a store replace a text", () => {
-    const t = translator(createMessages("en", { "product.addToCart": "Get {what}" }));
-    expect(t("product.addToCart", { what: "it" })).toBe("Get it");
-    expect(t("product.addToCart")).toBe("Get {what}");
-  });
-
+describe("formats", () => {
   it("writes prices and days in the reader's way", () => {
     expect(formatPrice(12.5, "eur", "fr").replace(/\s/g, " ")).toBe("12,50 €");
     expect(formatDate("2026-01-05", "en", true)).toBe("January 5, 2026");

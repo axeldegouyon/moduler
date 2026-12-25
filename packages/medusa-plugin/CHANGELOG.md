@@ -1,4 +1,4 @@
-# @moduler/medusa-plugin
+# @modulerjs/medusa-plugin
 
 ## 1.0.0
 
@@ -10,5 +10,5 @@
 ### Patch Changes
 
 - Updated dependencies
-  - @moduler/config@1.0.0
-  - @moduler/payment-paypal@1.0.0
+  - @modulerjs/config@1.0.0
+  - @modulerjs/payment-paypal@1.0.0

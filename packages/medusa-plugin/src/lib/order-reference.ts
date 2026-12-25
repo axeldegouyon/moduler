@@ -18,7 +18,7 @@ export async function describeOrder(container: MedusaContainer, orderId: string,
     order_number: order.number,
     total: order.total,
     currency_code: order.currencyCode,
-    product_ids: [...new Set(order.lines.map((line) => line.productId))],
+    items: order.lines.map(({ productId, quantity }) => ({ product_id: productId, quantity })),
     event_id: cartId ? orderPlacedEventId(cartId) : null,
     status_url: links.link(
       order.locale ?? config.defaultLocale,

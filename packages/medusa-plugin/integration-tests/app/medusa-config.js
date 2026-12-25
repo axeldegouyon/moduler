@@ -1,6 +1,7 @@
 const { defineConfig } = require("@medusajs/framework/utils");
-const { SandboxSupplierAdapter } = require("@moduler/supplier-testkit");
-const { modulerMedusaConfig } = require("@moduler/medusa-plugin/config/medusa");
+const { SandboxSupplierAdapter } = require("@modulerjs/supplier-testkit");
+const { paypalPayments } = require("@modulerjs/integration-payment-paypal/server");
+const { modulerMedusaConfig } = require("@modulerjs/medusa-plugin/config/medusa");
 
 const { DB_HOST, DB_PORT = "5432", DB_USERNAME, DB_PASSWORD, DB_TEMP_NAME } = process.env;
 process.env.DATABASE_URL = `postgres://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_TEMP_NAME}`;
@@ -20,7 +21,12 @@ module.exports = defineConfig(
   modulerMedusaConfig({
     config: require("./store.config"),
     supplierAdapters: { sandbox: () => globalThis.sandbox },
-    paymentProviders: [{ resolve: require.resolve("./fake-stripe"), id: "stripe" }],
+    integrations: {
+      payments: {
+        stripe: () => ({ resolve: require.resolve("./fake-stripe") }),
+        paypal: paypalPayments,
+      },
+    },
     env: {
       ...process.env,
       LOG_LEVEL: process.env.TEST_LOG_LEVEL ?? "error",

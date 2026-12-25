@@ -1,7 +1,7 @@
 import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import type { UnitEconomics } from "../reporting/unit-economics";
 import type { SupplierSync } from "./supplier-sync";
@@ -51,17 +51,16 @@ export class CatalogSync {
       .flatMap(({ sku, title, contributionMarginPercent, breakEvenRoas }) => {
         const name = sku ?? title;
         if (contributionMarginPercent < settings.marginFloorPercent) {
-          return [`${name}: margin ${contributionMarginPercent} %`];
+          return [`${name}: ${contributionMarginPercent} %`];
         }
         if (breakEvenRoas === null || breakEvenRoas > settings.breakEvenRoasAlert) {
-          return [`${name}: break-even ROAS ${breakEvenRoas ?? "none"}`];
+          return [`${name}: ROAS ${breakEvenRoas ?? "–"}`];
         }
         return [];
       });
     if (problems.length === 0) return;
-    await alerts.raise({
-      title: "Products below the margin you set",
-      description: `${problems.slice(0, 10).join("; ")}${problems.length > 10 ? "; …" : ""}`,
+    await alerts.raise("lowMargin", {
+      products: `${problems.slice(0, 10).join("; ")}${problems.length > 10 ? "; …" : ""}`,
     });
   }
 

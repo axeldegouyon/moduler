@@ -3,9 +3,11 @@ import { Button } from "@medusajs/ui";
 import { useState } from "react";
 import { api, useAction, useApi } from "../../../lib/api";
 import { isoDay } from "../../../lib/format";
+import { useText } from "../../../lib/text";
 import { DataTable, FormDrawer, Panel, Ready } from "../../../lib/ui";
 
 const CHANNELS = ["meta", "google", "tiktok", "other"] as const;
+const SPEND_COLUMNS = "day,channel,amount,currency_code";
 const DAY = 86_400_000;
 
 interface VariantRow {
@@ -43,16 +45,17 @@ const amount = (value: number | null) => (value === null ? "–" : value.toFixed
 
 /** What each product earns, and the ad performance it needs. */
 function Products() {
+  const { t } = useText();
   const economics = useApi<{ variants: VariantRow[]; settings: { marginFloorPercent: number } }>(
     "economics",
   );
   return (
     <Panel
-      title="Unit economics"
+      title={t("economics.title")}
       actions={
         <Button size="small" variant="secondary" asChild>
           <a href="/admin/moduler/economics?format=csv" download>
-            Export CSV
+            {t("common.exportCsv")}
           </a>
         </Button>
       }
@@ -62,28 +65,28 @@ function Products() {
           <DataTable
             rows={variants}
             rowKey={(row) => row.variantId}
-            empty="Map products to the supplier to see their margins."
+            empty={t("economics.none")}
             columns={[
-              { label: "Product", cell: (row) => row.title },
-              { label: "Price, no VAT", cell: (row) => amount(row.price) },
-              { label: "Product and shipping cost", cell: (row) => amount(row.cogs) },
-              { label: "Payment fees", cell: (row) => amount(row.paymentFees) },
-              { label: "Returns", cell: (row) => amount(row.returnAllowance) },
+              { label: t("common.product"), cell: (row) => row.title },
+              { label: t("economics.price"), cell: (row) => amount(row.price) },
+              { label: t("economics.cost"), cell: (row) => amount(row.cogs) },
+              { label: t("economics.fees"), cell: (row) => amount(row.paymentFees) },
+              { label: t("economics.returns"), cell: (row) => amount(row.returnAllowance) },
               {
-                label: "Margin",
+                label: t("economics.margin"),
                 cell: (row) => {
                   const isLow = row.contributionMarginPercent < settings.marginFloorPercent;
                   return (
                     <span className={isLow ? "text-ui-fg-error" : undefined}>
                       {amount(row.contributionMargin)} ({row.contributionMarginPercent} %)
-                      {isLow && " below the floor"}
+                      {isLow && ` ${t("economics.low")}`}
                     </span>
                   );
                 },
               },
-              { label: "Break-even ROAS", cell: (row) => amount(row.breakEvenRoas) },
-              { label: "Break-even CPA", cell: (row) => amount(row.breakEvenCpa) },
-              { label: "Target ROAS", cell: (row) => amount(row.targetRoas) },
+              { label: t("economics.breakEvenRoas"), cell: (row) => amount(row.breakEvenRoas) },
+              { label: t("economics.breakEvenCpa"), cell: (row) => amount(row.breakEvenCpa) },
+              { label: t("economics.targetRoas"), cell: (row) => amount(row.targetRoas) },
             ]}
           />
         )}
@@ -94,6 +97,7 @@ function Products() {
 
 /** What each day earned, once advertising is paid. */
 function Days() {
+  const { t } = useText();
   const [from, setFrom] = useState(isoDay(new Date(Date.now() - 29 * DAY)));
   const [to, setTo] = useState(isoDay(new Date()));
   const query = `pnl?from=${from}&to=${to}`;
@@ -111,40 +115,40 @@ function Days() {
   );
   return (
     <Panel
-      title="Daily profit and loss"
+      title={t("pnl.title")}
       actions={
         <>
-          {day("From", from, setFrom)}
-          {day("To", to, setTo)}
+          {day(t("pnl.from"), from, setFrom)}
+          {day(t("pnl.to"), to, setTo)}
           <FormDrawer
-            button="Enter ad spend"
-            title="Enter the ad spend of a day"
-            description="A day entered again is replaced."
+            button={t("pnl.enter")}
+            title={t("pnl.enterTitle")}
+            description={t("pnl.enterText")}
             fields={[
-              { name: "day", label: "Day", type: "date", value: to },
-              { name: "channel", label: "Channel", type: "select", options: CHANNELS },
-              { name: "amount", label: "Amount", type: "number", min: 0, step: "any" },
-              { name: "currency_code", label: "Currency", value: "eur" },
+              { name: "day", label: t("pnl.day"), type: "date", value: to },
+              { name: "channel", label: t("pnl.channel"), type: "select", options: CHANNELS },
+              { name: "amount", label: t("common.amount"), type: "number", min: 0, step: "any" },
+              { name: "currency_code", label: t("common.currency"), value: "eur" },
             ]}
             onSubmit={(row) =>
-              run(() => api("ad-spend", { method: "POST", body: { rows: [row] } }), "Spend saved")
+              run(() => api("ad-spend", { method: "POST", body: { rows: [row] } }), t("pnl.saved"))
             }
           />
           <FormDrawer
-            button="Import spend"
-            title="Import ad spend"
-            description="Columns: day,channel,amount,currency_code. Days are written YYYY-MM-DD."
-            fields={[{ name: "file", label: "File", type: "file" }]}
+            button={t("pnl.import")}
+            title={t("pnl.import")}
+            description={t("pnl.importText", { columns: SPEND_COLUMNS })}
+            fields={[{ name: "file", label: t("common.file"), type: "file" }]}
             onSubmit={(_values, form) =>
               run(async () => {
                 const file = new FormData(form).get("file") as File;
                 await api("ad-spend", { method: "POST", body: { csv: await file.text() } });
-              }, "Spend imported")
+              }, t("pnl.imported"))
             }
           />
           <Button size="small" variant="secondary" asChild>
             <a href={`/admin/moduler/${query}&format=csv`} download>
-              Export CSV
+              {t("common.exportCsv")}
             </a>
           </Button>
         </>
@@ -155,19 +159,19 @@ function Days() {
           <DataTable
             rows={days}
             rowKey={(row) => row.day}
-            empty="No day in this period."
+            empty={t("pnl.none")}
             columns={[
-              { label: "Day", cell: (row) => row.day },
-              { label: "Orders", cell: (row) => row.orders },
-              { label: "Revenue, no VAT", cell: (row) => amount(row.revenue) },
-              { label: "Products", cell: (row) => amount(row.cogs) },
-              { label: "Shipping", cell: (row) => amount(row.shipping) },
-              { label: "Refunds", cell: (row) => amount(row.refunds) },
-              { label: "Fees", cell: (row) => amount(row.paymentFees) },
-              { label: "Ads", cell: (row) => amount(row.totalAdSpend) },
-              { label: "MER", cell: (row) => amount(row.mer) },
+              { label: t("pnl.day"), cell: (row) => row.day },
+              { label: t("pnl.orders"), cell: (row) => row.orders },
+              { label: t("pnl.revenue"), cell: (row) => amount(row.revenue) },
+              { label: t("pnl.products"), cell: (row) => amount(row.cogs) },
+              { label: t("pnl.shipping"), cell: (row) => amount(row.shipping) },
+              { label: t("pnl.refunds"), cell: (row) => amount(row.refunds) },
+              { label: t("pnl.fees"), cell: (row) => amount(row.paymentFees) },
+              { label: t("pnl.ads"), cell: (row) => amount(row.totalAdSpend) },
+              { label: t("pnl.mer"), cell: (row) => amount(row.mer) },
               {
-                label: "Profit",
+                label: t("pnl.profit"),
                 cell: (row) => (
                   <span className={row.contributionProfit < 0 ? "text-ui-fg-error" : undefined}>
                     {amount(row.contributionProfit)}
@@ -175,17 +179,17 @@ function Days() {
                 ),
               },
               {
-                label: "Cause",
+                label: t("pnl.cause"),
                 cell: (row) => (
                   <div className="flex items-start gap-2">
                     {row.note?.cause}
                     <FormDrawer
-                      button={row.note ? "Edit" : "Explain"}
-                      title={`What explains ${row.day}?`}
+                      button={row.note ? t("common.edit") : t("pnl.explain")}
+                      title={t("pnl.explainTitle", { day: row.day })}
                       fields={[
                         {
                           name: "cause",
-                          label: "Cause",
+                          label: t("pnl.cause"),
                           type: "textarea",
                           value: row.note?.cause,
                         },
@@ -193,7 +197,7 @@ function Days() {
                       onSubmit={({ cause }) =>
                         run(
                           () => api("pnl/notes", { method: "POST", body: { day: row.day, cause } }),
-                          "Note saved",
+                          t("pnl.noteSaved"),
                         )
                       }
                     />
@@ -218,4 +222,4 @@ export default function EconomicsPage() {
   );
 }
 
-export const config = defineRouteConfig({ label: "Margins and profit" });
+export const config = defineRouteConfig({ label: "menu.economics", translationNs: "moduler" });

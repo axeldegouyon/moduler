@@ -1,7 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminOrder, DetailWidgetProps } from "@medusajs/framework/types";
 import { useApi } from "../lib/api";
-import { dateTime } from "../lib/format";
+import { useText } from "../lib/text";
 import {
   Progress,
   StageHistory,
@@ -21,30 +21,35 @@ interface WithdrawalRow {
 
 /** The supplier's progress and the customer's withdrawals, on the page of an order. */
 export default function OrderSupplierWidget({ data: order }: DetailWidgetProps<AdminOrder>) {
+  const { t, dateTime } = useText();
   const supplierOrders = useApi<{ supplier_orders: SupplierOrderRow[] }>(
     `supplier-orders?order_id=${order.id}`,
   );
   const withdrawals = useApi<{ withdrawals: WithdrawalRow[] }>(`withdrawals?order_id=${order.id}`);
   const titleOf = (lineId: string) =>
-    order.items?.find((item) => item.id === lineId)?.title ?? "Deleted item";
+    order.items?.find((item) => item.id === lineId)?.title ?? t("orderPage.deletedItem");
   return (
     <>
-      <Panel title="Supplier">
+      <Panel title={t("orderPage.supplier")}>
         <Ready of={supplierOrders}>
           {(data) => (
             <DataTable
               rows={data.supplier_orders}
-              empty="Not sent to the supplier yet."
+              empty={t("orderPage.notSent")}
               columns={[
-                { label: "Reference", cell: (row) => row.supplier_ref ?? "–" },
-                { label: "Progress", cell: (row) => <Progress order={row} /> },
-                { label: "History", cell: (row) => <StageHistory order={row} /> },
+                { label: t("common.reference"), cell: (row) => row.supplier_ref ?? "–" },
+                { label: t("orderPage.progress"), cell: (row) => <Progress order={row} /> },
+                { label: t("orderPage.history"), cell: (row) => <StageHistory order={row} /> },
                 {
-                  label: "Expected",
-                  cell: (row) => `${row.estimated_delivery_from} to ${row.estimated_delivery_to}`,
+                  label: t("orderPage.expected"),
+                  cell: (row) =>
+                    t("orderPage.expectedDates", {
+                      from: row.estimated_delivery_from,
+                      to: row.estimated_delivery_to,
+                    }),
                 },
                 {
-                  label: "Actions",
+                  label: t("common.actions"),
                   cell: (row) => (
                     <SupplierOrderActions order={row} onDone={supplierOrders.reload} />
                   ),
@@ -54,18 +59,18 @@ export default function OrderSupplierWidget({ data: order }: DetailWidgetProps<A
           )}
         </Ready>
       </Panel>
-      <Panel title="Withdrawals">
+      <Panel title={t("orderPage.withdrawals")}>
         <Ready of={withdrawals}>
           {(data) => (
             <DataTable
               rows={data.withdrawals}
-              empty="The customer did not withdraw."
+              empty={t("orderPage.noWithdrawal")}
               columns={[
-                { label: "Submitted", cell: (row) => dateTime(row.submitted_at) },
-                { label: "Name", cell: (row) => row.customer_name },
-                { label: "Email", cell: (row) => row.confirmation_email },
+                { label: t("orderPage.submitted"), cell: (row) => dateTime(row.submitted_at) },
+                { label: t("common.name"), cell: (row) => row.customer_name },
+                { label: t("common.email"), cell: (row) => row.confirmation_email },
                 {
-                  label: "Items",
+                  label: t("orderPage.items"),
                   cell: (row) => (
                     <ul>
                       {row.lines.map((line) => (
@@ -76,7 +81,10 @@ export default function OrderSupplierWidget({ data: order }: DetailWidgetProps<A
                     </ul>
                   ),
                 },
-                { label: "Acknowledged", cell: (row) => dateTime(row.acknowledged_at) },
+                {
+                  label: t("orderPage.acknowledged"),
+                  cell: (row) => dateTime(row.acknowledged_at),
+                },
               ]}
             />
           )}

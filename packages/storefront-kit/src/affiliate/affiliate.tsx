@@ -7,7 +7,7 @@ import { ErrorMessage, Field, Form, Status, useErrorText, useTask } from "../cli
 import { useCart, useOnce, useStore } from "../client/store.js";
 import { consent, writeCookie } from "../consent/manager.js";
 import type { AffiliateAccount } from "../data/types.js";
-import type { MessageKey } from "../i18n/index.js";
+import type { MessageKey } from "@modulerjs/languages/interface";
 import { parseHandle, REFERRAL_COOKIE } from "./referral.js";
 
 /**

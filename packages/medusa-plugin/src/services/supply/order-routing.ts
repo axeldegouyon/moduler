@@ -1,8 +1,8 @@
-import { type StoreConfig, SupplierError, type SupplierOrderRequest } from "@moduler/config";
+import { type StoreConfig, SupplierError, type SupplierOrderRequest } from "@modulerjs/config";
 import { MedusaError } from "@medusajs/framework/utils";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { SupplierOrderRecord } from "../../modules/supply/service";
-import type { OperatorAlerts } from "../alerts/operator-alerts";
+import { isAlertDue, type OperatorAlerts } from "../alerts/operator-alerts";
 import { runEach } from "../../lib/run-each";
 import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
@@ -68,24 +68,30 @@ export class OrderRouting {
   }
 
   /**
-   * Alert on the orders still not handed off after the store's delay.
+   * Alert on the orders still not handed off after the store's delay, then once a day while
+   * they wait. What was already told is kept with the order, so a skipped run loses nothing.
    *
    * @param now The current time.
+   * @throws {AggregateError} If some orders could not be read, once the others have been.
    */
   async alertStuck(now: Date = new Date()): Promise<void> {
     const { alertAfterHours } = this.deps.settings;
     const limit = now.getTime() - alertAfterHours * 3_600_000;
     const stuck = await this.deps.supply.listSupplierOrders({
       handoff_status: ["PENDING", "IN_MANUAL_QUEUE"],
-      created_at: { $gte: new Date(limit - 3_600_000), $lt: new Date(limit) },
+      created_at: { $lt: new Date(limit) },
     } as never);
-    for (const { order_id } of stuck) {
-      const order = await this.deps.orders.read(order_id);
-      await this.deps.alerts.raise({
-        title: "An order is waiting to be placed",
-        description: `Order ${order?.number ?? order_id} is not at the supplier after ${alertAfterHours} hours`,
-      });
-    }
+    const due = stuck.filter(({ alerted_at }) => isAlertDue(alerted_at, now));
+    await runEach(
+      due.map(({ id, order_id }) => async () => {
+        const order = await this.deps.orders.read(order_id);
+        await this.deps.alerts.raise("orderWaiting", {
+          number: order?.number ?? order_id,
+          hours: alertAfterHours,
+        });
+        await this.deps.supply.updateSupplierOrders({ id, alerted_at: now });
+      }),
+    );
   }
 
   /**
@@ -131,10 +137,7 @@ export class OrderRouting {
         settings.handoffAttempts,
       );
       if (status === "IN_MANUAL_QUEUE") {
-        await alerts.raise({
-          title: "An order needs to be placed by hand",
-          description: `Order ${order.number} could not be sent to the supplier`,
-        });
+        await alerts.raise("orderByHand", { number: order.number });
       }
       return;
     }

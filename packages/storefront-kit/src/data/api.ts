@@ -1,4 +1,5 @@
-import { paymentProviderId, type StoreConfig } from "@moduler/config";
+import { serverPurposesOf } from "./public-config.js";
+import { paymentProviderId, type StoreConfig } from "@modulerjs/config";
 import { revalidateTag } from "next/cache";
 import { timingSafeEqual } from "node:crypto";
 import { parseHandle, REFERRAL_COOKIE } from "../affiliate/referral.js";
@@ -427,8 +428,8 @@ export class StoreApi {
   /** Record a browsing event, only if the visitor accepted a tool that uses it. */
   private async recordEvent({ body, cookies, backend, userAgent }: Call): Promise<unknown> {
     const choice = this.choiceOf(cookies);
-    const isMeasured = choice?.analytics && this.options.config.analytics.sinks.length > 0;
-    if (!choice || !(choice.marketing || isMeasured)) return undefined;
+    const isUsed = serverPurposesOf(this.options.config).some((purpose) => choice?.[purpose]);
+    if (!choice || !isUsed) return undefined;
     await backend("/store/moduler/events", {
       method: "POST",
       body: {

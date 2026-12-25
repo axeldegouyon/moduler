@@ -14,7 +14,7 @@ import {
 } from "@medusajs/ui";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import type { Loaded } from "./api";
-import { words } from "./format";
+import { useText } from "./text";
 
 /** A titled block of an admin page. */
 export function Panel(props: { title: string; actions?: ReactNode; children: ReactNode }) {
@@ -32,10 +32,11 @@ export function Panel(props: { title: string; actions?: ReactNode; children: Rea
 /** Shows what was loaded, or why it is not there yet. */
 export function Ready<T>(props: { of: Loaded<T>; children: (data: T) => ReactNode }) {
   const { data, error } = props.of;
+  const { t } = useText();
   if (data) return <>{props.children(data)}</>;
   return (
     <Text className="px-6 py-4" role={error ? "alert" : "status"}>
-      {error ?? "Loading…"}
+      {error ?? t("common.loading")}
     </Text>
   );
 }
@@ -100,6 +101,7 @@ const TONES: Record<string, "green" | "orange" | "red" | "grey" | "blue"> = {
 
 /** A status, with a colour that repeats what the word says. */
 export function Status(props: { code: string }) {
+  const { words } = useText();
   return (
     <Badge size="2xsmall" color={TONES[props.code] ?? "grey"}>
       {words(props.code)}
@@ -115,11 +117,12 @@ export function Pager(props: {
   onChange: (offset: number) => void;
 }) {
   const { offset, limit, count, onChange } = props;
+  const { t } = useText();
   if (count <= limit) return null;
   return (
     <div className="flex items-center justify-between px-6 py-3">
       <Text size="small">
-        {offset + 1}–{Math.min(offset + limit, count)} of {count}
+        {t("common.range", { from: offset + 1, to: Math.min(offset + limit, count), count })}
       </Text>
       <div className="flex gap-2">
         <Button
@@ -128,7 +131,7 @@ export function Pager(props: {
           disabled={offset === 0}
           onClick={() => onChange(Math.max(0, offset - limit))}
         >
-          Previous
+          {t("common.previous")}
         </Button>
         <Button
           size="small"
@@ -136,7 +139,7 @@ export function Pager(props: {
           disabled={offset + limit >= count}
           onClick={() => onChange(offset + limit)}
         >
-          Next
+          {t("common.next")}
         </Button>
       </div>
     </div>
@@ -150,6 +153,7 @@ export function Choice(props: {
   options: readonly string[];
   onChange: (value: string) => void;
 }) {
+  const { words } = useText();
   return (
     <Select size="small" value={props.value} onValueChange={props.onChange}>
       <Select.Trigger aria-label={props.label} className="w-44">
@@ -182,6 +186,7 @@ export interface Field {
 /** One labelled input of a form. */
 export function FormField({ field }: { field: Field }) {
   const id = useId();
+  const { t, words } = useText();
   const { name, label, type = "text", value, options, required = true, hint, ...limits } = field;
   const shared = {
     id,
@@ -194,7 +199,7 @@ export function FormField({ field }: { field: Field }) {
     <div className="flex flex-col gap-1">
       <Label htmlFor={id} size="small">
         {label}
-        {!required && " (optional)"}
+        {!required && ` ${t("common.optional")}`}
       </Label>
       {type === "textarea" ? (
         <Textarea {...shared} rows={4} />
@@ -244,6 +249,7 @@ export function FormDrawer(props: {
   const [isOpen, setOpen] = useState(false);
   const [isSending, setSending] = useState(false);
   const formId = useId();
+  const { t } = useText();
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -275,11 +281,11 @@ export function FormDrawer(props: {
         <Drawer.Footer>
           <Drawer.Close asChild>
             <Button size="small" variant="secondary">
-              Cancel
+              {t("common.cancel")}
             </Button>
           </Drawer.Close>
           <Button size="small" type="submit" form={formId} isLoading={isSending}>
-            {props.submit ?? "Save"}
+            {props.submit ?? t("common.save")}
           </Button>
         </Drawer.Footer>
       </Drawer.Content>

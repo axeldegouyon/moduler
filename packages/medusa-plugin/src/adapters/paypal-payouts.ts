@@ -1,4 +1,8 @@
-import { type PayPalClient, PayPalError, toMoney } from "@moduler/payment-paypal";
+import {
+  type PayPalClient,
+  PayPalError,
+  toMoney,
+} from "@modulerjs/integration-payment-paypal/server";
 import {
   type AffiliatePayoutGateway,
   PayoutRefusedError,

@@ -1,25 +1,20 @@
 // @vitest-environment node
-import type { StoreConfigInput } from "@moduler/config";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { storeProxy } from "./proxy.js";
 import type { SecurityPolicyOptions } from "./security-policy.js";
-import { storeConfig } from "./testing/fixtures.js";
+import { type Overrides, storeConfig } from "./testing/fixtures.js";
 
 /** @returns The answer to a visitor who reads French. */
-function visit(
-  path: string,
-  over: Partial<StoreConfigInput> = {},
-  options?: SecurityPolicyOptions,
-) {
+function visit(path: string, over: Overrides = {}, options?: SecurityPolicyOptions, cookie = "") {
   const request = new NextRequest(`http://localhost:3000${path}`, {
-    headers: { "accept-language": "fr" },
+    headers: { "accept-language": "fr", cookie },
   });
   return storeProxy(storeConfig(over), options)(request);
 }
 
 /** @returns The sources one directive allows. */
-function allowed(directive: string, ...rest: [Partial<StoreConfigInput>?, SecurityPolicyOptions?]) {
+function allowed(directive: string, ...rest: [Overrides?, SecurityPolicyOptions?]) {
   const policy = visit("/en", ...rest).headers.get("content-security-policy")!;
   const rule = policy.split("; ").find((entry) => entry.startsWith(`${directive} `))!;
   return rule.split(" ").slice(1);
@@ -33,26 +28,32 @@ describe("storeProxy", () => {
     expect(visit("/en/r/anna").headers.get("location")).toBeNull();
   });
 
+  it("prefers the language the visitor chose, when the store still has it", () => {
+    const home = (cookie: string) =>
+      visit("/", {}, undefined, cookie).headers.get("location")!.split("/").at(-1);
+    expect(home("moduler_locale=en")).toBe("en");
+    expect(home("moduler_locale=xx")).toBe("fr");
+  });
+
   it("allows only the third parties the store uses", () => {
     const scripts = allowed("script-src");
     expect(scripts).toContain("https://js.stripe.com");
-    expect(scripts.join(" ")).not.toMatch(/paypal|facebook|unsafe-eval/);
+    expect(scripts.join(" ")).not.toMatch(/ads\.example|unsafe-eval/);
     expect(allowed("frame-ancestors")).toEqual(["'none'"]);
     expect(allowed("frame-src", { payments: {}, flags: {} })).toEqual(["'none'"]);
-    const meta = { flags: { metaCapi: true }, analytics: { metaPixelId: "1" } };
-    expect(allowed("script-src", meta)).toContain("https://connect.facebook.net");
+    const analytics = { adapterKeys: ["ads"], ads: { account: "1" } };
+    expect(allowed("script-src", { analytics })).toContain("https://ads.example.test");
+    expect(allowed("connect-src", { analytics })).not.toContain("https://ads.example.test");
   });
 
-  it("allows the origins of the store's own payment provider and tracker", () => {
-    const own = { payments: {}, flags: {} };
-    const options = { paymentOrigins: ["https://js.pay.example"] };
-    const analytics = { adapterKey: "own", origins: ["https://count.example"] };
-    for (const directive of ["script-src", "connect-src", "img-src"]) {
-      const sources = allowed(directive, { ...own, analytics }, options);
-      expect(sources).toContain("https://js.pay.example");
-      expect(sources).toContain("https://count.example");
-    }
-    expect(allowed("frame-src", own, options)).toEqual(["https://js.pay.example"]);
+  it("gives each integration the origins it declares, and those of nobody else", () => {
+    const over = {
+      payments: { wallet: { clientId: "1" } },
+      flags: {},
+      analytics: { adapterKeys: ["stats"], stats: { site: "1" }, ads: { account: "1" } },
+    };
+    expect(allowed("frame-src", over)).toEqual(["https://pay.example.test"]);
+    expect(allowed("connect-src", over)).toEqual(["'self'", "https://stats.example.test"]);
   });
 
   it("requires HTTPS everywhere but on the developer's machine", () => {

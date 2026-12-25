@@ -7,7 +7,7 @@ import { ErrorMessage, Form, Field, Status, useTask } from "../client/form.js";
 import { useLinkToken } from "../client/link-token.js";
 import { useCart, useStore } from "../client/store.js";
 import type { Cart, CartItem } from "../data/types.js";
-import type { MessageKey } from "../i18n/index.js";
+import type { MessageKey } from "@modulerjs/languages/interface";
 import { Picture } from "./picture.js";
 
 /** Opens the cart; shows how many items it holds. */

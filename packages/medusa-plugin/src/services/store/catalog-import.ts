@@ -7,7 +7,8 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, ProductStatus } from "@medusajs/framework/utils";
-import { type CatalogSeed, catalogSeedSchema } from "@moduler/config";
+import { type CatalogSeed, catalogSeedSchema } from "@modulerjs/config";
+import type { CatalogPictures, UploadedPictures } from "./catalog-pictures";
 import { CatalogTranslations } from "./catalog-translations";
 import { PRODUCT_INFO_MODULE } from "../../modules/product-info";
 import type ProductInfoModuleService from "../../modules/product-info/service";
@@ -38,6 +39,7 @@ export interface ImportReport {
 export interface KnownProduct {
   id: string;
   handle: string;
+  metadata: { catalog_pictures?: UploadedPictures } | null;
   options: { id: string; title: string; values: { id: string; value: string }[] }[];
   variants: {
     id: string;
@@ -47,16 +49,21 @@ export interface KnownProduct {
   }[];
 }
 
-/** Loads a store's catalog from its seed. Products are matched by handle, variants by SKU. */
+/** Loads a catalog from its file. Products are matched by handle, variants by SKU. */
 export class CatalogImport {
-  /** @param container Medusa's container. @param targets Where the catalog goes. */
+  /**
+   * @param container Medusa's container.
+   * @param targets Where the catalog goes.
+   * @param pictures Uploads the pictures.
+   */
   constructor(
     private readonly container: MedusaContainer,
     private readonly targets: Targets,
+    private readonly pictures: Pick<CatalogPictures, "publish">,
   ) {}
 
   /**
-   * Import a catalog. Running it again with the same seed changes nothing.
+   * Import a catalog. Running it again with the same content changes nothing.
    *
    * @param input The seed.
    * @returns How many products were created and updated.
@@ -153,12 +160,16 @@ export class CatalogImport {
   ): Promise<keyof ImportReport> {
     const existing = await this.findProduct(product.handle);
     const skuToItem = await this.componentItems(product);
+    const { urls, uploaded } = await this.pictures.publish(
+      product.images,
+      existing?.metadata?.catalog_pictures,
+    );
     const values = {
       title: product.title,
       subtitle: product.subtitle ?? "",
       description: product.description,
-      images: product.images.map((url) => ({ url })),
-      thumbnail: product.images[0],
+      images: urls.map((url) => ({ url })),
+      thumbnail: urls[0],
       category_ids: product.categories.map((handle) => categories.get(handle)!),
       sales_channels: [{ id: this.targets.salesChannelId }],
       shipping_profile_id: this.targets.shippingProfileId,
@@ -168,6 +179,7 @@ export class CatalogImport {
           Object.entries(product.translations).map(([locale, texts]) => [locale, texts.attributes]),
         ),
         subscribable: product.subscribable,
+        catalog_pictures: uploaded,
       },
     };
     const variants = product.variants.map((variant) => {
@@ -366,6 +378,7 @@ export class CatalogImport {
       fields: [
         "id",
         "handle",
+        "metadata",
         "variants.id",
         "variants.sku",
         "variants.title",

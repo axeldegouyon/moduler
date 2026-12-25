@@ -27,7 +27,7 @@ const ORDER = {
   order_number: 12,
   total: 44.9,
   currency_code: "eur",
-  product_ids: ["prod_1"],
+  items: [{ product_id: "prod_1", quantity: 2 }],
   event_id: "event_1",
   status_url: "http://localhost:3000/en/order-status#token=t",
 };
@@ -97,7 +97,11 @@ describe("Checkout", () => {
       {
         name: "order.placed",
         eventId: "event_1",
-        properties: { value: 44.9, currency: "eur", product_ids: ["prod_1"] },
+        properties: {
+          value: 44.9,
+          currency: "eur",
+          items: [{ product_id: "prod_1", quantity: 2 }],
+        },
       },
     ]);
   });
@@ -145,7 +149,9 @@ describe("Checkout", () => {
   it("says that nothing can be delivered there", async () => {
     await open({ "GET checkout/shipping": { options: [] } });
     await fillDetails();
-    expect(await screen.findByText("No delivery method for this address.")).toBeDefined();
+    expect(
+      await screen.findByText("No delivery method is available for this address."),
+    ).toBeDefined();
     expect(screen.queryByRole("heading", { name: "Payment" })).toBeNull();
   });
 
@@ -196,20 +202,24 @@ describe("a subscription", () => {
     const pay = await screen.findByRole("button", { name: "Pay" });
     expect(screen.queryByRole("button", { name: "Place a test order" })).toBeNull();
     await userEvent.click(pay);
-    expect(screen.getByRole("alert").textContent).toMatch("Agree to the automatic charges");
+    expect(screen.getByRole("alert").textContent).toMatch("Agree to the automatic payments");
     expect(api.calls.map((call) => call.route)).not.toContain("POST checkout/payment");
 
     const agreement = screen.getByRole("checkbox", { name: /€22.90 every 30 days/ });
     await userEvent.click(agreement);
     await userEvent.click(pay);
     const sent = api.calls.find((call) => call.route === "POST checkout/agreement")!;
-    expect(sent.body.mandate_text).toMatch(/^I agree that Example charges this card €22.90/);
+    expect(sent.body.mandate_text).toMatch(/^I authorise Example to charge this card €22.90/);
     expect(api.calls.at(-1)!.route).toBe("POST checkout/payment");
   });
 
   it("can only be paid by card", () => {
-    expect(renderersOf(["paypal", "stripe"], {}, true).map((r) => r.provider)).toEqual(["stripe"]);
-    expect(renderersOf(["paypal", "stripe", "unknown"], {}, false)).toHaveLength(2);
+    expect(
+      renderersOf(["wallet", "stripe"], { wallet: () => null }, true).map((r) => r.provider),
+    ).toEqual(["stripe"]);
+    expect(
+      renderersOf(["wallet", "stripe", "unknown"], { wallet: () => null }, false),
+    ).toHaveLength(2);
   });
 });
 
@@ -222,7 +232,7 @@ describe("OrderConfirmation", () => {
 
   it("says so when there is no order", async () => {
     await open({ "GET checkout/order": { order: null } }, <OrderConfirmation />);
-    expect(screen.getByText("No recent order on this device.")).toBeDefined();
+    expect(screen.getByText("There is no recent order on this device.")).toBeDefined();
   });
 });
 
@@ -257,7 +267,7 @@ describe("the cart", () => {
   it("opens the cart of a reminder and removes its token from the address", async () => {
     window.history.replaceState(null, "", "/en/cart#token=abc");
     const { calls } = await open({ "POST cart/resume": { cart } }, <CartPage />);
-    expect(screen.getByText("Your cart is back.")).toBeDefined();
+    expect(screen.getByText("We have brought your cart back.")).toBeDefined();
     expect(calls.find((call) => call.route === "POST cart/resume")!.body).toEqual({ token: "abc" });
     expect(window.location.hash).toBe("");
   });

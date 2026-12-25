@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import type { OutboundEvent } from "@moduler/config";
+import type { OutboundEvent } from "@modulerjs/config";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { OrderReader } from "../store/order-reader";

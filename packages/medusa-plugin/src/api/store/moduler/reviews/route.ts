@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { localeSchema } from "@moduler/config";
+import { localeSchema } from "@modulerjs/config";
 import { z } from "zod";
 import { idText, longText, parseInput, shortText, tokenText } from "../../../../lib/http";
 import { getRuntime } from "../../../../runtime";

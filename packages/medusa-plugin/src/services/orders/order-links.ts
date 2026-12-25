@@ -1,4 +1,4 @@
-import { type StoreConfig, storeUrl } from "@moduler/config";
+import { type StoreConfig, storeUrl } from "@modulerjs/config";
 import { signToken, type TokenPurpose, verifyToken } from "../../lib/crypto";
 
 const DAY_MS = 86_400_000;

@@ -1,31 +1,27 @@
-import type { StoreConfig } from "@moduler/config";
+import type { Origins, StoreConfig } from "@modulerjs/config";
 
 export interface SecurityPolicyOptions {
   /** Whether this is the development server, which needs `eval`. */
   isDevelopment?: boolean;
   /** The hosts of the pictures that are not on the store's own domain. */
   imageHosts?: readonly string[];
-  /** The origins that the store's own payment providers load scripts and frames from. */
-  paymentOrigins?: readonly string[];
 }
 
 /**
  * Build the content security policy of a page.
  *
  * @param config The store config, which says which third parties the store uses.
- * @param options Whether this is the development server, and more origins to allow.
+ * @param options Whether this is the development server, and where pictures come from.
  * @returns The value of `Content-Security-Policy`.
  */
 export function securityPolicy(config: StoreConfig, options: SecurityPolicyOptions = {}): string {
-  const { payments, analytics, flags } = config;
-  const { paymentOrigins = [] } = options;
-  const tracker = [
-    ...(analytics.umami ? [new URL(analytics.umami.scriptUrl).origin] : []),
-    ...analytics.origins,
+  const from = (kind: keyof Origins) =>
+    config.integrations.flatMap(({ origins }) => origins[kind] ?? []);
+  const stripe = config.payments.stripe ? ["https://js.stripe.com", "https://*.js.stripe.com"] : [];
+  const frames = [
+    ...(stripe.length ? [...stripe, "https://hooks.stripe.com"] : []),
+    ...from("frame"),
   ];
-  const stripe = payments.stripe ? ["https://js.stripe.com", "https://*.js.stripe.com"] : [];
-  const paypal = payments.paypal ? ["https://*.paypal.com", "https://*.paypalobjects.com"] : [];
-  const meta = flags.metaCapi ? ["https://connect.facebook.net"] : [];
   const images = (options.imageHosts ?? []).map((host) =>
     host.startsWith("localhost") ? `http://${host}` : `https://${host}`,
   );
@@ -37,38 +33,24 @@ export function securityPolicy(config: StoreConfig, options: SecurityPolicyOptio
       "'unsafe-inline'",
       ...(options.isDevelopment ? ["'unsafe-eval'"] : []),
       ...stripe,
-      ...paypal,
-      ...paymentOrigins,
-      ...meta,
-      ...tracker,
+      ...from("script"),
     ],
-    "style-src": ["'self'", "'unsafe-inline'"],
+    "style-src": ["'self'", "'unsafe-inline'", ...from("style")],
     "img-src": [
       "'self'",
       "data:",
       "blob:",
       ...images,
       ...(stripe.length ? ["https://*.stripe.com"] : []),
-      ...paypal,
-      ...paymentOrigins,
-      ...(meta.length ? ["https://www.facebook.com"] : []),
-      ...tracker,
+      ...from("image"),
     ],
     "font-src": ["'self'"],
     "connect-src": [
       "'self'",
-      ...tracker,
       ...(stripe.length ? ["https://api.stripe.com"] : []),
-      ...paypal,
-      ...paymentOrigins,
-      ...(meta.length ? ["https://www.facebook.com", "https://connect.facebook.net"] : []),
+      ...from("connect"),
     ],
-    "frame-src": [
-      ...(stripe.length ? [...stripe, "https://hooks.stripe.com"] : []),
-      ...paypal,
-      ...paymentOrigins,
-      ...(stripe.length || paypal.length || paymentOrigins.length ? [] : ["'none'"]),
-    ],
+    "frame-src": frames.length > 0 ? frames : ["'none'"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],

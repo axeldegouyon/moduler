@@ -1,4 +1,4 @@
-import type { FulfilmentStage, SupplierOrderSnapshot } from "@moduler/config";
+import type { FulfilmentStage, SupplierOrderSnapshot } from "@modulerjs/config";
 
 const PROGRESS: readonly FulfilmentStage[] = ["RECEIVED", "PREPARING", "SHIPPED", "DELIVERED"];
 

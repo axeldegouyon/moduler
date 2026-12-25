@@ -1,8 +1,7 @@
-import type { BrowserEventName, EventProperties } from "@moduler/config";
-import type { ConsentChoice } from "../consent/choice.js";
+import type { BrowserEventName, EventProperties } from "@modulerjs/config";
+import type { ConsentChoice, Tracker, TrackingEvent } from "@modulerjs/config/browser";
 import { consent } from "../consent/manager.js";
 import type { PlacedOrder } from "../data/types.js";
-import type { Tracker, TrackingEvent } from "./tracker.js";
 
 /** Gives each event to the trackers that the visitor's choice allows. */
 class TrackerHub {
@@ -83,10 +82,10 @@ export function track<N extends BrowserEventName>(name: N, properties: EventProp
  * @param order The order.
  */
 export function trackPurchase(order: PlacedOrder): void {
-  const { total, currency_code, product_ids } = order;
+  const { total, currency_code, items } = order;
   hub.record({
     name: "order.placed",
     eventId: order.event_id ?? crypto.randomUUID(),
-    properties: { value: total, currency: currency_code, product_ids },
+    properties: { value: total, currency: currency_code, items },
   });
 }

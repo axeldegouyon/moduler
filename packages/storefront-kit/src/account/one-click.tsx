@@ -8,7 +8,7 @@ import { storeApi } from "../client/api.js";
 import { ErrorMessage, useTask } from "../client/form.js";
 import { useCart, useStore } from "../client/store.js";
 import type { CardPayment, OneClickSummary, PlacedOrder } from "../data/types.js";
-import { countryName } from "../i18n/format.js";
+import { countryName } from "../client/format.js";
 import { trackPurchase } from "../tracking/track.js";
 import { useCardName } from "./account.js";
 

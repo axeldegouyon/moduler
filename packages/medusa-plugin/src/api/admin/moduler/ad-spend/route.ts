@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { currencyCodeSchema } from "@moduler/config";
+import { currencyCodeSchema } from "@modulerjs/config";
 import { AD_CHANNELS } from "../../../../modules/reporting/models";
 import { z } from "zod";
 import { parseInput, readCsv } from "../../../../lib/http";

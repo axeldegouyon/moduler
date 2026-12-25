@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { currencyCodeSchema } from "@moduler/config";
+import { currencyCodeSchema } from "@modulerjs/config";
 import { z } from "zod";
 import { parseInput, readCsv, shortText } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";

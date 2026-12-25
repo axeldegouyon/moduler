@@ -2,7 +2,16 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules } from "@medusajs/framework/utils";
 import { randomUUID } from "node:crypto";
 import catalog from "../app/catalog.json";
-import { adminHeaders, APP, eventually, getRuntime, seedStore, Shopper, TEST_ENV } from "./helpers";
+import {
+  adminHeaders,
+  APP,
+  eventually,
+  getRuntime,
+  operators,
+  seedStore,
+  Shopper,
+  TEST_ENV,
+} from "./helpers";
 
 jest.setTimeout(45_000);
 
@@ -42,6 +51,27 @@ medusaIntegrationTestRunner({
         validateStatus: () => true,
       });
       expect(status).toBe(400);
+    });
+
+    it("creates the operator of a deployment once, who can sign in", async () => {
+      const container = getContainer();
+      const { createOperator } = operators();
+      const operator = { email: "first@example.com", password: "a long password" };
+      await expect(createOperator(container, { ...operator, password: "short" })).rejects.toThrow(
+        "at least 12 characters",
+      );
+      expect(await createOperator(container, operator)).toBe(true);
+      expect(await createOperator(container, { ...operator, password: "another password" })).toBe(
+        false,
+      );
+      const signIn = await api.post("/auth/user/emailpass", operator);
+      expect(signIn.data.token).toBeTruthy();
+      const other = await api.post(
+        "/auth/user/emailpass",
+        { ...operator, password: "another password" },
+        { validateStatus: () => true },
+      );
+      expect(other.status).toBe(401);
     });
 
     it("emails a forgotten password link to operators only", async () => {
@@ -109,7 +139,7 @@ medusaIntegrationTestRunner({
     it("checks the signature of a supplier callback, then processes it once", async () => {
       const { supply, eventStore } = getRuntime(getContainer());
       const { sandbox } = globalThis as unknown as {
-        sandbox: import("@moduler/supplier-testkit").SandboxSupplierAdapter;
+        sandbox: import("@modulerjs/supplier-testkit").SandboxSupplierAdapter;
       };
       const order = await shopper.buy([{ sku: "MUG", quantity: 1 }]);
       await getRuntime(getContainer()).lifecycle.captureAndRoute(order.id);

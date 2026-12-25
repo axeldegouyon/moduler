@@ -23,6 +23,7 @@ PostgreSQL, the database Medusa runs on.
 | `supplier_shipping_method` | A shipping method offered by a supplier |
 | `shipping_rate` | The price of a shipping method for one country and weight range, copied daily from the supplier |
 | `supplier_order` | The part of an order handed off to one supplier |
+| `unrouted_order` | A placed order that is not at the supplier yet, with its attempts; deleted once it is routed or cancelled |
 | `supplier_order_line` | A supplier product sent for an order line, with its quantity and its cost when ordered; a bundle has one row per component |
 | `order_stage_event` | A stage reached by a supplier order |
 | `shipment` | A parcel of a supplier order |
@@ -140,6 +141,7 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 | `product_safety_info.product_id` is unique | A product has one set of safety information |
 | `price_day` is unique per variant, currency and day | The lowest prior price is read from one amount per day |
 | `supplier.adapter_key` is unique | Orders placed with a former supplier keep pointing to it |
+| `unrouted_order` is written with the order | A paid order is never forgotten, even after a crash |
 | `supplier_order.idempotency_key` is unique | A retry never creates a second supplier order |
 | `supplier_order_line` is unique per supplier order, order line and supplier product, and `withdrawal_statement_line` per statement and order line | A line is never sent or withdrawn twice |
 | The id of a subscription comes from its order line | Two deliveries of the same order event create one subscription |

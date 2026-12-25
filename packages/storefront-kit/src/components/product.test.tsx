@@ -70,7 +70,7 @@ describe("the buy area", () => {
     await open();
     expect(screen.getByText("€20.00")).toBeDefined();
     expect(screen.getByText("€25.00").tagName).toBe("S");
-    expect(screen.getByText("Save 20 %")).toBeDefined();
+    expect(screen.getByText("Save 20%")).toBeDefined();
     expect(screen.getByText("Lowest price of the last 30 days: €19.00")).toBeDefined();
   });
 

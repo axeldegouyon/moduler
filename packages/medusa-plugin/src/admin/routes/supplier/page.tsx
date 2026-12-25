@@ -3,13 +3,13 @@ import { BuildingStorefront } from "@medusajs/icons";
 import { Button, Switch, Text } from "@medusajs/ui";
 import { useId, useState } from "react";
 import { api, useAction, useApi } from "../../lib/api";
-import { dateTime, money } from "../../lib/format";
 import {
   PortalDetails,
   Progress,
   SupplierOrderActions,
   type SupplierOrderRow,
 } from "../../lib/supplier-order";
+import { useText } from "../../lib/text";
 import { DataTable, FormDrawer, Pager, Panel, Ready } from "../../lib/ui";
 
 const LIMIT = 50;
@@ -38,6 +38,7 @@ interface SupplierAnswer {
 
 /** Supplier orders, first those that wait for an operator. */
 function Orders() {
+  const { t, dateTime } = useText();
   const [isQueue, setQueue] = useState(true);
   const [offset, setOffset] = useState(0);
   const orders = useApi<{ supplier_orders: SupplierOrderRow[]; count: number }>(
@@ -46,10 +47,10 @@ function Orders() {
   const switchId = useId();
   return (
     <Panel
-      title="Supplier orders"
+      title={t("supplierPage.orders")}
       actions={
         <>
-          <label htmlFor={switchId}>Only orders to place by hand</label>
+          <label htmlFor={switchId}>{t("supplierPage.onlyQueue")}</label>
           <Switch
             id={switchId}
             checked={isQueue}
@@ -66,22 +67,22 @@ function Orders() {
           <>
             <DataTable
               rows={supplier_orders}
-              empty={isQueue ? "No order waits for you." : "No supplier order yet."}
+              empty={isQueue ? t("supplierPage.emptyQueue") : t("supplierPage.noOrders")}
               columns={[
                 {
-                  label: "Order",
+                  label: t("common.order"),
                   cell: (row) => (
                     <a href={`/app/orders/${row.order_id}`} className="underline">
                       #{row.order_number}
                     </a>
                   ),
                 },
-                { label: "Created", cell: (row) => dateTime(row.created_at) },
-                { label: "Content", cell: (row) => <PortalDetails order={row} /> },
-                { label: "Progress", cell: (row) => <Progress order={row} /> },
-                { label: "Supplier reference", cell: (row) => row.supplier_ref ?? "–" },
+                { label: t("supplierPage.created"), cell: (row) => dateTime(row.created_at) },
+                { label: t("supplierPage.content"), cell: (row) => <PortalDetails order={row} /> },
+                { label: t("orderPage.progress"), cell: (row) => <Progress order={row} /> },
+                { label: t("supplierPage.supplierRef"), cell: (row) => row.supplier_ref ?? "–" },
                 {
-                  label: "Actions",
+                  label: t("common.actions"),
                   cell: (row) => <SupplierOrderActions order={row} onDone={orders.reload} />,
                 },
               ]}
@@ -96,30 +97,43 @@ function Orders() {
 
 /** The supplier's products and shipping methods, with the ways to refresh them. */
 function Catalog() {
+  const { t, dateTime, money } = useText();
   const supplier = useApi<SupplierAnswer>("supplier");
   const { isRunning, run } = useAction(supplier.reload);
   const sync = (what: "rates" | "catalog") => () =>
-    run(() => api("supplier/sync", { method: "POST", body: { what } }), "Up to date");
+    run(() => api("supplier/sync", { method: "POST", body: { what } }), t("supplierPage.synced"));
   return (
     <Panel
-      title={supplier.data?.supplier?.name ?? "Supplier"}
+      title={supplier.data?.supplier?.name ?? t("orderPage.supplier")}
       actions={
         <>
           <Button size="small" variant="secondary" disabled={isRunning} onClick={sync("rates")}>
-            Sync shipping rates
+            {t("supplierPage.syncRates")}
           </Button>
           <Button size="small" variant="secondary" disabled={isRunning} onClick={sync("catalog")}>
-            Sync stock and costs
+            {t("supplierPage.syncStock")}
           </Button>
           <FormDrawer
-            button="Map a product"
-            title="Map a variant to a supplier product"
+            button={t("supplierPage.map")}
+            title={t("supplierPage.mapTitle")}
             fields={[
-              { name: "sku", label: "SKU in the store" },
-              { name: "supplier_sku", label: "Supplier's SKU" },
-              { name: "unit_cost", label: "Unit cost", type: "number", min: 0, step: "any" },
-              { name: "currency_code", label: "Currency", value: "eur" },
-              { name: "stock", label: "Stock", type: "number", min: 0, required: false },
+              { name: "sku", label: t("supplierPage.sku") },
+              { name: "supplier_sku", label: t("supplierPage.supplierSku") },
+              {
+                name: "unit_cost",
+                label: t("supplierPage.unitCost"),
+                type: "number",
+                min: 0,
+                step: "any",
+              },
+              { name: "currency_code", label: t("common.currency"), value: "eur" },
+              {
+                name: "stock",
+                label: t("supplierPage.stock"),
+                type: "number",
+                min: 0,
+                required: false,
+              },
             ]}
             onSubmit={(values) =>
               run(
@@ -128,15 +142,15 @@ function Catalog() {
                     method: "POST",
                     body: { products: [{ ...values, stock: values.stock ?? null }] },
                   }),
-                "Product mapped",
+                t("supplierPage.mapped"),
               )
             }
           />
           <FormDrawer
-            button="Import a CSV"
-            title="Import supplier products"
-            description={`Columns: ${COLUMNS}. Nothing is saved if a line is wrong.`}
-            fields={[{ name: "file", label: "File", type: "file" }]}
+            button={t("supplierPage.import")}
+            title={t("supplierPage.importTitle")}
+            description={t("supplierPage.importText", { columns: COLUMNS })}
+            fields={[{ name: "file", label: t("common.file"), type: "file" }]}
             onSubmit={(_values, form) =>
               run(async () => {
                 const file = new FormData(form).get("file") as File;
@@ -144,7 +158,7 @@ function Catalog() {
                   method: "POST",
                   body: { csv: await file.text() },
                 });
-              }, "Products imported")
+              }, t("supplierPage.imported"))
             }
           />
         </>
@@ -155,23 +169,32 @@ function Catalog() {
           <>
             <DataTable
               rows={found?.products ?? []}
-              empty="No product is mapped yet."
+              empty={t("supplierPage.noProducts")}
               columns={[
-                { label: "Supplier SKU", cell: (row) => row.supplier_sku },
-                { label: "Unit cost", cell: (row) => money(row.unit_cost, row.currency_code) },
-                { label: "Stock", cell: (row) => row.stock_qty ?? "Not followed" },
-                { label: "Updated", cell: (row) => dateTime(row.synced_at) },
+                { label: t("supplierPage.supplierSku"), cell: (row) => row.supplier_sku },
+                {
+                  label: t("supplierPage.unitCost"),
+                  cell: (row) => money(row.unit_cost, row.currency_code),
+                },
+                {
+                  label: t("supplierPage.stock"),
+                  cell: (row) => row.stock_qty ?? t("supplierPage.noStock"),
+                },
+                { label: t("common.updated"), cell: (row) => dateTime(row.synced_at) },
               ]}
             />
             <DataTable
               rows={found?.shipping_methods ?? []}
-              empty="No shipping method yet: sync the rates."
+              empty={t("supplierPage.noMethods")}
               columns={[
-                { label: "Shipping method", cell: (row) => row.name },
-                { label: "Code", cell: (row) => row.supplier_code },
-                { label: "Offered", cell: (row) => (row.is_active ? "Yes" : "No") },
-                { label: "Rates", cell: (row) => row.rates.length },
-                { label: "Updated", cell: (row) => dateTime(row.rates[0]?.synced_at) },
+                { label: t("supplierPage.method"), cell: (row) => row.name },
+                { label: t("supplierPage.code"), cell: (row) => row.supplier_code },
+                {
+                  label: t("supplierPage.offered"),
+                  cell: (row) => (row.is_active ? t("common.yes") : t("common.no")),
+                },
+                { label: t("supplierPage.rates"), cell: (row) => row.rates.length },
+                { label: t("common.updated"), cell: (row) => dateTime(row.rates[0]?.synced_at) },
               ]}
             />
           </>
@@ -183,15 +206,18 @@ function Catalog() {
 
 /** Orders sent to the supplier, and its catalog. */
 export default function SupplierPage() {
+  const { t } = useText();
   return (
     <div className="flex flex-col gap-3">
-      <Text className="text-ui-fg-subtle">
-        Orders go to the supplier by themselves. Those it refused wait here for you.
-      </Text>
+      <Text className="text-ui-fg-subtle">{t("supplierPage.intro")}</Text>
       <Orders />
       <Catalog />
     </div>
   );
 }
 
-export const config = defineRouteConfig({ label: "Store operations", icon: BuildingStorefront });
+export const config = defineRouteConfig({
+  label: "menu.supplier",
+  translationNs: "moduler",
+  icon: BuildingStorefront,
+});

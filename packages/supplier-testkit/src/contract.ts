@@ -5,7 +5,7 @@ import {
   FULFILMENT_STAGES,
   type SupplierGateway,
   type SupplierOrderRequest,
-} from "@moduler/config";
+} from "@modulerjs/config";
 
 export interface SignedCallback {
   rawBody: string;

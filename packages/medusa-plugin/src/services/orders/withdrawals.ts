@@ -120,10 +120,7 @@ export class Withdrawals {
       handled = false;
     }
     if (handled) return;
-    await alerts.raise({
-      title: "A withdrawal needs an operator",
-      description: `Order ${order.number}: settle the withdrawal and refund it within 14 days`,
-    });
+    await alerts.raise("withdrawalToSettle", { number: order.number });
   }
 
   /** @param token A signed token. @returns Its order, or null. */

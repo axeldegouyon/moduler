@@ -12,16 +12,18 @@ Each store has one supplier in v1, connected exclusively through an API (officia
 
 ## Status of v1
 
-US-01 to US-44 are built, except for what this table says. Automated tests cover the acceptance criteria that do not need an account at a third party.
+US-01 to US-48 are built, except for what this table says. Automated tests cover the acceptance criteria that do not need an account at a third party.
 
 | Story | What remains |
 |---|---|
-| US-01 | Publish the packages to the private registry, and time a first store with Stripe's test mode |
+| US-01 | Publish the packages on npm, and time a first store with Stripe's test mode |
 | US-12, US-40, US-44 | Try them with test accounts at Stripe and PayPal: they are tested against simulated answers |
-| US-13, US-30 | Check Meta's test events with a real Pixel |
+| US-13, US-30, US-46 | Check the events of a real Pixel and of a real Google Ads account |
 | US-25 | Connect an email provider and publish SPF, DKIM and DMARC for each store |
 | US-38 | Try a local method such as Bancontact in Stripe's test mode |
 | US-42 | Write a first real supplier adapter, in a store's project: only the sandbox and the manual queue exist |
+| US-45 | Have a native speaker review French, Spanish and German; add the other languages |
+| US-47 | Try the automatic update from GitHub on a real server |
 | US-43 | Activate PayPal Payouts and Stripe Connect, then try a payout in test mode |
 
 To confirm with counsel: how long a consent proof is kept (US-10), the withdrawal wording of each country (US-32), and the subscription rules of each market (US-44).
@@ -34,20 +36,20 @@ As a store developer, I want Moduler as two versioned packages plus a starter st
 
 **Acceptance criteria**
 
-- Given the Moduler monorepo, when a release is tagged, then `@moduler/medusa-plugin` and `@moduler/storefront-kit` are published to a private npm registry with a semantic version and changelog.
+- Given the Moduler monorepo, when a release is tagged, then `@modulerjs/medusa-plugin` and `@modulerjs/storefront-kit` are published on npm by a trusted workflow, without any token, with a semantic version and changelog.
 - Given the starter, when a developer creates a store from it, adds config and seed data and runs it, then a paid test order (Stripe test mode) completes in under one working day with no change inside Moduler packages.
 - Given the starter storefront, then its views form a complete, neutral default theme (home, category, product, bundle landing, cart, checkout, order confirmation, order status, account, withdrawal, legal pages) built only from kit components and one design-tokens file (colours, type, spacing, radius), meeting WCAG 2.2 AA and the US-08 performance budget, so that a new store starts by replacing tokens, copy and images rather than writing views from scratch.
 - Given any change to Moduler packages, when CI runs, then a brand-neutrality check fails the build on any store name, domain, colour or copy listed in a deny-list, and lint, type check, unit and contract tests pass.
 
-- Moduler ships as versioned packages (`@moduler/medusa-plugin`, `@moduler/storefront-kit`) plus a starter store repo.
+- Moduler ships as versioned packages (`@modulerjs/medusa-plugin`, `@modulerjs/storefront-kit`) plus a starter store repo.
 - Moduler is built on Medusa's extension points and never forks Medusa core. Upstream contributions cover bugs, generic hooks and standalone packages.
 - TypeScript everywhere, with the same frontend split as Medusa: React + Vite for the admin extensions (US-33), Next.js for the storefront kit and store views (US-08).
 - One isolated stack per store: own backend, database, Stripe account, email, marketing and analytics tools. An instance never serves several stores. Brands stay isolated in customers, GDPR controller, admin and payouts.
 
 | | |
 |---|---|
-| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas, ports to suppliers, emails, marketing and events), `packages/payment-paypal` (US-12), `packages/supplier-testkit` (US-16); the starter is its own repository, `moduler-web-template`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, and the tools the store chooses: Dittofeed lite, Umami, uptime checks, backups) behind Caddy with TLS; nightly off-server backup of the Postgres databases and uploaded files with a monthly restore test; uptime alerts. ClickHouse, which only holds Dittofeed's event history, is not backed up. |
-| Security | No secrets in any repo; only `.env.example` committed; registry token scoped read-only in store CI. |
+| Technical | Monorepo with `packages/medusa-plugin`, `packages/storefront-kit`, `packages/config` (config and event schemas, ports to suppliers, emails, marketing and events), `packages/integration-*` (US-46), `packages/supplier-testkit` (US-16); the starter is its own repository, `moduler-web-template`; Changesets for versions; Medusa plugin build (`.medusa/server`); store repos pin versions and use Renovate to propose upgrades. Deployment: one Docker Compose stack per store (Medusa, storefront, Postgres, Redis, and the tools the store chooses: Dittofeed lite, Umami, uptime checks, backups) behind Caddy with TLS; nightly off-server backup of the Postgres databases and uploaded files with a monthly restore test; uptime alerts. ClickHouse, which only holds Dittofeed's event history, is not backed up. |
+| Security | No secrets in any repo; only `.env.example` committed; npm trusts one workflow and one approved environment, so there is no registry token to leak. |
 | Priority | Must |
 | Depends on | – |
 
@@ -59,7 +61,7 @@ As a store developer, I want one typed config file per store, validated at boot,
 
 - Given a store config with a missing required value (store name, default region, Stripe key, supplier adapter), when the backend or storefront boots, then it stops with a message naming the missing key.
 - Given a `STORE_…` environment variable, then it wins over the same key of the config file, so that what differs between stores can change in `.env` or Docker without a new build.
-- Given config, then it holds store identity (name, domain, support email, legal entity), regions, currencies, locales, free-shipping threshold, enabled payment methods, supplier, email, marketing and analytics adapters, retention periods and feature flags (e.g. `metaCapi`, `reviews`).
+- Given config, then it holds store identity (name, domain, support email, legal entity), regions, currencies, locales, free-shipping threshold, enabled payment methods, supplier, email, marketing and analytics adapters, retention periods and feature flags (e.g. `reviews`, `affiliates`).
 
 | | |
 |---|---|
@@ -92,6 +94,7 @@ As an operator, I want structured logs, error tracking and alerts, so that a fai
 **Acceptance criteria**
 
 - Given a supplier order or outbox event that fails its last retry, then the operator is alerted with the order number.
+- Given a problem that lasts, then the operator is alerted once, then once a day until it is solved; a scheduled run that was skipped never hides it.
 - Given any log line, then it contains no email, phone, address or payment data.
 
 | | |
@@ -113,25 +116,27 @@ As a shopper, I want prices in my currency with VAT included, in my language, so
 
 | | |
 |---|---|
-| Technical | Medusa regions and tax regions seeded from config; the country chooses the region, and a locale such as `fr-BE` its market; i18n in the kit; interface texts, pages and product translations live in the store repo. Products, categories and options are translated through Medusa's Translation Module; a text without a translation shows in the default language. |
+| Technical | Medusa regions and tax regions seeded from config; the country chooses the region, and a locale such as `fr-BE` its market; the texts of Moduler are in `@modulerjs/languages` (US-45), pages in the store repo, product translations in the database. Products, categories and options are translated through Medusa's Translation Module; a text without a translation shows in the default language. |
 | Security | None specific. |
 | Priority | Must |
 | Depends on | US-02 |
 
 ### US-06 – Catalog seeding, import and bundles
 
-As a store developer, I want to load products, variants, prices, categories and bundles from a seed file, so that a store's catalog is versioned and reproducible.
+As a store developer, I want to load products, variants, prices, categories and bundles from a catalog file, so that a store's catalog is reproducible, without being in the store's code.
 
 **Acceptance criteria**
 
-- Given a seed file (JSON or CSV), when the import runs twice, then the catalog is identical (idempotent by handle and SKU).
+- Given a catalog file with its pictures, when the import runs twice, then the catalog is identical (idempotent by handle and SKU).
+- Given a deployment, then the store config is applied and no product changes.
+- Given a store that already has products, then the sample products are refused.
 - Given a bundle, then it lists component variants and quantities, its price is set explicitly, and stock is reserved for each component.
-- Given quantity price tiers in the seed (e.g. 1, 2, 3+), then they are stored as Medusa prices with minimum quantities and the cart applies them without a coupon ("buy more, save more").
+- Given quantity price tiers in the file (e.g. 1, 2, 3+), then they are stored as Medusa prices with minimum quantities and the cart applies them without a coupon ("buy more, save more").
 - Given product attributes defined by the store (e.g. a cosmetics store's ingredient list), then they are stored as typed product attributes without a Moduler code change.
 
 | | |
 |---|---|
-| Technical | Medusa products, variants, categories, inventory kits for bundles; store-defined attribute definitions in seed data. |
+| Technical | Medusa products, variants, categories, inventory kits for bundles; store-defined attribute definitions in the file. Three commands of the starter: `configure`, `import` and `demo`. Pictures go through Medusa's file module, once per content. |
 | Security | None specific. |
 | Priority | Must |
 | Depends on | US-05 |
@@ -196,7 +201,8 @@ As a visitor, I want to refuse tracking as easily as I accept it, so that my pri
 
 **Acceptance criteria**
 
-- Given the banner, then "Refuse" is as visible as "Accept", purposes are `analytics`, `marketing`, and nothing but Umami loads before a choice.
+- Given the banner, then "Refuse" is as visible as "Accept", purposes are `analytics`, `marketing`, and nothing but Umami without its replays loads before a choice.
+- Given a store whose tools need no consent, then no banner is shown; given one purpose only, then the visitor is asked for that one.
 - Given a choice, then a `consent_record` is stored with purpose, policy version and pseudonymous id, and the choice is asked again after 6 months.
 - Given the server receives an event, then it can check consent for the visitor or customer before any consent-gated sink sends it.
 
@@ -241,7 +247,7 @@ Stripe (Medusa's official provider) and PayPal (Moduler's own provider package) 
 
 | | |
 |---|---|
-| Technical | Official Medusa Stripe provider with automatic payment methods and `paymentMethodConfiguration`; `@moduler/payment-paypal`, a Medusa payment module provider on PayPal's REST Orders API (create, authorize, capture, refund, webhooks), with PayPal's JS SDK buttons in the kit; providers enabled per region from `paymentProviders`; money is held at checkout and captured once the order exists; one webhook route per provider; 3-D Secure by Stripe. |
+| Technical | Official Medusa Stripe provider with automatic payment methods and `paymentMethodConfiguration`; `@modulerjs/integration-payment-paypal`, a Medusa payment module provider on PayPal's REST Orders API (create, authorize, capture, refund, webhooks), with PayPal's JS SDK buttons in the same package; providers enabled per region from `paymentProviders`; money is held at checkout and captured once the order exists; one webhook route per provider; 3-D Secure by Stripe. |
 | Security | Card data never touches our servers (Stripe Elements, PayPal window); webhook signatures verified (Stripe signature, PayPal webhook verification); provider secrets only in the backend environment. |
 | Priority | Must |
 | Depends on | US-11 |
@@ -262,7 +268,7 @@ One event schema, emitted once and fanned out by consent. The outbox makes deliv
 
 | | |
 |---|---|
-| Technical | `event_outbox` table, `EventDispatcher` run every minute, `EventSink` port in `@moduler/config`, `ConsentGuardSink` decorator; `order.placed` is written in a step of Medusa's cart completion, undone if it fails; browser events from the kit's `track()` go through the storefront's route to the same pipeline, with marketing consent only. |
+| Technical | `event_outbox` table, `EventDispatcher` run every minute, `EventSink` port in `@modulerjs/config`, `ConsentGuardSink` decorator; `order.placed` is written in a step of Medusa's cart completion, undone if it fails; browser events from the kit's `track()` go through the storefront's route to the same pipeline, with marketing consent only. |
 | Security | Event schema versioned; allow-listed properties per event. |
 | Priority | Must |
 | Depends on | US-01, US-10 |
@@ -283,7 +289,7 @@ Each store has one supplier in v1. Only suppliers with an order API (official or
 
 | | |
 |---|---|
-| Technical | Only suppliers with an order API are integrated; the port is in `@moduler/config`: placeOrder, cancelOrder, getOrderSnapshot, createReturn, fetchCatalog, listShippingMethods, fetchShippingRates, verifyCallback, capabilities; `SupplierGatewayRegistry` factory; a Medusa fulfillment module provider exposes the shipping methods and prices (US-18), and `OrderRouting` hands the order off. |
+| Technical | Only suppliers with an order API are integrated; the port is in `@modulerjs/config`: placeOrder, cancelOrder, getOrderSnapshot, createReturn, fetchCatalog, listShippingMethods, fetchShippingRates, verifyCallback, capabilities; `SupplierGatewayRegistry` factory; a Medusa fulfillment module provider exposes the shipping methods and prices (US-18), and `OrderRouting` hands the order off. |
 | Security | Supplier credentials in the secret store; adapters receive only fulfilment fields. |
 | Priority | Must |
 | Depends on | US-02 |
@@ -319,7 +325,7 @@ As a store developer, I want a contract test suite for the supplier port and a s
 
 | | |
 |---|---|
-| Technical | Package `@moduler/supplier-testkit` (contract suite + sandbox adapter); the starter store uses the sandbox adapter by default. Real supplier adapters are separate packages built in each store's project. |
+| Technical | Package `@modulerjs/supplier-testkit` (contract suite + sandbox adapter); the starter store uses the sandbox adapter by default. Real supplier adapters are separate packages built in each store's project. |
 | Security | Sandbox uses generated data only; fixtures must be stripped of personal data. |
 | Priority | Must |
 | Depends on | US-14 |
@@ -333,11 +339,12 @@ As the platform, I want each paid order sent to the supplier through the gateway
 - Given a captured payment, then exactly one `supplier_order` is created with status PENDING and a unique idempotency key.
 - Given the hand-off status (PENDING→SUBMITTED, PENDING→IN_MANUAL_QUEUE, any→CANCELLED by rule), then any other transition is rejected.
 - Given a supplier order is accepted, then its fulfilment stage starts at RECEIVED; the stage only moves forward (RECEIVED→PREPARING→SHIPPED→DELIVERED, or CANCELLED before SHIPPED), and HOLD is a flag beside the stage, never a stage the customer sees.
+- Given a paid order that cannot be routed (a variant without a supplier SKU, a refused capture, a restart), then it is tried again until it is routed or cancelled, and the operator is alerted at most once a day.
 - Given 3 failed attempts, then the order falls back to the manual queue and the operator is alerted.
 
 | | |
 |---|---|
-| Technical | `OrderRouting` service, safe to repeat: the supplier order and its idempotency key exist before the call, and a job retries every 5 minutes; variant-to-supplier-SKU mapping (US-36). |
+| Technical | `OrderRouting` service, safe to repeat: the supplier order and its idempotency key exist before the call, and an order waits in `unrouted_order` from its creation until it is routed or cancelled, however long that takes; a job retries every 5 minutes, then at least once an hour; variant-to-supplier-SKU mapping (US-36). |
 | Security | Full payloads never logged. |
 | Priority | Must |
 | Depends on | US-12, US-14, US-15 |
@@ -463,11 +470,11 @@ As the marketing system, I want customer profiles and commerce events, so that j
 - Given an unsubscribe in the marketing tool or an opt-out on the store, then both sides agree within 1 hour.
 - Given a store that uses another marketing tool, then it installs an adapter and names it in its config, without a change in Moduler.
 
-Dittofeed is the built-in tool. It is self-hosted (lite stack: Postgres + ClickHouse) in each store's own stack; an instance is never shared between stores.
+Dittofeed is the first integration. It is self-hosted (lite stack: Postgres + ClickHouse) in each store's own stack; an instance is never shared between stores.
 
 | | |
 |---|---|
-| Technical | `MarketingGateway` port in `@moduler/config`, chosen by `marketing.adapterKey`; `MarketingSink` (implements `EventSink`) sends the events through it; `DittofeedMarketing` is the built-in adapter; one Dittofeed instance per store; write key per store in env. |
+| Technical | `MarketingGateway` port in `@modulerjs/config`, chosen by `marketing.adapterKey`; `MarketingSink` (implements `EventSink`) sends the events through it; `DittofeedMarketing` is the first adapter (US-46); one Dittofeed instance per store; write key per store in env. |
 | Security | DPA with the marketing tool's host; minimal traits; no payment data. |
 | Priority | Must |
 | Depends on | US-13 |
@@ -484,7 +491,7 @@ As a customer, I want order confirmation, shipping, delivery and refund emails, 
 
 | | |
 |---|---|
-| Technical | Emails about orders are a sink of the event pipeline (US-13); the others go through a Medusa notification provider; both call the `TransactionalMailer` port, chosen by `email.adapterKey`. Built in: `SmtpMailer` and `DittofeedMailer`. Neutral defaults in English and French; `setupIntegrations` creates them in Dittofeed and never replaces the store's own. Email provider (e.g. Amazon SES or Resend, EU region) behind SMTP or configured in Dittofeed. |
+| Technical | Emails about orders are a sink of the event pipeline (US-13); the others go through a Medusa notification provider; both call the `TransactionalMailer` port, chosen by `email.adapterKey`. First integrations: `SmtpMailer` and `DittofeedMailer` (US-46). Neutral defaults in English and French; `setupIntegrations` creates them in Dittofeed and never replaces the store's own. Email provider (e.g. Amazon SES or Resend, EU region) behind SMTP or configured in Dittofeed. |
 | Security | SPF, DKIM and DMARC on the store domain; no marketing content in transactional emails. |
 | Priority | Must |
 | Depends on | US-19, US-24 |
@@ -526,7 +533,7 @@ Umami covers web analytics: cookieless measurement plus funnels, journeys, reven
 
 | | |
 |---|---|
-| Technical | `Tracker` port in the kit, chosen by `analytics.adapterKey`; Umami is the built-in one, self-hosted, with a website id per store in config. |
+| Technical | `Tracker` port in `@modulerjs/config/browser`, chosen by `analytics.adapterKeys`; Umami is an integration (US-46), self-hosted, with a website id per store in config. |
 | Security | No PII in properties. |
 | Priority | Must |
 | Depends on | US-08 |
@@ -575,11 +582,11 @@ As an operator, I want Meta to receive purchases from the server as well as the 
 
 - Given marketing consent, then the Pixel fires `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase` with an `event_id`, and CAPI sends the same events with the same `event_id`.
 - Given no consent, then neither Pixel nor CAPI sends anything.
-- Given the store flag `metaCapi = false`, then nothing loads.
+- Given a store that does not name `meta` in `analytics.adapterKeys`, then nothing loads.
 
 | | |
 |---|---|
-| Technical | `MetaCapiSink` behind `ConsentGuardSink`; hashed email and phone per Meta spec. |
+| Technical | `MetaSink` and `MetaPixel` in `@modulerjs/integration-analytics-meta`, behind `ConsentGuardSink`; hashed email and phone per Meta spec. |
 | Security | Access token in env; category-sensitive data (e.g. health or skin answers a store collects) never sent. |
 | Priority | Must |
 | Depends on | US-10, US-13 |
@@ -600,7 +607,7 @@ As a store developer, I want unstyled, tested components for the proven conversi
 
 | | |
 |---|---|
-| Technical | React server and client components with no styling opinion; store views compose them; Storybook in the kit; a quiz component is not in Moduler (a store builds it in its views if it truly helps the choice). |
+| Technical | React server and client components with no styling opinion; store views compose them; a quiz component is not in Moduler (a store builds it in its views if it truly helps the choice). |
 | Security | No third-party widget loads before consent; email capture is rate-limited. |
 | Priority | Must |
 | Depends on | US-08, US-18, US-28 |
@@ -659,7 +666,7 @@ The admin is Medusa's dashboard plus Moduler's extensions, so upgrades come with
 
 | | |
 |---|---|
-| Technical | Medusa admin dashboard (React + Vite); Moduler extensions are React + TypeScript components bundled by Medusa's Vite build, with no Next.js: admin widgets (injected into Medusa pages) and admin routes (new pages) shipped in `@moduler/medusa-plugin`; Moduler adds no separate admin app. |
+| Technical | Medusa admin dashboard (React + Vite); Moduler extensions are React + TypeScript components bundled by Medusa's Vite build, with no Next.js: admin widgets (injected into Medusa pages) and admin routes (new pages) shipped in `@modulerjs/medusa-plugin`; Moduler adds no separate admin app. |
 | Security | Admin users only, second factor required (US-03); admin API routes check the authenticated admin user; personal data shown only where the task needs it. |
 | Priority | Must |
 | Depends on | US-03 |
@@ -800,11 +807,11 @@ As an operator, I want to send chosen commerce events to any HTTPS endpoint, so 
 - Given the admin, then the operator sees each endpoint's delivery log (status, attempts, response code), can resend a failed delivery, send a test event and rotate the secret.
 - Given a payload, then it holds only the event's allow-listed properties; an endpoint gets email and name only when its event type needs them and its purpose allows it.
 
-One generic, signed webhook sink on the event pipeline serves every external CRM or tool. Dittofeed is the built-in marketing tool.
+One generic, signed webhook sink on the event pipeline serves every external CRM or tool. Dittofeed is the marketing tool Moduler has an integration for.
 
 | | |
 |---|---|
-| Technical | `OutgoingWebhookSink` implements `EventSink` and reuses the outbox, `event_delivery` and dispatcher (US-13); `webhook_endpoint` table; secrets encrypted at rest. Dittofeed stays the built-in marketing tool (US-24); webhooks serve any other tool. |
+| Technical | `OutgoingWebhookSink` implements `EventSink` and reuses the outbox, `event_delivery` and dispatcher (US-13); `webhook_endpoint` table; secrets encrypted at rest. Dittofeed has its integration (US-24); webhooks serve any other tool. |
 | Security | HTTPS only; destinations resolving to private or local addresses are refused (no server-side request forgery); each new endpoint is a new data recipient and is listed in the store's privacy policy; secrets never shown again after creation. |
 | Priority | Should |
 | Depends on | US-10, US-13 |
@@ -843,7 +850,7 @@ One `AffiliatePayoutGateway` interface has two implementations, PayPal Payouts a
 
 | | |
 |---|---|
-| Technical | `AffiliatePayoutGateway` port (onboard, send, getStatus, verifyWebhook) with `PayPalPayoutsGateway` (batch payouts, through the client of `@moduler/payment-paypal`) and `StripeConnectGateway` (connected accounts and transfers); `affiliate_payout` table; `AffiliatePayouts` service and scheduled jobs; provider webhooks through the `inbound_webhook` inbox (US-19); providers enabled in store config. PayPal Payouts and Stripe Connect must each be activated on the store's own account. |
+| Technical | `AffiliatePayoutGateway` port (onboard, send, getStatus, verifyWebhook) with `PayPalPayoutsGateway` (batch payouts, through the client of `@modulerjs/integration-payment-paypal`) and `StripeConnectGateway` (connected accounts and transfers); `affiliate_payout` table; `AffiliatePayouts` service and scheduled jobs; provider webhooks through the `inbound_webhook` inbox (US-19); providers enabled in store config. PayPal Payouts and Stripe Connect must each be activated on the store's own account. |
 | Security | No bank or identity data in Moduler: only the PayPal email or Stripe account id is stored, and Stripe runs its own identity checks; portal sign-in by magic link, and an affiliate sees only their own data; changing the payout method needs a new sign-in and is notified by email; webhook signatures verified; who approved each run is recorded. |
 | Priority | Could |
 | Depends on | US-34 |
@@ -872,3 +879,82 @@ Moduler owns the schedule and creates a Medusa order at each renewal, charging t
 | Security | Card data stays at Stripe; the mandate (text, version, date) is stored as proof; endpoints check the subscription belongs to the signed-in customer; email links never change or cancel without a valid signed token or sign-in; renewal notice and online cancellation rules for each market to confirm with counsel. |
 | Priority | Could |
 | Depends on | US-12, US-17, US-25, US-40 |
+
+### US-45 – Languages
+
+As a shopper or an operator, I want every text of the store in my language, so that I understand what I buy, sign and manage.
+
+**Acceptance criteria**
+
+- Given a language of the store, then the interface, the emails and the operators' screens are written in it, with its plural forms and its way of writing dates and amounts.
+- Given a visitor who chooses a language, when they come back, then the store opens in it.
+- Given a language whose script goes from right to left, then the page is laid out from right to left.
+- Given a language where a text, a value or a plural form is missing, when the tests run, then they fail and name it.
+- Given the online withdrawal and order buttons, then they carry the words of the law in that language.
+
+| | |
+|---|---|
+| Technical | `@modulerjs/languages`, one folder per language, with separate entry points for the interface, emails and admin, so that a browser loads only one language of what it shows. Plural forms through `Intl.PluralRules`. English, French, Spanish and German first; then Italian, Portuguese, Simplified Chinese, Japanese, Arabic, Russian, Dutch, Korean, Turkish, Polish, Hindi, Swedish, Indonesian, Thai, Vietnamese and Ukrainian. |
+| Security | Values in email texts are escaped; the language cookie holds a language and nothing about the person. |
+| Priority | Must |
+| Depends on | US-05, US-25, US-33 |
+
+### US-46 – Integrations
+
+As a store developer, I want each outside service in its own package, so that my store installs only what it uses and I can add a service without changing Moduler.
+
+**Acceptance criteria**
+
+- Given an integration that the store lists, then its settings are part of the config, checked at start, and each one has a `STORE_…` variable.
+- Given an integration that the config does not name, then it is not started, its secrets are not required and its addresses stay blocked.
+- Given an integration that the config names and the store did not install, then the backend does not start and says which ones are installed.
+- Given several analytics tools, then they run together, and each one gets the same event id.
+- Given Google Ads, then its tag loads only after marketing consent, states that consent to Google, and counts each purchase once with its value.
+- Given a service of the store's own, then its developer adds it with files of the store only.
+
+| | |
+|---|---|
+| Technical | `defineIntegration` in `@modulerjs/config`; one package per service with the entries `.`, `./server` and `./browser`. First ones: SMTP and Dittofeed (email), Dittofeed (marketing), Umami, Meta and Google Ads (analytics), PayPal (payment). |
+| Security | Secrets are named in the config and read by the backend only; `forBrowser` lists what the browser sees; the security policy allows only the addresses of the integrations in use; consent is enforced by Moduler. |
+| Priority | Must |
+| Depends on | US-01, US-10, US-12, US-13, US-25 |
+
+### US-47 – Deployment
+
+As an operator, I want one command to open, change and update a store on my server, so that I do not need to know Docker and cannot lose a store by mistake.
+
+**Acceptance criteria**
+
+- Given a server with a `.env`, when the operator deploys, then the store starts with it; the database is kept, or created and filled from a backup or with a first operator.
+- Given a store, when the operator changes its configuration, then only `.env` changes and the data stays.
+- Given a new store, then the command asks for what it needs and starts it, with sample products if wanted.
+- Given a server that already has a store, when a new one is created, then nothing is deleted before a backup is made and the name of the old store is typed.
+- Given environment variables instead of a person, then every choice can be made without a question, and a missing one stops the command before any change.
+- Given an update that fails, then the previous version runs again by itself.
+- Given a change on the main branch, then GitHub tests it, builds its images and updates the server, if the store wants it.
+
+| | |
+|---|---|
+| Technical | `@modulerjs/cli`, without any dependency; `Store` holds the steps, `Stack` the calls to Docker Compose; the backup image does what touches the databases; one release is one commit, which is also the tag of its images. |
+| Security | `.env` and the backups are readable by their owner only; the operator's password is never written nor passed as an argument; no shell reads an answer; the key of GitHub can only send the id of a commit; the server's key is pinned. |
+| Priority | Should |
+| Depends on | US-01, US-05, US-46 |
+
+### US-48 – Cache of the catalog
+
+As an operator, I want the backend to remember the catalog, so that a large store stays fast.
+
+**Acceptance criteria**
+
+- Given the default settings, then the backend keeps nothing.
+- Given the cache turned on, then only products with their displayed prices, categories and regions are kept, for the time the operator sets.
+- Given a cart, a stock level, a payment, an order, a customer or the rights of an operator, then it is never kept.
+- Given a change of a product, a price, a sale, a category, a region or a translation, then the next answer shows it.
+- Given a product that did not exist, when it is published, then its page opens at once.
+
+| | |
+|---|---|
+| Technical | Settings `cache.catalog` and `cache.catalogSeconds`; Medusa's caching module and its flag, with a provider that refuses what is not in a list. |
+| Security | The list is an allow-list: a new kind of data in Medusa stays out of the cache. |
+| Priority | Could |
+| Depends on | US-01 |

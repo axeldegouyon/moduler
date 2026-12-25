@@ -1,4 +1,4 @@
-import type { EventName } from "@moduler/config";
+import type { EventName } from "@modulerjs/config";
 import type EventsModuleService from "../../modules/events/service";
 import type { PublishInput } from "../../modules/events/service";
 import type { SinkRegistry } from "./sink-registry";

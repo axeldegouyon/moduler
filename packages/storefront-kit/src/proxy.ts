@@ -1,10 +1,11 @@
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { type NextRequest, NextResponse } from "next/server";
+import { LOCALE_COOKIE } from "./data/cookies.js";
 import { securityPolicy, type SecurityPolicyOptions } from "./security-policy.js";
 
 /**
- * Build what runs before each page: it sends an address without a language to the visitor's own,
- * for example `/r/anna` to `/fr/r/anna`, and adds the security policy of the store. The app
+ * Build what runs before each page: it sends an address without a language to the one the
+ * visitor chose, or else their browser's, for example `/r/anna` to `/fr/r/anna`, and adds the security policy of the store. The app
  * calls it from its `proxy.ts`.
  *
  * @param config The store config.
@@ -29,7 +30,10 @@ function localeResponse(config: StoreConfig, request: NextRequest): NextResponse
   const { pathname } = request.nextUrl;
   if (config.locales.includes(pathname.split("/")[1]!)) return NextResponse.next();
   const url = request.nextUrl.clone();
-  const locale = pickLocale(config, request.headers.get("accept-language"));
+  const chosen = request.cookies.get(LOCALE_COOKIE)?.value ?? "";
+  const locale = config.locales.includes(chosen)
+    ? chosen
+    : pickLocale(config, request.headers.get("accept-language"));
   url.pathname = `/${locale}${pathname === "/" ? "" : pathname}`;
   return NextResponse.redirect(url);
 }

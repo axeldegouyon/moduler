@@ -1,5 +1,5 @@
 import { model } from "@medusajs/framework/utils";
-import { FULFILMENT_STAGES } from "@moduler/config";
+import { FULFILMENT_STAGES } from "@modulerjs/config";
 import { SupplierOrder } from "./supplier-order";
 
 /** A stage reached by a supplier order. */

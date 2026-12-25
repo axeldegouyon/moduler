@@ -1,6 +1,18 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import catalog from "../app/catalog.json";
-import { APP, eventually, getRuntime, seedStore, Shopper, TEST_ENV } from "./helpers";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  APP,
+  eventually,
+  getRuntime,
+  importCatalogFile,
+  seedStore,
+  setupStore,
+  Shopper,
+  TEST_ENV,
+} from "./helpers";
 
 jest.setTimeout(45_000);
 
@@ -32,6 +44,58 @@ medusaIntegrationTestRunner({
       const report = await seedStore(getContainer(), catalog);
       expect(report).toMatchObject({ created: 0, updated: 3 });
       expect(await read()).toEqual(before);
+    });
+
+    it("applies the config again without touching the products", async () => {
+      const { Modules } = await import("@medusajs/framework/utils");
+      const products = getContainer().resolve(Modules.PRODUCT);
+      const [mug] = await products.listProducts({ handle: "sample-mug" });
+      await products.updateProducts(mug.id, { title: "Edited in the admin" });
+      const { supplierSync } = getRuntime(getContainer());
+      const rates = jest.spyOn(supplierSync, "syncRates").mockRejectedValue(new Error("down"));
+      await setupStore(getContainer());
+      rates.mockRestore();
+      expect((await products.retrieveProduct(mug.id)).title).toBe("Edited in the admin");
+    });
+
+    it("uploads the pictures of a catalog file once, and samples only into an empty store", async () => {
+      const container = getContainer();
+      const folder = await mkdtemp(join(tmpdir(), "catalog-"));
+      await writeFile(join(folder, "mug.png"), Buffer.from("89504e470d0a1a0a", "hex"));
+      const file = join(folder, "catalog.json");
+      const [sample] = catalog.products;
+      const write = (images: string[]) =>
+        writeFile(
+          file,
+          JSON.stringify({
+            products: [
+              {
+                ...sample,
+                handle: "own-mug",
+                categories: [],
+                attributes: {},
+                translations: {},
+                images,
+                variants: [{ sku: "OWN", title: "Own", weightG: 10, prices: { eur: 1 } }],
+              },
+            ],
+          }),
+        );
+      await write(["mug.png"]);
+      expect(await importCatalogFile(container, file, { onlyWhenEmpty: true })).toBeNull();
+      expect(await importCatalogFile(container, file)).toEqual({ created: 1, updated: 0 });
+      const { Modules } = await import("@medusajs/framework/utils");
+      const products = container.resolve(Modules.PRODUCT);
+      const thumbnail = async () =>
+        (await products.listProducts({ handle: "own-mug" }))[0].thumbnail;
+      const first = await thumbnail();
+      expect(first).toMatch(/mug\.png$/);
+      expect(await importCatalogFile(container, file)).toEqual({ created: 0, updated: 1 });
+      expect(await thumbnail()).toBe(first);
+      await write(["missing.png"]);
+      await expect(importCatalogFile(container, file)).rejects.toThrow("missing.png");
+      await write(["../mug.png"]);
+      await expect(importCatalogFile(container, file)).rejects.toThrow("images");
     });
 
     it("shows the catalog in the customer's language, and keeps it on the order", async () => {
@@ -128,6 +192,38 @@ medusaIntegrationTestRunner({
       expect(await eventStore.listEventOutboxes({ name: "order.placed" })).toMatchObject([
         { event_id: placed.data.order.event_id },
       ]);
+    });
+
+    it("never drops a paid order that cannot be routed, and alerts once a day", async () => {
+      const { supply, lifecycle, alerts } = getRuntime(getContainer());
+      const raise = jest.spyOn(alerts, "raise");
+      const [mapping] = await supply.listSupplierProducts({
+        variant_id: await shopper.variantId("MUG"),
+      });
+      await supply.updateSupplierProducts({ id: mapping.id, variant_id: "unmapped" });
+      const order = await shopper.buy([{ sku: "MUG", quantity: 1 }]);
+      const waiting = async () =>
+        (await supply.listUnroutedOrders({ order_id: order.id })) as { attempts: number }[];
+      // The order is tried when it is placed, then when its payment is captured.
+      await eventually(async () => (await waiting())[0]?.attempts === 2);
+
+      const start = Date.now();
+      const later = (hours: number) => new Date(start + hours * 3_600_000);
+      for (const hours of [2, 4, 6]) await lifecycle.recover(later(hours));
+      expect(await waiting()).toMatchObject([{ attempts: 5 }]);
+      expect(raise).toHaveBeenCalledTimes(1);
+      // The next attempt waits, so an order is not tried at every run of the job.
+      await lifecycle.recover(later(6.5));
+      expect(await waiting()).toMatchObject([{ attempts: 5 }]);
+      await lifecycle.recover(later(30));
+      expect(raise).toHaveBeenCalledTimes(2);
+
+      await supply.updateSupplierProducts({ id: mapping.id, variant_id: mapping.variant_id });
+      await lifecycle.recover(later(24 * 30));
+      expect(await waiting()).toEqual([]);
+      const [routed] = await supply.listSupplierOrders({ order_id: order.id });
+      expect(routed.handoff_status).toBe("SUBMITTED");
+      raise.mockRestore();
     });
 
     it("follows the supplier until delivery", async () => {

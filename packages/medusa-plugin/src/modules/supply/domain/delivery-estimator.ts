@@ -1,4 +1,4 @@
-import type { DayRange } from "@moduler/config";
+import type { DayRange } from "@modulerjs/config";
 
 export interface DateRange {
   /** ISO dates, without a time. */

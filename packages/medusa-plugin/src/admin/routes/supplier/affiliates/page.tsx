@@ -2,7 +2,8 @@ import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Button, Checkbox, Text } from "@medusajs/ui";
 import { useState } from "react";
 import { api, useAction, useApi } from "../../../lib/api";
-import { dateTime, isoDay, money } from "../../../lib/format";
+import { isoDay } from "../../../lib/format";
+import { useText } from "../../../lib/text";
 import { Choice, DataTable, type Field, FormDrawer, Panel, Ready, Status } from "../../../lib/ui";
 
 interface AffiliateRow {
@@ -44,41 +45,45 @@ interface PayoutRow {
   created_at: string;
 }
 
-/** @param row The affiliate to change, or nothing for a new one. @returns The fields of the form. */
-function fields(row?: AffiliateRow): Field[] {
+/**
+ * @param t Writes the texts.
+ * @param row The affiliate to change, or nothing for a new one.
+ * @returns The fields of the form.
+ */
+function fields(t: ReturnType<typeof useText>["t"], row?: AffiliateRow): Field[] {
   return [
-    { name: "display_name", label: "Name", value: row?.display_name },
+    { name: "display_name", label: t("common.name"), value: row?.display_name },
     {
       name: "handle",
-      label: "Handle",
+      label: t("affiliates.handle"),
       value: row?.handle,
-      hint: "Used in the link: lower-case letters, digits and hyphens.",
+      hint: t("affiliates.handleHint"),
     },
-    { name: "contact_email", label: "Email", type: "email", value: row?.contact_email },
+    { name: "contact_email", label: t("common.email"), type: "email", value: row?.contact_email },
     {
       name: "commission_percent",
-      label: "Commission (%)",
+      label: t("affiliates.percent"),
       type: "number",
       min: 0,
       max: 100,
       step: "any",
       value: row && Math.round(row.commission_rate * 10_000) / 100,
       required: false,
-      hint: "Applies to future orders. Empty: the store's default rate.",
+      hint: t("affiliates.percentHint"),
     },
     {
       name: "status",
-      label: "Status",
+      label: t("common.status"),
       type: "select",
       options: ["ACTIVE", "PAUSED", "CLOSED"],
       value: row?.status,
     },
     {
       name: "codes",
-      label: "Codes",
+      label: t("affiliates.codes"),
       value: row?.codes.join(", "),
       required: false,
-      hint: "Codes of existing promotions, separated by commas.",
+      hint: t("affiliates.codesHint"),
     },
   ];
 }
@@ -97,21 +102,22 @@ function toBody({ commission_percent, codes, ...values }: Record<string, string>
 
 /** The affiliates, their codes and what they are owed. */
 function Affiliates() {
+  const { t, money } = useText();
   const affiliates = useApi<{ affiliates: AffiliateRow[] }>("affiliates");
   const { run } = useAction(affiliates.reload);
   return (
     <Panel
-      title="Affiliates"
+      title={t("menu.affiliates")}
       actions={
         <FormDrawer
           primary
-          button="Add an affiliate"
-          title="Add an affiliate"
-          fields={fields()}
+          button={t("affiliates.add")}
+          title={t("affiliates.add")}
+          fields={fields(t)}
           onSubmit={(values) =>
             run(
               () => api("affiliates", { method: "POST", body: toBody(values) }),
-              "Affiliate added",
+              t("affiliates.added"),
             )
           }
         />
@@ -121,36 +127,37 @@ function Affiliates() {
         {(data) => (
           <DataTable
             rows={data.affiliates}
-            empty="No affiliate yet."
+            empty={t("affiliates.none")}
             columns={[
-              { label: "Name", cell: (row) => row.display_name },
-              { label: "Email", cell: (row) => row.contact_email },
-              { label: "Codes", cell: (row) => row.codes.join(", ") || "–" },
+              { label: t("common.name"), cell: (row) => row.display_name },
+              { label: t("common.email"), cell: (row) => row.contact_email },
+              { label: t("affiliates.codes"), cell: (row) => row.codes.join(", ") || "–" },
               {
-                label: "Rate",
+                label: t("affiliates.rate"),
                 cell: (row) => `${Math.round(row.commission_rate * 10_000) / 100} %`,
               },
               {
-                label: "Owed",
+                label: t("affiliates.owed"),
                 cell: (row) =>
                   row.owed.map((sum) => money(sum.amount, sum.currency_code)).join(", ") || "–",
               },
               {
-                label: "Paid by",
-                cell: (row) => (row.payout_ready_at ? row.payout_provider : "Not chosen yet"),
+                label: t("affiliates.paidBy"),
+                cell: (row) =>
+                  row.payout_ready_at ? row.payout_provider : t("affiliates.notChosen"),
               },
-              { label: "Status", cell: (row) => <Status code={row.status} /> },
+              { label: t("common.status"), cell: (row) => <Status code={row.status} /> },
               {
-                label: "Actions",
+                label: t("common.actions"),
                 cell: (row) => (
                   <FormDrawer
-                    button="Edit"
+                    button={t("common.edit")}
                     title={row.display_name}
-                    fields={fields(row)}
+                    fields={fields(t, row)}
                     onSubmit={(values) =>
                       run(
                         () => api(`affiliates/${row.id}`, { method: "POST", body: toBody(values) }),
-                        "Affiliate saved",
+                        t("affiliates.saved"),
                       )
                     }
                   />
@@ -166,6 +173,7 @@ function Affiliates() {
 
 /** Commissions of a month, which can be exported or marked as paid by hand. */
 function Commissions({ onPaid }: { onPaid: () => void }) {
+  const { t, dateTime, money } = useText();
   const [status, setStatus] = useState("APPROVED");
   const [month, setMonth] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -178,19 +186,19 @@ function Commissions({ onPaid }: { onPaid: () => void }) {
   });
   return (
     <Panel
-      title="Commissions"
+      title={t("commissions.title")}
       actions={
         <>
           <input
             type="month"
-            aria-label="Month"
+            aria-label={t("commissions.month")}
             value={month}
             max={isoDay(new Date()).slice(0, 7)}
             onChange={(event) => setMonth(event.target.value)}
             className="rounded-md border bg-ui-bg-field px-2 py-1 text-sm"
           />
           <Choice
-            label="Status"
+            label={t("common.status")}
             value={status}
             options={["PENDING", "APPROVED", "PAID", "VOIDED"]}
             onChange={(value) => {
@@ -200,15 +208,15 @@ function Commissions({ onPaid }: { onPaid: () => void }) {
           />
           <Button size="small" variant="secondary" asChild>
             <a href={`/admin/moduler/${query}&format=csv`} download>
-              Export CSV
+              {t("common.exportCsv")}
             </a>
           </Button>
           {chosen.length > 0 && (
             <FormDrawer
-              button={`Mark ${chosen.length} as paid`}
-              title="Record a payment made outside the store"
-              description="The affiliate sees these commissions as paid."
-              fields={[{ name: "reference", label: "Reference of the payment" }]}
+              button={t("commissions.mark", { count: chosen.length })}
+              title={t("commissions.markTitle")}
+              description={t("commissions.markText")}
+              fields={[{ name: "reference", label: t("commissions.paymentRef") }]}
               onSubmit={({ reference }) =>
                 run(
                   () =>
@@ -216,7 +224,7 @@ function Commissions({ onPaid }: { onPaid: () => void }) {
                       method: "POST",
                       body: { entry_ids: chosen, reference },
                     }),
-                  "Commissions marked as paid",
+                  t("commissions.marked"),
                 )
               }
             />
@@ -228,14 +236,14 @@ function Commissions({ onPaid }: { onPaid: () => void }) {
         {(data) => (
           <DataTable
             rows={data.commissions}
-            empty="No commission here."
+            empty={t("commissions.none")}
             columns={[
               {
-                label: "Choose",
+                label: t("common.choose"),
                 cell: (row) =>
                   row.status === "APPROVED" && (
                     <Checkbox
-                      aria-label={`Choose the commission of ${row.affiliate}`}
+                      aria-label={t("commissions.choose", { name: row.affiliate })}
                       checked={chosen.includes(row.id)}
                       onCheckedChange={(checked) =>
                         setChosen(
@@ -245,20 +253,26 @@ function Commissions({ onPaid }: { onPaid: () => void }) {
                     />
                   ),
               },
-              { label: "Affiliate", cell: (row) => row.affiliate },
+              { label: t("affiliates.affiliate"), cell: (row) => row.affiliate },
               {
-                label: "Order",
+                label: t("common.order"),
                 cell: (row) => (
                   <a href={`/app/orders/${row.order_id}`} className="underline">
-                    {row.kind === "refund" ? "Refund" : "Order"}
+                    {row.kind === "refund" ? t("commissions.refund") : t("common.order")}
                   </a>
                 ),
               },
-              { label: "Base", cell: (row) => money(row.base_amount, row.currency_code) },
-              { label: "Commission", cell: (row) => money(row.amount, row.currency_code) },
-              { label: "Status", cell: (row) => <Status code={row.status} /> },
-              { label: "Date", cell: (row) => dateTime(row.created_at) },
-              { label: "Reference", cell: (row) => row.reference ?? "–" },
+              {
+                label: t("commissions.base"),
+                cell: (row) => money(row.base_amount, row.currency_code),
+              },
+              {
+                label: t("commissions.commission"),
+                cell: (row) => money(row.amount, row.currency_code),
+              },
+              { label: t("common.status"), cell: (row) => <Status code={row.status} /> },
+              { label: t("common.date"), cell: (row) => dateTime(row.created_at) },
+              { label: t("common.reference"), cell: (row) => row.reference ?? "–" },
             ]}
           />
         )}
@@ -269,6 +283,7 @@ function Commissions({ onPaid }: { onPaid: () => void }) {
 
 /** Payouts through PayPal and Stripe, which leave only once approved. */
 function Payouts({ version }: { version: number }) {
+  const { t, dateTime, money } = useText();
   const payouts = useApi<{ payouts: PayoutRow[]; providers: string[] }>(`payouts?v=${version}`);
   const [chosen, setChosen] = useState<string[]>([]);
   const { isRunning, run } = useAction(() => {
@@ -277,7 +292,7 @@ function Payouts({ version }: { version: number }) {
   });
   return (
     <Panel
-      title="Payouts"
+      title={t("payouts.title")}
       actions={
         payouts.data && payouts.data.providers.length > 0 ? (
           <>
@@ -286,13 +301,10 @@ function Payouts({ version }: { version: number }) {
               variant="secondary"
               disabled={isRunning}
               onClick={() =>
-                run(
-                  () => api("payouts/run", { method: "POST" }),
-                  "Payouts prepared from what is owed",
-                )
+                run(() => api("payouts/run", { method: "POST" }), t("payouts.prepared"))
               }
             >
-              Prepare payouts now
+              {t("payouts.prepare")}
             </Button>
             <Button
               size="small"
@@ -300,11 +312,11 @@ function Payouts({ version }: { version: number }) {
               onClick={() =>
                 run(
                   () => api("payouts", { method: "POST", body: { payout_ids: chosen } }),
-                  "Payouts approved and sent",
+                  t("payouts.approved"),
                 )
               }
             >
-              Approve and send
+              {t("payouts.approve")}
             </Button>
           </>
         ) : null
@@ -314,14 +326,14 @@ function Payouts({ version }: { version: number }) {
         {(data) => (
           <DataTable
             rows={data.payouts}
-            empty="No payout yet."
+            empty={t("payouts.none")}
             columns={[
               {
-                label: "Choose",
+                label: t("common.choose"),
                 cell: (row) =>
                   row.status === "PENDING" && (
                     <Checkbox
-                      aria-label={`Choose the payout of ${row.affiliate.display_name}`}
+                      aria-label={t("payouts.choose", { name: row.affiliate.display_name })}
                       checked={chosen.includes(row.id)}
                       onCheckedChange={(checked) =>
                         setChosen(
@@ -331,12 +343,15 @@ function Payouts({ version }: { version: number }) {
                     />
                   ),
               },
-              { label: "Affiliate", cell: (row) => row.affiliate.display_name },
-              { label: "Amount", cell: (row) => money(row.amount, row.currency_code) },
-              { label: "Provider", cell: (row) => row.provider },
-              { label: "Status", cell: (row) => <Status code={row.status} /> },
-              { label: "Date", cell: (row) => dateTime(row.created_at) },
-              { label: "Details", cell: (row) => row.failure_reason ?? row.provider_ref ?? "–" },
+              { label: t("affiliates.affiliate"), cell: (row) => row.affiliate.display_name },
+              { label: t("common.amount"), cell: (row) => money(row.amount, row.currency_code) },
+              { label: t("payouts.provider"), cell: (row) => row.provider },
+              { label: t("common.status"), cell: (row) => <Status code={row.status} /> },
+              { label: t("common.date"), cell: (row) => dateTime(row.created_at) },
+              {
+                label: t("payouts.details"),
+                cell: (row) => row.failure_reason ?? row.provider_ref ?? "–",
+              },
             ]}
           />
         )}
@@ -347,12 +362,11 @@ function Payouts({ version }: { version: number }) {
 
 /** Affiliates, what they earned and how they are paid. */
 export default function AffiliatesPage() {
+  const { t } = useText();
   const [version, setVersion] = useState(0);
   return (
     <div className="flex flex-col gap-3">
-      <Text className="text-ui-fg-subtle">
-        A commission is approved once the return window of its order is over.
-      </Text>
+      <Text className="text-ui-fg-subtle">{t("affiliates.intro")}</Text>
       <Affiliates />
       <Commissions onPaid={() => setVersion(version + 1)} />
       <Payouts version={version} />
@@ -360,4 +374,4 @@ export default function AffiliatesPage() {
   );
 }
 
-export const config = defineRouteConfig({ label: "Affiliates" });
+export const config = defineRouteConfig({ label: "menu.affiliates", translationNs: "moduler" });

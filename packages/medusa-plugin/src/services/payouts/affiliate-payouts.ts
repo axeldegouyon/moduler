@@ -1,5 +1,5 @@
 import { MedusaError } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import type { Emails } from "../notifications/emails";
@@ -57,10 +57,7 @@ export class AffiliatePayouts {
       await affiliates.approvePayouts(payoutIds, "automatic");
       await this.sendApproved();
     } else {
-      await alerts.raise({
-        title: "Affiliate payouts wait for your approval",
-        description: `${payoutIds.length} payouts are ready in Affiliates`,
-      });
+      await alerts.raise("payoutsToApprove", { count: payoutIds.length });
     }
     return payoutIds;
   }
@@ -213,10 +210,7 @@ export class AffiliatePayouts {
       result.state === "PAID" ? { paid: true } : { paid: false, reason: result.reason },
     );
     if (settled && result.state === "FAILED") {
-      await alerts.raise({
-        title: "An affiliate payout failed",
-        description: `${payoutId}: ${result.reason}. Its commissions will be in the next run`,
-      });
+      await alerts.raise("payoutFailed", { id: payoutId, reason: result.reason });
     }
   }
 

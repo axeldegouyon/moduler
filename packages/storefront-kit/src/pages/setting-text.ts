@@ -1,4 +1,4 @@
-import { type StoreConfig, storeVariables } from "@moduler/config";
+import { type StoreConfig, storeVariables } from "@modulerjs/config";
 
 /** The parts of the store config that a page may show: what the store promises, and who it is. */
 const SECTIONS = new Set([

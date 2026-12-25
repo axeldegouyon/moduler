@@ -2,7 +2,7 @@ import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Button, Text } from "@medusajs/ui";
 import { useState } from "react";
 import { api, useAction, useApi } from "../../../lib/api";
-import { dateTime } from "../../../lib/format";
+import { useText } from "../../../lib/text";
 import { Choice, ConfirmButton, DataTable, Pager, Panel, Ready } from "../../../lib/ui";
 
 const LIMIT = 50;
@@ -23,6 +23,7 @@ interface ReviewRow {
 
 /** Reviews to publish or reject. */
 export default function ReviewsPage() {
+  const { t, dateTime } = useText();
   const [status, setStatus] = useState("PENDING");
   const [offset, setOffset] = useState(0);
   const reviews = useApi<{ reviews: ReviewRow[]; count: number }>(
@@ -32,14 +33,14 @@ export default function ReviewsPage() {
   const decide = (id: string, decision: "PUBLISHED" | "REJECTED") => () =>
     run(
       () => api(`reviews/${id}`, { method: "POST", body: { decision } }),
-      decision === "PUBLISHED" ? "Review published" : "Review rejected",
+      decision === "PUBLISHED" ? t("reviews.published") : t("reviews.rejected"),
     );
   return (
     <Panel
-      title="Reviews"
+      title={t("menu.reviews")}
       actions={
         <Choice
-          label="Status"
+          label={t("common.status")}
           value={status}
           options={["PENDING", "PUBLISHED", "REJECTED"]}
           onChange={(value) => {
@@ -50,19 +51,18 @@ export default function ReviewsPage() {
       }
     >
       <Text className="px-6 py-3" size="small">
-        Publish honest reviews whatever the rating. Reject only what breaks the published rules:
-        insults, personal data, spam, or a review of something else.
+        {t("reviews.rules")}
       </Text>
       <Ready of={reviews}>
         {(data) => (
           <>
             <DataTable
               rows={data.reviews}
-              empty="No review here."
+              empty={t("reviews.none")}
               columns={[
-                { label: "Rating", cell: (row) => `${row.rating} / 5` },
+                { label: t("reviews.rating"), cell: (row) => `${row.rating} / 5` },
                 {
-                  label: "Review",
+                  label: t("reviews.review"),
                   cell: (row) => (
                     <div className="max-w-md whitespace-pre-line">
                       <strong>{row.title}</strong>
@@ -74,27 +74,27 @@ export default function ReviewsPage() {
                   ),
                 },
                 {
-                  label: "Photos",
+                  label: t("reviews.photos"),
                   cell: (row) => (
                     <div className="flex gap-1">
                       {row.photos.map((photo) => (
                         <a key={photo.id} href={photo.url} target="_blank" rel="noreferrer">
-                          <img src={photo.url} alt="Sent by the customer" width={64} height={64} />
+                          <img src={photo.url} alt={t("reviews.photo")} width={64} height={64} />
                         </a>
                       ))}
                     </div>
                   ),
                 },
                 {
-                  label: "Product",
+                  label: t("common.product"),
                   cell: (row) => (
                     <a href={`/app/products/${row.product_id}`} className="underline">
-                      Open
+                      {t("common.open")}
                     </a>
                   ),
                 },
                 {
-                  label: "Actions",
+                  label: t("common.actions"),
                   cell: (row) => (
                     <div className="flex flex-wrap gap-2">
                       {row.status !== "PUBLISHED" && (
@@ -103,7 +103,7 @@ export default function ReviewsPage() {
                           disabled={isRunning || !row.publish_consent}
                           onClick={decide(row.id, "PUBLISHED")}
                         >
-                          Publish
+                          {t("reviews.publish")}
                         </Button>
                       )}
                       {row.status !== "REJECTED" && (
@@ -113,18 +113,18 @@ export default function ReviewsPage() {
                           disabled={isRunning}
                           onClick={decide(row.id, "REJECTED")}
                         >
-                          Reject
+                          {t("reviews.reject")}
                         </Button>
                       )}
                       <ConfirmButton
-                        button="Delete"
-                        title="Delete this review?"
-                        description="The review and its photos are deleted for good."
+                        button={t("common.delete")}
+                        title={t("reviews.deleteTitle")}
+                        description={t("reviews.deleteText")}
                         disabled={isRunning}
                         onConfirm={() =>
                           run(
                             () => api(`reviews/${row.id}`, { method: "DELETE" }),
-                            "Review deleted",
+                            t("reviews.deleted"),
                           )
                         }
                       />
@@ -141,4 +141,4 @@ export default function ReviewsPage() {
   );
 }
 
-export const config = defineRouteConfig({ label: "Reviews" });
+export const config = defineRouteConfig({ label: "menu.reviews", translationNs: "moduler" });

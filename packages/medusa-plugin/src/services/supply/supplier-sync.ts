@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { SyncReport } from "../../modules/supply/types";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
@@ -59,13 +59,12 @@ export class SupplierSync {
       this.config.shipping.rateChangeAlertPercent,
     );
     if (report.alerts.length > 0) {
-      await this.alerts.raise({
-        title: "Supplier shipping rates changed",
-        description: report.alerts
+      await this.alerts.raise("ratesChanged", {
+        changes: report.alerts
           .slice(0, 10)
           .map(
             (alert) =>
-              `${alert.methodCode} ${alert.countryCode} from ${alert.weightFromG} g: ${alert.previousCost} to ${alert.newCost} (${alert.changePercent} %)`,
+              `${alert.methodCode} ${alert.countryCode} ≥ ${alert.weightFromG} g: ${alert.previousCost} → ${alert.newCost} (${alert.changePercent} %)`,
           )
           .join("; "),
       });

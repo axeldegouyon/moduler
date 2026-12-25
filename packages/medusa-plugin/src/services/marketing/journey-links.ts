@@ -1,4 +1,4 @@
-import { type OutboundEvent, type StoreConfig, storeUrl } from "@moduler/config";
+import { type OutboundEvent, type StoreConfig, storeUrl } from "@modulerjs/config";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import type { SignedLinks } from "../orders/order-links";
 

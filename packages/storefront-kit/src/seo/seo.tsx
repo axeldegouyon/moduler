@@ -1,4 +1,4 @@
-import { type StoreConfig, storeUrl } from "@moduler/config";
+import { type StoreConfig, storeUrl } from "@modulerjs/config";
 import type { Metadata, MetadataRoute } from "next";
 import type { Catalog } from "../data/catalog.js";
 import type { Product } from "../data/types.js";

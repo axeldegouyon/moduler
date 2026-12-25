@@ -1,13 +1,4 @@
-/** A visitor's choice, kept in a cookie so that the server can read it too. */
-export interface ConsentChoice {
-  /** Random pseudonymous id, created with the first choice. */
-  subjectId: string;
-  analytics: boolean;
-  marketing: boolean;
-  policyVersion: string;
-  /** When the choice was made, in milliseconds. */
-  at: number;
-}
+import type { ConsentChoice } from "@modulerjs/config/browser";
 
 export const CONSENT_COOKIE = "moduler_consent";
 
