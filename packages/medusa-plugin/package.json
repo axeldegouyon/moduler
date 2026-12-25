@@ -45,8 +45,8 @@
   },
   "dependencies": {
     "@modulerjs/config": "1.0.0",
-    "@modulerjs/languages": "1.0.0",
     "@modulerjs/integration-payment-paypal": "1.0.0",
+    "@modulerjs/languages": "1.0.0",
     "sharp": "0.35.6"
   },
   "peerDependencies": {
@@ -65,8 +65,9 @@
     "@medusajs/framework": "2.25.4",
     "@medusajs/icons": "2.25.4",
     "@medusajs/medusa": "2.25.4",
-    "@medusajs/ui": "4.3.11",
     "@medusajs/test-utils": "2.25.4",
+    "@medusajs/ui": "4.3.11",
+    "@modulerjs/supplier-testkit": "1.0.0",
     "@swc/core": "1.16.32",
     "@swc/jest": "0.2.39",
     "@types/jest": "30.0.0",
@@ -75,9 +76,7 @@
     "jest": "30.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "yalc": "1.0.0-pre.53",
-    "ts-node": "10.9.2",
-    "@modulerjs/supplier-testkit": "1.0.0"
+    "ts-node": "10.9.2"
   },
   "typedocOptions": {
     "entryPoints": [

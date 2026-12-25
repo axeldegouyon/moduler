@@ -73,8 +73,6 @@ restrict,command="cd /srv/store && npm run --silent update -- \"$SSH_ORIGINAL_CO
 
 The images are for x86-64 servers. On an ARM server, leave `IMAGE_PREFIX` empty: it builds its own.
 
-Renovate proposes the new versions. Those of Moduler come as soon as they are out, in one pull request, which merges by itself when it only holds small fixes and the tests pass. The others wait seven days.
-
 ## Backups
 
 With the `backup` tool, the databases and the uploaded files are sent every night to `RESTIC_REPOSITORY`, encrypted. Choose a place outside the server. The last backup is restored and checked on the first of each month.
