@@ -281,6 +281,9 @@ export const es: Messages = {
     "Para comprar en un clic necesitas una tarjeta guardada y una dirección predeterminada.",
 
   "subscription.next": "Próximo cobro el {date}: {amount}",
+  "subscription.last":
+    "Es la última entrega: ya no ofrecemos esta suscripción con esta frecuencia.",
+  "subscription.keep": "Elige otra frecuencia para conservarla.",
   "subscription.every": "Cada",
   "subscription.days": { by: "days", one: "día", other: "{days} días" },
   "subscription.skip": "Omitir la próxima entrega",

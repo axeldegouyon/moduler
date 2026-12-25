@@ -14,8 +14,6 @@ import {
   TEST_ENV,
 } from "./helpers";
 
-jest.setTimeout(45_000);
-
 medusaIntegrationTestRunner({
   cwd: APP,
   medusaConfigFile: APP,

@@ -22,6 +22,8 @@ module.exports = {
       },
     ],
   },
+  // A whole store takes about a minute to load from a slow disk, such as a Windows drive under WSL.
+  testTimeout: 180_000,
   testMatch: kinds[process.env.TEST_TYPE] ?? Object.values(kinds).flat(),
   modulePathIgnorePatterns: ["<rootDir>/\\.medusa/"],
   collectCoverageFrom: [

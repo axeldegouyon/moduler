@@ -60,6 +60,17 @@ Running it again changes only what differs, by handle and SKU. On a server, `loc
 docker compose run --rm migrate medusa exec ./src/scripts/import.js local/catalog.json
 ```
 
+### Sell by subscription
+
+1. Turn subscriptions on with `flags.subscriptions` in `store/store.config.ts`, or `STORE_FLAGS_SUBSCRIPTIONS=true`. They need Stripe, which saves the customer's card.
+2. On the page of a product in the admin, open **Subscription**, tick **Offer this product by subscription** and give its intervals in days, such as `14, 30, 45`. Each product has its own, and each interval must be longer than the notice before a charge (`subscriptions.noticeDays`, 3 days by default).
+
+In a catalog file, the same list is `"subscriptionIntervalsDays": [14, 30, 45]`. A product without it is sold once only, and an import replaces what was chosen in the admin.
+
+**When you remove an interval**, or stop the subscriptions to a product, the customers who have it receive one more delivery, then their subscription ends. The email before that delivery tells them. They can keep the subscription by choosing an interval that the product still has.
+
+The terms of sale of the starter have a sample section about subscriptions: have it checked, or remove it when you sell none.
+
 ## 3. Take real payments
 
 1. In `store/store.config.ts`, fill in `payments.stripe`, `payments.paypal` or both, and list them in `paymentProviders` of each region in place of `system`. The variables `STORE_PAYMENTS_…` do the same.

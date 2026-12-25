@@ -21,7 +21,7 @@ const PRODUCT = {
   description: null,
   thumbnail: null,
   metadata: {
-    subscribable: true,
+    subscription_intervals_days: [60, 30],
     attributes: { colour: "oak", care: "dry" },
     attribute_translations: { fr: { colour: "chêne" } },
   },
@@ -74,7 +74,7 @@ describe("Catalog", () => {
       price: { amount: 20, compareAt: 25 },
       hasSeveralPrices: true,
       inStock: true,
-      subscribable: true,
+      subscriptionIntervals: [30, 60],
       image: "https://img.test/1.webp",
       options: [{ title: "Size", values: ["L", "S"] }],
       attributes: { colour: "chêne", care: "dry" },

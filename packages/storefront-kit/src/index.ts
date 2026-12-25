@@ -1,8 +1,8 @@
 export { AccountPage } from "./account/account.js";
 export { OneClickBuy } from "./account/one-click.js";
 export { SignInPage, SignOutButton } from "./account/sign-in.js";
-export { SubscriptionCard, SubscriptionLinkPage } from "./account/subscriptions.js";
-export { AffiliateLanding, AffiliatePortal, ReferralNotice } from "./affiliate/affiliate.js";
+export { SubscriptionCard, SubscriptionLinkPage } from "./subscriptions/subscriptions.js";
+export { AffiliateLanding, AffiliatePortal, ReferralNotice } from "./affiliates/affiliates.js";
 export { AddressFields, Checkout, CheckoutReturn, OrderConfirmation } from "./checkout/checkout.js";
 export { type ApiOptions, storeApi, StoreApiError } from "./client/api.js";
 export {

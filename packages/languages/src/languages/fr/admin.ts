@@ -167,6 +167,18 @@ export const fr: AdminTexts = {
   "claims.deleteText": "Elle disparaît de la page du produit.",
   "claims.deleted": "Allégation supprimée",
 
+  "productSubscription.title": "Abonnement",
+  "productSubscription.none": "Vendu à l’unité seulement.",
+  "productSubscription.disabled":
+    "Les abonnements sont désactivés dans cette boutique : activez flags.subscriptions.",
+  "productSubscription.text":
+    "Les clients choisissent une de ces fréquences. Un abonné dont vous retirez la fréquence reçoit encore une livraison, puis son abonnement prend fin.",
+  "productSubscription.offer": "Proposer ce produit par abonnement",
+  "productSubscription.intervals": "Fréquences en jours",
+  "productSubscription.intervalsHint":
+    "Séparez-les par des virgules, par exemple 14, 30, 45. Chacune doit dépasser le préavis avant un débit ({days} jours).",
+  "productSubscription.saved": "Abonnement enregistré",
+
   "affiliates.intro":
     "Une commission est approuvée une fois le délai de retour de sa commande terminé.",
   "affiliates.add": "Ajouter un affilié",
@@ -287,6 +299,7 @@ export const fr: AdminTexts = {
   "subscriptions.every": "Fréquence",
   "subscriptions.days": { by: "days", one: "Tous les jours", other: "Tous les {days} jours" },
   "subscriptions.next": "Prochain débit",
+  "subscriptions.last": "Dernière livraison",
   "subscriptions.renewals": "Renouvellements",
   "subscriptions.cancel": "Résilier l’abonnement",
   "subscriptions.cancelTitle": "Résilier cet abonnement ?",

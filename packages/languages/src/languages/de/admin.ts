@@ -167,6 +167,18 @@ export const de: AdminTexts = {
   "claims.deleteText": "Sie verschwindet von der Produktseite.",
   "claims.deleted": "Werbeaussage gelöscht",
 
+  "productSubscription.title": "Abonnement",
+  "productSubscription.none": "Nur einzeln erhältlich.",
+  "productSubscription.disabled":
+    "Abonnements sind in diesem Shop ausgeschaltet: Aktivieren Sie flags.subscriptions.",
+  "productSubscription.text":
+    "Kunden wählen eines dieser Intervalle. Wer ein Intervall nutzt, das Sie entfernen, erhält noch eine Lieferung; danach endet das Abonnement.",
+  "productSubscription.offer": "Dieses Produkt im Abonnement anbieten",
+  "productSubscription.intervals": "Intervalle in Tagen",
+  "productSubscription.intervalsHint":
+    "Trennen Sie sie mit Kommas, zum Beispiel 14, 30, 45. Jedes muss länger sein als die Vorankündigung einer Abbuchung ({days} Tage).",
+  "productSubscription.saved": "Abonnement gespeichert",
+
   "affiliates.intro":
     "Eine Provision wird freigegeben, sobald die Rückgabefrist ihrer Bestellung abgelaufen ist.",
   "affiliates.add": "Affiliate hinzufügen",
@@ -282,6 +294,7 @@ export const de: AdminTexts = {
   "subscriptions.every": "Intervall",
   "subscriptions.days": { by: "days", one: "Jeden Tag", other: "Alle {days} Tage" },
   "subscriptions.next": "Nächste Abbuchung",
+  "subscriptions.last": "Letzte Lieferung",
   "subscriptions.renewals": "Verlängerungen",
   "subscriptions.cancel": "Abonnement beenden",
   "subscriptions.cancelTitle": "Dieses Abonnement beenden?",

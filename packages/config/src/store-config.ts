@@ -132,7 +132,6 @@ const lifecycleSchema = z
 
 const subscriptionsSchema = z
   .strictObject({
-    intervalsDays: z.array(days).min(1).default([30, 60, 90]),
     discountPercent: z.number().min(0).max(100).default(0),
     noticeDays: days.default(3),
     /** Days a renewal waits when a product is missing. */

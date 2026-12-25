@@ -79,7 +79,8 @@ export interface Product extends ProductSummary {
   options: { title: string; values: string[] }[];
   variants: Variant[];
   attributes: Record<string, unknown>;
-  subscribable: boolean;
+  /** The days between two deliveries that it offers; empty when it has no subscription. */
+  subscriptionIntervals: number[];
   safety: ProductSafety | null;
   claims: string[];
   rating: { count: number; average: number | null };
@@ -207,7 +208,11 @@ export interface Subscription {
   variant_id: string;
   quantity: number;
   interval_days: number;
+  /** The intervals the store offers for this product now. */
+  intervals_days: number[];
   next_renewal_on: string | null;
+  /** The store no longer offers it: it ends after the next delivery. */
+  is_last_delivery: boolean;
   amount: number;
   currency_code: string;
   shipping_address_id: string;
@@ -232,7 +237,6 @@ export interface Account {
   addresses: SavedAddress[];
   cards: SavedCard[];
   subscriptions: Subscription[];
-  intervals_days: number[];
 }
 
 export interface OneClickSummary {

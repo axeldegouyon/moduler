@@ -5,6 +5,7 @@ import { runEach } from "../../lib/run-each";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type ReviewsModuleService from "../../modules/reviews/service";
+import type SubscriptionsModuleService from "../../modules/subscriptions/service";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { ReviewDesk } from "../reviews/review-desk";
 
@@ -12,6 +13,7 @@ interface Dependencies {
   container: MedusaContainer;
   supply: SupplyModuleService;
   customerOrders: CustomerOrdersModuleService;
+  subscriptionStore: SubscriptionsModuleService;
   reviews: ReviewsModuleService;
   reviewDesk: Pick<ReviewDesk, "remove">;
   affiliates: AffiliatesModuleService;
@@ -38,8 +40,8 @@ export class OrderRetention {
 
   /**
    * Delete the orders that have not changed for the store's number of years, with everything
-   * that belongs to them, and the subscriptions cancelled as long ago. The commissions stay: they are the accounts of the affiliate, and
-   * name nobody else.
+   * that belongs to them, and the subscriptions cancelled as long ago. The commissions stay: they
+   * are the accounts of the affiliate, and name nobody else.
    *
    * @param now The current time.
    * @returns How many orders were deleted.
@@ -75,15 +77,15 @@ export class OrderRetention {
 
   /** @param before Subscriptions cancelled before then are deleted, with their mandate. */
   private async deleteSubscriptions(before: Date): Promise<void> {
-    const { customerOrders } = this.deps;
-    const ended = await customerOrders.listSubscriptions(
+    const { subscriptionStore } = this.deps;
+    const ended = await subscriptionStore.listSubscriptions(
       { status: "CANCELLED", cancelled_at: { $lt: before } } as never,
       { select: ["id"], take: null as never },
     );
     if (ended.length === 0) return;
     const ids = idsOf(ended);
-    await customerOrders.deleteSubscriptionRenewals({ subscription_id: ids } as never);
-    await customerOrders.deleteSubscriptions(ids);
+    await subscriptionStore.deleteSubscriptionRenewals({ subscription_id: ids } as never);
+    await subscriptionStore.deleteSubscriptions(ids);
   }
 
   /** @param before The last change. @param cursor The last id read. @returns The next orders. */

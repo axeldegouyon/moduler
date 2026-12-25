@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto";
 import catalog from "../app/catalog.json";
 import { adminHeaders, APP, getRuntime, seedStore, Shopper, TEST_ENV } from "./helpers";
 
-jest.setTimeout(45_000);
-
 const HOUR = 3_600_000;
 const later = (hours: number) => new Date(Date.now() + hours * HOUR);
 

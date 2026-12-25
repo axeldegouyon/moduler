@@ -7,8 +7,8 @@ import { ErrorMessage, Field, Form, SelectField, Status, useTask } from "../clie
 import { useLinkToken } from "../client/link-token.js";
 import { useStore } from "../client/store.js";
 import type { Account, CardPayment, Subscription } from "../data/types.js";
-import { useCardName } from "./account.js";
-import { payWithSavedCard } from "./one-click.js";
+import { useCardName } from "../account/account.js";
+import { payWithSavedCard } from "../account/one-click.js";
 
 type Action = "skip" | "pause" | "resume" | "cancel";
 
@@ -30,6 +30,12 @@ function Summary({ subscription }: { subscription: Subscription }) {
             date: date(subscription.next_renewal_on, true),
             amount: money(subscription.amount, subscription.currency_code),
           })}
+        </p>
+      )}
+      {subscription.is_last_delivery && (
+        <p>
+          {t("subscription.last")}
+          {subscription.intervals_days.length > 0 && ` ${t("subscription.keep")}`}
         </p>
       )}
     </>
@@ -65,6 +71,10 @@ export function SubscriptionCard(props: {
   const { subscription, account, onChange } = props;
   const { t } = useStore();
   const nameOf = useCardName();
+  // The current interval stays in the list, even when the store no longer offers it.
+  const intervals = [...new Set([...subscription.intervals_days, subscription.interval_days])].sort(
+    (a, b) => a - b,
+  );
   const url = `subscriptions/${subscription.id}`;
   const task = useTask(async (action: Action) => {
     await storeApi(`${url}/${action}`, { method: "POST" });
@@ -111,7 +121,7 @@ export function SubscriptionCard(props: {
             name="interval_days"
             label={t("subscription.every")}
             value={String(subscription.interval_days)}
-            options={account.intervals_days.map((days) => ({
+            options={intervals.map((days) => ({
               value: String(days),
               label: t("subscription.days", { days }),
             }))}

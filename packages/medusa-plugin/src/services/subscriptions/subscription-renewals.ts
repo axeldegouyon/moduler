@@ -1,8 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import type { StoreConfig } from "@modulerjs/config";
-import { addDays } from "../../modules/orders/domain/renewal";
-import type CustomerOrdersModuleService from "../../modules/orders/service";
+import { addDays } from "../../modules/subscriptions/domain/renewal";
+import type SubscriptionsModuleService from "../../modules/subscriptions/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import type { EventPublisher } from "../events/event-publisher";
 import type { AccountCarts } from "../payments/account-carts";
@@ -20,11 +20,11 @@ const RENEWAL_KEY = "renewal_id";
 /** What Stripe answers when the bank wants the customer to confirm. */
 const AUTHENTICATION = "authentication_required";
 
-type Renewal = Awaited<ReturnType<CustomerOrdersModuleService["claimDueRenewals"]>>[number];
+type Renewal = Awaited<ReturnType<SubscriptionsModuleService["claimDueRenewals"]>>[number];
 
 interface Dependencies {
   container: MedusaContainer;
-  store: CustomerOrdersModuleService;
+  store: SubscriptionsModuleService;
   subscriptions: Subscriptions;
   notices: SubscriptionNotices;
   carts: AccountCarts;
@@ -151,13 +151,14 @@ export class SubscriptionRenewals {
       });
       cartId = cart.id;
     }
+    const offered = await subscriptions.intervalsOf(subscription.variant_id);
     const result = await payments.pay(cartId, {
       customerId: subscription.customer_id,
       paymentMethodId: subscription.payment_method_ref,
       offSession,
     });
     if (result.status !== "PAID") return result;
-    await store.markRenewalPaid(renewal.id, result.orderId);
+    const hasEnded = await store.markRenewalPaid(renewal.id, result.orderId, offered);
     await events.publish({
       name: "subscription.renewed",
       subjectId: await notices.subjectOf(subscription.customer_id),
@@ -171,23 +172,28 @@ export class SubscriptionRenewals {
         currency: renewal.currency_code,
       },
     });
+    if (hasEnded) await subscriptions.announceEnd(subscription);
     return result;
   }
 
   /** @param renewal A renewal. Emails its items, amount and date, and records that it was told. */
   private async announce(renewal: Renewal): Promise<void> {
     const { subscriptions, notices, store } = this.deps;
-    const { total } = await subscriptions.quote(renewal.subscription);
+    const { subscription } = renewal;
+    const { total } = await subscriptions.quote(subscription);
+    const offered = await subscriptions.intervalsOf(subscription.variant_id);
+    // Once told that a delivery is the last one, a customer is never charged for another.
+    const isLast = subscription.is_ending || !offered.includes(subscription.interval_days);
     await notices.send(
-      "subscription_renewal_notice",
-      renewal.subscription,
+      isLast ? "subscription_last_delivery" : "subscription_renewal_notice",
+      subscription,
       `${renewal.id}:${total}`,
       {
         amount: total,
-        previous_amount: Number(renewal.subscription.amount),
+        previous_amount: Number(subscription.amount),
       },
     );
-    await store.markNotified(renewal.id, total);
+    await store.markNotified(renewal.id, total, isLast);
   }
 
   /**

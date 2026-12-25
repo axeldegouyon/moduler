@@ -12,8 +12,6 @@ import {
   TEST_ENV,
 } from "./helpers";
 
-jest.setTimeout(45_000);
-
 const EMAIL = "shopper@example.com";
 const DAY = 86_400_000;
 
@@ -200,14 +198,19 @@ medusaIntegrationTestRunner({
       };
       const on = (day: string, offsetDays = 0) =>
         new Date(Date.parse(`${day}T12:00:00Z`) + offsetDays * DAY);
-      const renewals = () => runtime.customerOrders.listSubscriptionRenewals({});
+      /** Change how often the mug can be delivered, as an operator does. */
+      const offer = async (intervalsDays: number[]) => {
+        const { data } = await guest.get("/store/products?handle=sample-mug&fields=id");
+        await runtime.subscriptions.offer(data.products[0].id, intervalsDays);
+      };
+      const renewals = () => runtime.subscriptionStore.listSubscriptionRenewals({});
       /** Move the notice into the past, as if the days had gone by. */
       const announce = async (day: string) => {
         await runtime.renewals.run(on(day, -3));
-        const [renewal] = await runtime.customerOrders.listSubscriptionRenewals({
+        const [renewal] = await runtime.subscriptionStore.listSubscriptionRenewals({
           renewal_on: day,
         });
-        await runtime.customerOrders.updateSubscriptionRenewals({
+        await runtime.subscriptionStore.updateSubscriptionRenewals({
           id: renewal.id,
           notified_at: on(day, -3),
         });
@@ -241,7 +244,7 @@ medusaIntegrationTestRunner({
         const { subscription } = await subscribe();
         const day = subscription.next_renewal_on;
         const renewal = await announce(day);
-        await runtime.customerOrders.updateSubscriptionRenewals({ id: renewal.id, amount: 1 });
+        await runtime.subscriptionStore.updateSubscriptionRenewals({ id: renewal.id, amount: 1 });
         await runtime.renewals.run(on(day));
         const [waiting] = await renewals();
         expect(waiting).toMatchObject({ status: "PENDING", order_id: null });
@@ -288,6 +291,69 @@ medusaIntegrationTestRunner({
         expect(fakeStripe().intents.size).toBe(before);
         expect((await renewals())[0].status).toBe("POSTPONED");
         expect(await sentEmails("subscription_postponed")).toHaveLength(1);
+      });
+
+      it("delivers once more, then ends, when the store removes its interval", async () => {
+        const { shopper, subscription } = await subscribe();
+        const day = subscription.next_renewal_on;
+        expect(subscription).toMatchObject({ intervals_days: [30, 60], is_last_delivery: false });
+        await offer([60]);
+        const read = async () =>
+          (await shopper.get("/store/moduler/subscriptions")).data.subscriptions[0];
+        expect(await read()).toMatchObject({ intervals_days: [60], is_last_delivery: true });
+        const url = `/store/moduler/subscriptions/${subscription.id}`;
+        // The other changes do not ask for a new interval.
+        expect((await shopper.post(url, { interval_days: 30, quantity: 2 })).status).toBe(200);
+        await announce(day);
+        expect(await sentEmails("subscription_last_delivery")).toHaveLength(1);
+        expect(await sentEmails("subscription_renewal_notice")).toHaveLength(0);
+        // The customer was told that it is the last one: a new offer does not extend it.
+        await offer([30]);
+        await runtime.renewals.run(on(day));
+        expect(await renewals()).toMatchObject([{ status: "PAID", order_id: expect.any(String) }]);
+        expect(await read()).toMatchObject({ status: "CANCELLED", next_renewal_on: null });
+        expect(await sentEmails("subscription_cancelled")).toHaveLength(1);
+        expect(await events("subscription.renewed")).toHaveLength(1);
+        expect(await events("subscription.cancelled")).toHaveLength(1);
+        const before = fakeStripe().intents.size;
+        await runtime.renewals.run(on(day, 40));
+        expect(fakeStripe().intents.size).toBe(before);
+      });
+
+      it("continues when its customer chooses an interval still offered", async () => {
+        const { shopper, subscription } = await subscribe();
+        const day = subscription.next_renewal_on;
+        await offer([45]);
+        await announce(day);
+        const url = `/store/moduler/subscriptions/${subscription.id}`;
+        expect((await shopper.post(url, { interval_days: 60 })).status).toBe(400);
+        const kept = await shopper.post(url, { interval_days: 45 });
+        expect(kept.data.subscription).toMatchObject({ is_last_delivery: false });
+        await runtime.renewals.run(on(day));
+        const { data } = await shopper.get("/store/moduler/subscriptions");
+        expect(data.subscriptions[0]).toMatchObject({
+          status: "ACTIVE",
+          next_renewal_on: on(day, 45).toISOString().slice(0, 10),
+        });
+      });
+
+      it("ends after one more delivery when the product is sold once only", async () => {
+        const { shopper, subscription } = await subscribe();
+        const day = subscription.next_renewal_on;
+        await announce(day);
+        // After the notice: the announced delivery still goes out.
+        await offer([]);
+        const refused = await shopper.post("/store/moduler/subscriptions/items", {
+          cart_id: (await shopper.cart([])).id,
+          variant_id: subscription.variant_id,
+          quantity: 1,
+          interval_days: 30,
+        });
+        expect(refused.status).toBe(400);
+        await runtime.renewals.run(on(day));
+        expect(await renewals()).toMatchObject([{ status: "PAID" }]);
+        const { data } = await shopper.get("/store/moduler/subscriptions");
+        expect(data.subscriptions[0]).toMatchObject({ status: "CANCELLED" });
       });
 
       it("lets only its customer change, skip, pause and cancel it", async () => {

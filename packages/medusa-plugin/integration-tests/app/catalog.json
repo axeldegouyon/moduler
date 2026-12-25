@@ -19,7 +19,7 @@
       "translations": {
         "fr": { "title": "Tasse d'exemple", "attributes": { "materials": ["grès"] } }
       },
-      "subscribable": true,
+      "subscriptionIntervalsDays": [30, 60],
       "safety": {
         "manufacturerName": "Sample Maker",
         "manufacturerAddress": "2 Example Road, Lyon",

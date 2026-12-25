@@ -7,6 +7,7 @@ import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type EventsModuleService from "../../modules/events/service";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type ReviewsModuleService from "../../modules/reviews/service";
+import type SubscriptionsModuleService from "../../modules/subscriptions/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import type { Emails } from "../notifications/emails";
 import type { SignedLinks } from "../orders/order-links";
@@ -19,6 +20,7 @@ interface Dependencies {
   container: MedusaContainer;
   events: EventsModuleService;
   customerOrders: CustomerOrdersModuleService;
+  subscriptionStore: SubscriptionsModuleService;
   reviews: ReviewsModuleService;
   reviewDesk: Pick<ReviewDesk, "remove">;
   affiliates: AffiliatesModuleService;
@@ -105,7 +107,7 @@ export class PrivacyService {
    * @returns The data, ready to be downloaded as JSON.
    */
   async export(email: string): Promise<Record<string, unknown>> {
-    const { events, customerOrders, reviews, affiliates } = this.deps;
+    const { events, customerOrders, subscriptionStore, reviews, affiliates } = this.deps;
     const person = await this.find(email);
     const { data: orders } = await this.query().graph({
       entity: "order",
@@ -132,7 +134,7 @@ export class PrivacyService {
         { order_id: person.orderIds },
         { relations: ["lines"] },
       ),
-      subscriptions: await customerOrders.listSubscriptions(
+      subscriptions: await subscriptionStore.listSubscriptions(
         { customer_id: person.customerIds },
         { relations: ["renewals"] },
       ),
@@ -156,7 +158,7 @@ export class PrivacyService {
    * @param email The person's email.
    */
   async erase(email: string): Promise<void> {
-    const { container, events, customerOrders, reviews, reviewDesk, affiliates } = this.deps;
+    const { container, events, subscriptionStore, reviews, reviewDesk, affiliates } = this.deps;
     const person = await this.find(email);
 
     await this.deps.marketing?.erase(email);
@@ -178,10 +180,10 @@ export class PrivacyService {
         coupons.map(({ promotion_id }) => ({ promotion_id, recipient_email: "" })),
       );
     }
-    for (const { id } of await customerOrders.listSubscriptions({
+    for (const { id } of await subscriptionStore.listSubscriptions({
       customer_id: person.customerIds,
     })) {
-      await customerOrders.cancelSubscription(id);
+      await subscriptionStore.cancelSubscription(id);
     }
 
     for (const customerId of person.customerIds) {

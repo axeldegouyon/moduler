@@ -170,8 +170,9 @@ export function SubscriptionOption() {
   const { isSignedIn } = useCart();
   const name = useId();
   const settings = config.subscriptions;
-  if (!settings || !product.subscribable || !variant) return null;
-  const { intervalsDays, discountPercent } = settings;
+  const [shortest] = product.subscriptionIntervals;
+  if (!settings || !shortest || !variant) return null;
+  const { discountPercent } = settings;
   const price = unitPrice(variant, quantity, settings);
   return (
     <fieldset className="mk-purchase">
@@ -189,7 +190,7 @@ export function SubscriptionOption() {
           type="radio"
           name={name}
           checked={interval !== null}
-          onChange={() => setInterval(intervalsDays[0]!)}
+          onChange={() => setInterval(shortest)}
         />
         <span>
           {discountPercent > 0
@@ -204,7 +205,7 @@ export function SubscriptionOption() {
             value={interval}
             onChange={(event) => setInterval(Number(event.target.value))}
           >
-            {intervalsDays.map((days) => (
+            {product.subscriptionIntervals.map((days) => (
               <option key={days} value={days}>
                 {t("product.every", { days })}
               </option>

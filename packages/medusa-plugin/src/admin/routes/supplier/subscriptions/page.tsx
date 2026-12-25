@@ -1,4 +1,5 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
+import { Text } from "@medusajs/ui";
 import { useState } from "react";
 import { api, useAction, useApi } from "../../../lib/api";
 import { useText } from "../../../lib/text";
@@ -13,6 +14,7 @@ interface SubscriptionRow {
   quantity: number;
   interval_days: number;
   next_renewal_on: string | null;
+  is_last_delivery: boolean;
   amount: number;
   currency_code: string;
   status: string;
@@ -70,7 +72,19 @@ export default function SubscriptionsPage() {
                   cell: (row) => t("subscriptions.days", { days: row.interval_days }),
                 },
                 { label: t("common.amount"), cell: (row) => money(row.amount, row.currency_code) },
-                { label: t("subscriptions.next"), cell: (row) => row.next_renewal_on ?? "–" },
+                {
+                  label: t("subscriptions.next"),
+                  cell: (row) => (
+                    <>
+                      {row.next_renewal_on ?? "–"}
+                      {row.is_last_delivery && (
+                        <Text size="xsmall" className="text-ui-fg-subtle">
+                          {t("subscriptions.last")}
+                        </Text>
+                      )}
+                    </>
+                  ),
+                },
                 {
                   label: t("subscriptions.renewals"),
                   cell: (row) => (

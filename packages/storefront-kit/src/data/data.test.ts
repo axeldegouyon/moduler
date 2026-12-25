@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHandle } from "../affiliate/referral.js";
+import { parseHandle } from "../affiliates/referral.js";
 import { parseChoice } from "../consent/choice.js";
 import { formatDate, formatPrice } from "../client/format.js";
 import { pickLocale } from "../proxy.js";

@@ -363,7 +363,7 @@ package "Events, consent and privacy   personal or pseudonymous data" as EC #F3E
   }
 }
 
-package "Orders and subscriptions   personal data" as OR #E3F2FD {
+package "Orders   personal data" as OR #E3F2FD {
   entity "withdrawal_statement" as withdrawal {
     *id : identifier <<PK>>
     --
@@ -380,6 +380,9 @@ package "Orders and subscriptions   personal data" as OR #E3F2FD {
     *order_line_item_id : identifier <<FK, unique per statement>>
     *quantity : integer
   }
+}
+
+package "Subscriptions   personal data" as SB #E3F2FD {
   entity "subscription" as subscription {
     *id : identifier <<PK>>
     --
@@ -394,6 +397,7 @@ package "Orders and subscriptions   personal data" as OR #E3F2FD {
     *amount : decimal  ' last amount announced to the customer
     *currency_code : text
     *status : text  ' ACTIVE | PAUSED | CANCELLED
+    *is_ending : boolean  ' the next delivery is the last one
     *mandate_text : text
     *mandate_version : text
     *mandate_at : datetime

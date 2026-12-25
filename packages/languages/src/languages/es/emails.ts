@@ -104,6 +104,16 @@ export const es: EmailCopies = {
     ],
     action: "Gestionar mi suscripción",
   },
+  subscription_last_delivery: {
+    subject: "Tu última entrega, el {renewal_on|date}",
+    text: [
+      "Hola, {first_name?}:",
+      "El {renewal_on|date} cobraremos {amount_text} en tu tarjeta guardada y enviaremos los artículos indicados más abajo.",
+      "Es la última entrega de tu suscripción, porque ya no la ofrecemos con esta frecuencia. Después terminará automáticamente y no haremos ningún otro cobro.",
+      "Hasta entonces puedes cancelarla, o conservarla eligiendo otra frecuencia si el producto aún tiene alguna.",
+    ],
+    action: "Gestionar mi suscripción",
+  },
   subscription_payment_failed: {
     subject: "Tu pago no se ha completado",
     text: [

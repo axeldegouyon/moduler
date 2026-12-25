@@ -7,11 +7,12 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, ProductStatus } from "@medusajs/framework/utils";
-import { type CatalogSeed, catalogSeedSchema } from "@modulerjs/config";
+import { type CatalogSeed, catalogSeedSchema, SUBSCRIPTION_INTERVALS_KEY } from "@modulerjs/config";
 import type { CatalogPictures, UploadedPictures } from "./catalog-pictures";
 import { CatalogTranslations } from "./catalog-translations";
 import { PRODUCT_INFO_MODULE } from "../../modules/product-info";
 import type ProductInfoModuleService from "../../modules/product-info/service";
+import { assertLeavesNotice } from "../../modules/subscriptions/domain/intervals";
 import { SUPPLY_MODULE } from "../../modules/supply";
 import type SupplyModuleService from "../../modules/supply/service";
 
@@ -29,6 +30,8 @@ interface Targets {
   /** The languages of the store, and the one its catalog is written in. */
   locales: readonly string[];
   defaultLocale: string;
+  /** How long before a charge a subscriber is told, in days. */
+  noticeDays: number;
 }
 
 export interface ImportReport {
@@ -80,6 +83,9 @@ export class CatalogImport {
       );
     }
     const seed = parsed.data;
+    for (const { subscriptionIntervalsDays } of seed.products) {
+      assertLeavesNotice(subscriptionIntervalsDays, this.targets.noticeDays);
+    }
     const categories = await this.importCategories(seed.categories);
     const translations = new CatalogTranslations(this.container, this.targets, seed.words);
     await translations.saveCategories(seed.categories, categories);
@@ -178,7 +184,7 @@ export class CatalogImport {
         attribute_translations: Object.fromEntries(
           Object.entries(product.translations).map(([locale, texts]) => [locale, texts.attributes]),
         ),
-        subscribable: product.subscribable,
+        [SUBSCRIPTION_INTERVALS_KEY]: product.subscriptionIntervalsDays,
         catalog_pictures: uploaded,
       },
     };

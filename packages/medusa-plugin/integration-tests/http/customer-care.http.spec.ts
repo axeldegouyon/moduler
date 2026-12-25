@@ -4,8 +4,6 @@ import sharp from "sharp";
 import catalog from "../app/catalog.json";
 import { adminHeaders, APP, getRuntime, seedStore, Shopper, TEST_ENV } from "./helpers";
 
-jest.setTimeout(45_000);
-
 medusaIntegrationTestRunner({
   cwd: APP,
   medusaConfigFile: APP,
@@ -234,8 +232,8 @@ medusaIntegrationTestRunner({
       });
       expect(sent.status).toBe(201);
 
-      const { customerOrders } = runtime;
-      const subscription = await customerOrders.createSubscriptions({
+      const { subscriptionStore } = runtime;
+      const subscription = await subscriptionStore.createSubscriptions({
         id: "subs_1",
         customer_id: "cus_1",
         variant_id: "variant_1",
@@ -253,7 +251,7 @@ medusaIntegrationTestRunner({
         mandate_at: new Date("2015-01-01"),
         cancelled_at: new Date("2015-03-01"),
       });
-      await customerOrders.createSubscriptionRenewals({
+      await subscriptionStore.createSubscriptionRenewals({
         subscription_id: subscription.id,
         renewal_on: "2015-02-01",
         amount: 20,
@@ -278,7 +276,7 @@ medusaIntegrationTestRunner({
       await runtime.retention.purgeExpired();
       const kept = await orders.listOrders({}, { select: ["id"] });
       expect(kept.map(({ id }) => id)).toEqual([recent.id]);
-      expect(await customerOrders.listSubscriptions({})).toHaveLength(0);
+      expect(await subscriptionStore.listSubscriptions({})).toHaveLength(0);
       expect(await runtime.reviews.listReviews({})).toHaveLength(0);
       expect(await runtime.supply.listSupplierOrders({ order_id: order.id })).toHaveLength(0);
 

@@ -30,7 +30,7 @@ async function visit(page?: "landing" | "referred", overrides = EVERYTHING) {
   vi.resetModules();
   const { ConsentBanner, ConsentSettingsButton } = await import("../consent/banner.js");
   const { TrackingScripts } = await import("./scripts.js");
-  const { AffiliateLanding, ReferralNotice } = await import("../affiliate/affiliate.js");
+  const { AffiliateLanding, ReferralNotice } = await import("../affiliates/affiliates.js");
   const { ProductProvider } = await import("../components/buy-area.js");
   const { StoreProvider } = await import("../client/store.js");
   const { createMessages } = await import("@modulerjs/languages/interface");

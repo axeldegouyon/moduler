@@ -654,7 +654,7 @@ As an operator, I want one admin where I manage orders, products, customers, rev
   - review moderation (US-28);
   - affiliates, creator codes, commission report and payouts marked paid (US-22, US-34);
   - automated affiliate payout runs (US-43);
-  - subscriptions and their renewals (US-44);
+  - subscriptions and their renewals, and the intervals of each product on its page (US-44);
   - issued single-use coupons (US-21);
   - withdrawal statements on the order detail page (US-32);
   - unit economics and daily P&L (US-39);
@@ -861,7 +861,7 @@ As a returning customer, I want to subscribe to a product and have it ordered an
 
 **Acceptance criteria**
 
-- Given a product the store marks as subscribable, then the product page offers a one-time purchase or a subscription, with the store's intervals (e.g. every 30, 60 or 90 days) and optional subscriber discount; the subscription is never pre-selected.
+- Given a product with subscription intervals, chosen in days for this product in the admin or the catalog file (e.g. 14, 30 or 45), then the product page offers a one-time purchase or a subscription at one of them, with an optional subscriber discount; the subscription is never pre-selected. A product without intervals has no subscription.
 - Given a customer who subscribes, then they are signed in to an account, see the price, interval, next charge date and how to cancel, and give explicit agreement to future automatic charges; the first order is paid at checkout and the card is saved at Stripe for later charges.
 - Given a renewal date, then the saved card is charged without any customer action and one normal order is created, following the same routing, events, status page and emails as any other order.
 - Given a renewal job that runs twice or is retried, then there is exactly one charge and one order per subscription and renewal date.
@@ -869,14 +869,15 @@ As a returning customer, I want to subscribe to a product and have it ordered an
 - Given a failed charge, then it is retried on the store's schedule (default 3 attempts over 7 days) and the customer is emailed a link to update the card; if the bank asks for authentication, the link opens the 3-D Secure confirmation. After the last failure the subscription is paused, with no order created.
 - Given an item out of stock at renewal, then nothing is charged, the renewal is postponed and the customer and operator are told.
 - Given the account page, then the customer can change the interval, quantity, address or card, skip a renewal, pause, or cancel online in a few clicks; a cancellation stops all future charges and is confirmed by email.
+- Given an interval that the store removes from a product, or a product no longer sold by subscription, then each customer who has it receives one more delivery and the subscription ends by itself. The notice says that this delivery is the last one, and nothing is charged after it, even if the store offers the interval again. A customer who chooses an interval still offered keeps the subscription.
 - Given a change in price or shipping cost, then the customer is told before the next renewal and can cancel first; the new amount is never charged without that notice.
 
 Moduler owns the schedule and creates a Medusa order at each renewal, charging the saved card through Stripe as a merchant-initiated payment with its own mandate, separate from the one-click consent (US-40). Each renewal goes through stock, shipping and supplier routing like any other order. Subscriptions are paid by card through Stripe only.
 
 | | |
 |---|---|
-| Technical | `subscription` and `subscription_renewal` tables; `Subscriptions` and `SubscriptionRenewals` services, run by a job every 30 minutes; Stripe off-session payments on the card saved with `setup_future_usage`: money is held, then captured with the order; one renewal per subscription and date; shipping priced from local rates (US-18); events `subscription.created`, `subscription.renewed`, `subscription.payment_failed`, `subscription.paused` and `subscription.cancelled` added to the schema (US-13). |
-| Security | Card data stays at Stripe; the mandate (text, version, date) is stored as proof; endpoints check the subscription belongs to the signed-in customer; email links never change or cancel without a valid signed token or sign-in; renewal notice and online cancellation rules for each market to confirm with counsel. |
+| Technical | `subscriptions` module with the `subscription` and `subscription_renewal` tables; intervals of a product in its Medusa metadata (`subscription_intervals_days`); `Subscriptions` and `SubscriptionRenewals` services, run by a job every 30 minutes; Stripe off-session payments on the card saved with `setup_future_usage`: money is held, then captured with the order; one renewal per subscription and date; shipping priced from local rates (US-18); events `subscription.created`, `subscription.renewed`, `subscription.payment_failed`, `subscription.paused` and `subscription.cancelled` added to the schema (US-13). |
+| Security | Card data stays at Stripe; the mandate (text, version, date) is stored as proof; endpoints check the subscription belongs to the signed-in customer; email links never change or cancel without a valid signed token or sign-in; the intervals are checked on the server, and each one is longer than the notice before a charge; renewal notice and online cancellation rules for each market to confirm with counsel. |
 | Priority | Could |
 | Depends on | US-12, US-17, US-25, US-40 |
 

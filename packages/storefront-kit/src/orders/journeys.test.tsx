@@ -4,8 +4,8 @@ import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountPage } from "../account/account.js";
 import { SignInPage } from "../account/sign-in.js";
-import { SubscriptionLinkPage } from "../account/subscriptions.js";
-import { AffiliatePortal } from "../affiliate/affiliate.js";
+import { SubscriptionLinkPage } from "../subscriptions/subscriptions.js";
+import { AffiliatePortal } from "../affiliates/affiliates.js";
 import { ContactForm, EmailCapture, PrivacyRequestPage } from "../components/forms.js";
 import { account, fakeStoreApi, IMAGE, Store } from "../testing/fixtures.js";
 import { OrderStatusPage } from "./order-status.js";
@@ -191,6 +191,32 @@ describe("AccountPage", () => {
     expect(calls.map((call) => call.route)).not.toContain("POST subscriptions/subs_1/cancel");
     await click("Yes, cancel it");
     expect(calls.map((call) => call.route)).toContain("POST subscriptions/subs_1/cancel");
+  });
+});
+
+describe("a subscription the store no longer offers", () => {
+  const show = (over: object) => {
+    const [subscription] = account.subscriptions;
+    const ending = { ...subscription, is_last_delivery: true, ...over };
+    return open(<AccountPage />, {
+      "GET account": { account: { ...account, subscriptions: [ending] } },
+    });
+  };
+  const intervals = () =>
+    [...screen.getByLabelText<HTMLSelectElement>("Every").options].map(({ value }) => value);
+
+  it("says that the next delivery is the last one, and how to keep it", async () => {
+    await show({ intervals_days: [60, 90] });
+    expect(screen.getByText(/This is the last delivery/).textContent).toMatch(
+      "Choose another interval to keep it.",
+    );
+    expect(intervals()).toEqual(["30", "60", "90"]);
+  });
+
+  it("proposes no other interval when the product has none", async () => {
+    await show({ intervals_days: [] });
+    expect(screen.getByText(/This is the last delivery/).textContent).not.toMatch("Choose");
+    expect(intervals()).toEqual(["30"]);
   });
 });
 

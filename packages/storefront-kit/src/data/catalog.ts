@@ -1,4 +1,4 @@
-import { type StoreConfig, translationFor } from "@modulerjs/config";
+import { type StoreConfig, subscriptionIntervalsOf, translationFor } from "@modulerjs/config";
 import type { Backend } from "./backend.js";
 import { regionOf } from "./public-config.js";
 import type {
@@ -40,11 +40,12 @@ interface RawProduct {
   subtitle: string | null;
   description: string | null;
   thumbnail: string | null;
-  metadata: {
-    attributes?: Record<string, unknown>;
-    attribute_translations?: Record<string, Record<string, unknown>>;
-    subscribable?: boolean;
-  } | null;
+  metadata:
+    | (Record<string, unknown> & {
+        attributes?: Record<string, unknown>;
+        attribute_translations?: Record<string, Record<string, unknown>>;
+      })
+    | null;
   images: { url: string }[] | null;
   categories: CategoryLink[] | null;
   options: { title: string }[] | null;
@@ -176,7 +177,9 @@ export class Catalog {
         ...raw.metadata?.attributes,
         ...translationFor(raw.metadata?.attribute_translations ?? {}, locale),
       },
-      subscribable: this.config.flags.subscriptions && raw.metadata?.subscribable === true,
+      subscriptionIntervals: this.config.flags.subscriptions
+        ? subscriptionIntervalsOf(raw.metadata)
+        : [],
       safety: extras.safety,
       claims: extras.claims,
       rating: extras.rating,

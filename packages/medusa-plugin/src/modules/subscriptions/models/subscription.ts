@@ -16,6 +16,8 @@ export const Subscription = model
     amount: model.bigNumber(),
     currency_code: model.text(),
     status: model.enum(["ACTIVE", "PAUSED", "CANCELLED"]).default("ACTIVE"),
+    /** The next delivery is the last one, because the store no longer offers this subscription. */
+    is_ending: model.boolean().default(false),
     mandate_text: model.text(),
     mandate_version: model.text(),
     mandate_at: model.dateTime(),

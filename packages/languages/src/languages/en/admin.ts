@@ -164,6 +164,18 @@ export const en = {
   "claims.deleteText": "It disappears from the product page.",
   "claims.deleted": "Claim deleted",
 
+  "productSubscription.title": "Subscription",
+  "productSubscription.none": "Sold once only.",
+  "productSubscription.disabled":
+    "Subscriptions are off in this store: turn on flags.subscriptions.",
+  "productSubscription.text":
+    "Customers choose one of these intervals. A subscriber whose interval you remove gets one more delivery, then the subscription ends.",
+  "productSubscription.offer": "Offer this product by subscription",
+  "productSubscription.intervals": "Intervals in days",
+  "productSubscription.intervalsHint":
+    "Separate them with commas, for example 14, 30, 45. Each one must be longer than the notice before a charge ({days} days).",
+  "productSubscription.saved": "Subscription saved",
+
   "affiliates.intro": "A commission is approved once the return window of its order is over.",
   "affiliates.add": "Add an affiliate",
   "affiliates.added": "Affiliate added",
@@ -278,6 +290,7 @@ export const en = {
   "subscriptions.every": "Every",
   "subscriptions.days": { by: "days", one: "Every day", other: "Every {days} days" },
   "subscriptions.next": "Next payment",
+  "subscriptions.last": "Last delivery",
   "subscriptions.renewals": "Renewals",
   "subscriptions.cancel": "Cancel subscription",
   "subscriptions.cancelTitle": "Cancel this subscription?",

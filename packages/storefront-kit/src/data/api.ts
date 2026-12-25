@@ -2,7 +2,7 @@ import { serverPurposesOf } from "./public-config.js";
 import { paymentProviderId, type StoreConfig } from "@modulerjs/config";
 import { revalidateTag } from "next/cache";
 import { timingSafeEqual } from "node:crypto";
-import { parseHandle, REFERRAL_COOKIE } from "../affiliate/referral.js";
+import { parseHandle, REFERRAL_COOKIE } from "../affiliates/referral.js";
 import { TRAP_FIELD } from "../client/trap.js";
 import { CONSENT_COOKIE, parseChoice } from "../consent/choice.js";
 import { type Backend, BackendError, type BackendRequest, CATALOG_TAG } from "./backend.js";
@@ -366,11 +366,10 @@ export class StoreApi {
           ? call.backend<{ cards: SavedCard[] }>("/store/moduler/cards", { token })
           : { cards: [] },
         flags.subscriptions
-          ? call.backend<{ subscriptions: Subscription[]; intervals_days: number[] }>(
-              "/store/moduler/subscriptions",
-              { token },
-            )
-          : { subscriptions: [], intervals_days: [] },
+          ? call.backend<{ subscriptions: Subscription[] }>("/store/moduler/subscriptions", {
+              token,
+            })
+          : { subscriptions: [] },
       ]);
       return {
         account: {

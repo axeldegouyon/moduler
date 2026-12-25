@@ -73,7 +73,7 @@ export function storeConfig(overrides: Overrides = {}) {
       supplier: { adapterKey: "manual", name: "Example supplier", shipFromCountry: "fr" },
       shipping: { price: { type: "pass_through" }, freeOver: { eur: 50 } },
       payments: { stripe: { publishableKey: "pk_test_example" } },
-      subscriptions: { intervalsDays: [30, 60], discountPercent: 10 },
+      subscriptions: { discountPercent: 10 },
       flags: { affiliates: true, subscriptions: true, oneClickBuy: true },
       ...overrides,
     },
@@ -144,7 +144,7 @@ export const product: Product = {
     },
   ],
   attributes: {},
-  subscribable: true,
+  subscriptionIntervals: [30, 60],
   safety: {
     manufacturer_name: "Oak Works",
     manufacturer_address: "1 Forest Road, Lyon",
@@ -241,14 +241,15 @@ export const account: Account = {
       variant_id: "variant_small",
       quantity: 1,
       interval_days: 30,
+      intervals_days: [30, 60],
       next_renewal_on: "2026-02-05",
+      is_last_delivery: false,
       amount: 22.9,
       currency_code: "eur",
       shipping_address_id: "addr_1",
       card_id: "pm_1",
     },
   ],
-  intervals_days: [30, 60],
 };
 
 export interface RecordedCall {

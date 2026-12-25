@@ -111,7 +111,7 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
   package "Admin extensions  (operators)" as AD #F5FAFF {
     class SupplierPages <<queue, claims, rates, catalog>>
     class BusinessPages <<affiliates, coupons, subscriptions, reviews, economics, webhooks>>
-    class Widgets <<order: supplier, withdrawals; product: safety, claims>>
+    class Widgets <<order: supplier, withdrawals; product: safety, claims, subscription>>
   }
   class MedusaApi <<Medusa routes>>
   class StoreRoutes <<API routes, /store/moduler>>
@@ -187,6 +187,7 @@ package "Application  (@modulerjs/medusa-plugin: services, called by routes, job
       +addToCart(customerId, input) / agree(customerId, cartId, text)
       +startFromOrder(orderId) / update(id, changes)
       +skip(id) / pause(id) / resume(id) / cancel(id)
+      +offer(productId, intervalsDays) / intervalsOf(variantId)
     }
     class SubscriptionRenewals {
       +run() <<job>>
@@ -310,8 +311,12 @@ package "Domain" as D #FFF8E1 {
     }
     class CustomerOrdersModuleService {
       +submitWithdrawal(input, ordered)
+    }
+    class SubscriptionsModuleService {
       +openRenewals(until) / claimDueRenewals()
-      +markRenewalPaid(id, orderId) / markRenewalFailed(id, error)
+      +markNotified(id, amount, isLast)
+      +markRenewalPaid(id, orderId, offered): hasEnded
+      +markRenewalFailed(id, error)
       +postponeRenewal(id, days) / skipNextRenewal(id)
       +cancelSubscription(id)
     }
@@ -539,8 +544,10 @@ SupplierSync --> SupplierGateway
 ShippingQuoteService --> ShippingPricePolicy
 ShippingQuoteService --> SupplyModuleService
 Withdrawals --> CustomerOrdersModuleService
-Subscriptions --> CustomerOrdersModuleService
+Subscriptions --> SubscriptionsModuleService
+SubscriptionRenewals --> SubscriptionsModuleService
 AffiliateDesk --> AffiliatesModuleService
+AffiliatePortal --> AffiliatesModuleService
 AffiliatePayouts --> AffiliatesModuleService
 AffiliatePayouts --> AffiliatePayoutGateway
 EventPublisher --> EventsModuleService

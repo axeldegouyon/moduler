@@ -104,6 +104,16 @@ export const fr: EmailCopies = {
     ],
     action: "Gérer mon abonnement",
   },
+  subscription_last_delivery: {
+    subject: "Votre dernière livraison le {renewal_on|date}",
+    text: [
+      "Bonjour {first_name?},",
+      "Le {renewal_on|date}, nous débiterons {amount_text} de votre carte enregistrée et enverrons les articles ci-dessous.",
+      "C’est la dernière livraison de votre abonnement, car nous ne le proposons plus à cette fréquence. Il prendra ensuite fin automatiquement, et plus rien ne sera débité.",
+      "D’ici là, vous pouvez le résilier, ou le garder en choisissant une autre fréquence si le produit en propose encore une.",
+    ],
+    action: "Gérer mon abonnement",
+  },
   subscription_payment_failed: {
     subject: "Votre paiement n’a pas abouti",
     text: [

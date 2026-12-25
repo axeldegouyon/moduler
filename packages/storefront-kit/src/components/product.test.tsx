@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { cart, fakeStoreApi, product, reviews, Store } from "../testing/fixtures.js";
@@ -18,7 +18,7 @@ import { BundleContent, SafetyInfo } from "./product-details.js";
 import { Reviews } from "./reviews.js";
 
 /** Show a buy area with a fake store API. */
-async function open(answers = {}, overrides = {}) {
+async function open(answers = {}, overrides = {}, shown = product) {
   const api = fakeStoreApi({
     "GET delivery-estimate": {
       methods: [
@@ -39,7 +39,7 @@ async function open(answers = {}, overrides = {}) {
   await act(async () =>
     render(
       <Store overrides={overrides}>
-        <ProductProvider product={product}>
+        <ProductProvider product={shown}>
           <SelectedPrice />
           <VariantPicker />
           <VolumeTiers />
@@ -117,6 +117,18 @@ describe("the buy area", () => {
     await userEvent.selectOptions(screen.getByRole("combobox"), "60");
     await userEvent.click(screen.getByRole("button", { name: "Add to cart" }));
     expect(calls.at(-1)!.body).toMatchObject({ interval_days: 60 });
+  });
+
+  it("offers the intervals of the product, and no subscription without any", async () => {
+    await open({}, {}, { ...product, subscriptionIntervals: [14, 45] });
+    await userEvent.click(screen.getByRole("radio", { name: /Subscribe and save/ }));
+    expect(screen.getAllByRole<HTMLOptionElement>("option").map(({ value }) => value)).toEqual([
+      "14",
+      "45",
+    ]);
+    cleanup();
+    await open({}, {}, { ...product, subscriptionIntervals: [] });
+    expect(screen.queryByText(/Subscribe/)).toBeNull();
   });
 
   it("offers no subscription when the store has none", async () => {

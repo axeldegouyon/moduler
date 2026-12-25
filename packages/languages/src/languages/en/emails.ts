@@ -104,6 +104,16 @@ export const en: EmailCopies = {
     ],
     action: "Manage my subscription",
   },
+  subscription_last_delivery: {
+    subject: "Your last delivery on {renewal_on|date}",
+    text: [
+      "Hello {first_name?},",
+      "On {renewal_on|date}, we will charge {amount_text} to your saved card and send the items below.",
+      "This is the last delivery of your subscription, because we no longer offer it at this interval. It then ends by itself, and nothing more is charged.",
+      "Until then, you can cancel it, or keep it by choosing another interval if the product still has one.",
+    ],
+    action: "Manage my subscription",
+  },
   subscription_payment_failed: {
     subject: "Your payment did not go through",
     text: [

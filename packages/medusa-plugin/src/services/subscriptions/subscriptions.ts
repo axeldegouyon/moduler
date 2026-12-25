@@ -2,6 +2,7 @@ import {
   addToCartWorkflow,
   createCustomerAddressesWorkflow,
   updateCartWorkflow,
+  updateProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import {
@@ -10,11 +11,16 @@ import {
   Modules,
   QueryContext,
 } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@modulerjs/config";
+import {
+  type StoreConfig,
+  SUBSCRIPTION_INTERVALS_KEY,
+  subscriptionIntervalsOf,
+} from "@modulerjs/config";
 import { cents } from "../../lib/money";
 import { subjectOf } from "../../lib/subject";
-import { addDays } from "../../modules/orders/domain/renewal";
-import type CustomerOrdersModuleService from "../../modules/orders/service";
+import { assertLeavesNotice } from "../../modules/subscriptions/domain/intervals";
+import { addDays } from "../../modules/subscriptions/domain/renewal";
+import type SubscriptionsModuleService from "../../modules/subscriptions/service";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { EventPublisher } from "../events/event-publisher";
 import { copyAddress } from "../payments/account-carts";
@@ -27,7 +33,7 @@ const INTERVAL_KEY = "subscription_interval_days";
 const MANDATE_KEY = "subscription_mandate";
 
 export type SubscriptionRecord = Awaited<
-  ReturnType<CustomerOrdersModuleService["retrieveSubscription"]>
+  ReturnType<SubscriptionsModuleService["retrieveSubscription"]>
 >;
 
 export interface SubscriptionView {
@@ -37,7 +43,11 @@ export interface SubscriptionView {
   variant_id: string;
   quantity: number;
   interval_days: number;
+  /** The intervals the store offers for this product now; empty when it offers none. */
+  intervals_days: number[];
   next_renewal_on: string | null;
+  /** The next delivery is the last one, unless the customer chooses an interval still offered. */
+  is_last_delivery: boolean;
   amount: number;
   currency_code: string;
   shipping_address_id: string;
@@ -52,7 +62,7 @@ interface Mandate {
 
 interface Dependencies {
   container: MedusaContainer;
-  store: CustomerOrdersModuleService;
+  store: SubscriptionsModuleService;
   supply: SupplyModuleService;
   quotes: Pick<ShippingQuoteService, "quote" | "availableMethods">;
   cards: Pick<SavedCards, "retrieve">;
@@ -85,16 +95,16 @@ export class Subscriptions {
     if (!config.flags.subscriptions) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This store has no subscriptions");
     }
-    this.assertInterval(input.intervalDays);
-    const { price, subscribable } = await this.priceOf(
+    const { price, intervalsDays } = await this.priceOf(
       input.variantId,
       input.quantity,
       cart.currency_code,
       cart.region_id!,
     );
-    if (!subscribable) {
+    if (intervalsDays.length === 0) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This product has no subscription");
     }
+    assertOffered(input.intervalDays, intervalsDays);
     await addToCartWorkflow(container).run({
       input: {
         cart_id: input.cartId,
@@ -308,8 +318,8 @@ export class Subscriptions {
    * Change the interval, quantity, address or card.
    *
    * @param subscription A subscription of the customer.
-   * @param changes What changes.
-   * @throws {MedusaError} If the address or the card is not theirs.
+   * @param changes What changes. Another interval keeps a subscription that was about to end.
+   * @throws {MedusaError} If the interval is not offered, or the address or card is not theirs.
    */
   async update(
     subscription: SubscriptionRecord,
@@ -319,7 +329,12 @@ export class Subscriptions {
     if (subscription.status === "CANCELLED") {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The subscription is cancelled");
     }
-    if (changes.intervalDays !== undefined) this.assertInterval(changes.intervalDays);
+    // The current interval can stay, even when the store no longer offers it.
+    const intervalDays =
+      changes.intervalDays === subscription.interval_days ? undefined : changes.intervalDays;
+    if (intervalDays !== undefined) {
+      assertOffered(intervalDays, await this.intervalsOf(subscription.variant_id));
+    }
     if (changes.cardId) await cards.retrieve(subscription.customer_id, changes.cardId);
     if (changes.addressId) {
       const [address] = await container.resolve(Modules.CUSTOMER).listCustomerAddresses({
@@ -330,7 +345,7 @@ export class Subscriptions {
     }
     await store.updateSubscriptions({
       id: subscription.id,
-      ...(changes.intervalDays && { interval_days: changes.intervalDays }),
+      ...(intervalDays && { interval_days: intervalDays, is_ending: false }),
       ...(changes.quantity && { quantity: changes.quantity }),
       ...(changes.addressId && { shipping_address_id: changes.addressId }),
       ...(changes.cardId && { payment_method_ref: changes.cardId }),
@@ -378,7 +393,11 @@ export class Subscriptions {
    */
   async cancel(subscription: SubscriptionRecord): Promise<void> {
     const cancelled = await this.deps.store.cancelSubscription(subscription.id);
-    if (!cancelled) return;
+    if (cancelled) await this.announceEnd(subscription);
+  }
+
+  /** @param subscription A subscription that just ended. Tells the customer and the store's tools. */
+  async announceEnd(subscription: SubscriptionRecord): Promise<void> {
     await this.publish(subscription, "subscription.cancelled");
     await this.deps.notices.send(
       "subscription_cancelled",
@@ -455,20 +474,58 @@ export class Subscriptions {
     locale: string = this.deps.config.defaultLocale,
   ): Promise<SubscriptionView[]> {
     const variantIds = rows.map((row) => row.variant_id);
-    const titles = await this.deps.notices.titlesOf(variantIds, locale);
-    return rows.map((row) => ({
+    const [titles, intervals] = await Promise.all([
+      this.deps.notices.titlesOf(variantIds, locale),
+      this.intervalsOfAll(variantIds),
+    ]);
+    const viewOf = (row: SubscriptionRecord, offered: number[]): SubscriptionView => ({
       id: row.id,
       status: row.status,
       title: titles.get(row.variant_id) ?? "",
       variant_id: row.variant_id,
       quantity: row.quantity,
       interval_days: row.interval_days,
+      intervals_days: offered,
       next_renewal_on: row.status === "ACTIVE" ? row.next_renewal_on : null,
+      is_last_delivery:
+        row.status !== "CANCELLED" && (row.is_ending || !offered.includes(row.interval_days)),
       amount: Number(row.amount),
       currency_code: row.currency_code,
       shipping_address_id: row.shipping_address_id,
       card_id: row.payment_method_ref,
-    }));
+    });
+    return rows.map((row) => viewOf(row, intervals.get(row.variant_id) ?? []));
+  }
+
+  /**
+   * Read how often a product can be delivered.
+   *
+   * @param variantId A variant of the product.
+   * @returns The intervals offered now, in days; empty when the product has no subscription.
+   */
+  async intervalsOf(variantId: string): Promise<number[]> {
+    return (await this.intervalsOfAll([variantId])).get(variantId) ?? [];
+  }
+
+  /**
+   * Choose how often a product can be delivered. A customer whose interval is removed gets one
+   * more delivery, then their subscription ends.
+   *
+   * @param productId The product.
+   * @param intervalsDays The intervals in days; none stops the subscriptions to this product.
+   * @throws {MedusaError} If the product is unknown, or an interval is shorter than the notice.
+   */
+  async offer(productId: string, intervalsDays: number[]): Promise<void> {
+    const { container, config } = this.deps;
+    assertLeavesNotice(intervalsDays, config.subscriptions.noticeDays);
+    const { metadata } = await container.resolve(Modules.PRODUCT).retrieveProduct(productId);
+    await updateProductsWorkflow(container).run({
+      input: {
+        products: [
+          { id: productId, metadata: { ...metadata, [SUBSCRIPTION_INTERVALS_KEY]: intervalsDays } },
+        ],
+      },
+    });
   }
 
   /**
@@ -493,11 +550,17 @@ export class Subscriptions {
     });
   }
 
-  /** @param days An interval. @throws {MedusaError} If the store does not offer it. */
-  private assertInterval(days: number): void {
-    if (!this.deps.config.subscriptions.intervalsDays.includes(days)) {
-      throw new MedusaError(MedusaError.Types.INVALID_DATA, "This interval is not offered");
-    }
+  /** @param variantIds Variants. @returns The intervals offered for the product of each one. */
+  private async intervalsOfAll(variantIds: string[]): Promise<ReadonlyMap<string, number[]>> {
+    if (variantIds.length === 0) return new Map();
+    const { data } = await this.deps.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "variant",
+      fields: ["id", "product.id", "product.metadata"],
+      filters: { id: [...new Set(variantIds)] },
+    });
+    return new Map(
+      data.map((variant) => [variant.id, subscriptionIntervalsOf(variant.product?.metadata)]),
+    );
   }
 
   /**
@@ -515,7 +578,7 @@ export class Subscriptions {
     quantity: number,
     currencyCode: string,
     regionId: string | undefined,
-  ): Promise<{ price: number; weightG: number; subscribable: boolean }> {
+  ): Promise<{ price: number; weightG: number; intervalsDays: number[] }> {
     const { data } = await this.deps.container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "variant",
       fields: ["weight", "product.status", "product.metadata", "calculated_price.*"],
@@ -540,7 +603,7 @@ export class Subscriptions {
     return {
       price: cents(amount * (1 - this.deps.config.subscriptions.discountPercent / 100)),
       weightG: variant.weight ?? 0,
-      subscribable: variant.product.metadata?.subscribable === true,
+      intervalsDays: subscriptionIntervalsOf(variant.product.metadata),
     };
   }
 
@@ -573,4 +636,10 @@ export class Subscriptions {
     });
     return result[0].id;
   }
+}
+
+/** @param days The interval wanted. @param offered Those of the product. @throws {MedusaError} If it is not one of them. */
+function assertOffered(days: number, offered: readonly number[]): void {
+  if (offered.includes(days)) return;
+  throw new MedusaError(MedusaError.Types.INVALID_DATA, "This interval is not offered");
 }

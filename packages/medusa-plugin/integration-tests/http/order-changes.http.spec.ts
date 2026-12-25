@@ -2,8 +2,6 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import catalog from "../app/catalog.json";
 import { adminHeaders, APP, eventually, getRuntime, seedStore, Shopper, TEST_ENV } from "./helpers";
 
-jest.setTimeout(45_000);
-
 medusaIntegrationTestRunner({
   cwd: APP,
   medusaConfigFile: APP,

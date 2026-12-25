@@ -285,6 +285,9 @@ export const de: Messages = {
     "Für den Kauf mit einem Klick brauchen Sie eine gespeicherte Karte und eine Standardadresse.",
 
   "subscription.next": "Nächste Abbuchung am {date}: {amount}",
+  "subscription.last":
+    "Dies ist die letzte Lieferung: Wir bieten dieses Abonnement in diesem Intervall nicht mehr an.",
+  "subscription.keep": "Wählen Sie ein anderes Intervall, um es zu behalten.",
   "subscription.every": "Lieferintervall",
   "subscription.days": { by: "days", one: "{days} Tag", other: "{days} Tage" },
   "subscription.skip": "Nächste Lieferung auslassen",

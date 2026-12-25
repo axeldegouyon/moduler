@@ -13,9 +13,9 @@ const schema = z.strictObject({
 /** Act on a subscription from the signed link of an email, after the customer confirms. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { token, action } = parseInput(schema, req.body);
-  const { subscriptions, renewals, links, customerOrders } = getRuntime(req.scope);
+  const { subscriptions, renewals, links, subscriptionStore } = getRuntime(req.scope);
   const id = links.verify("subscription", token);
-  const [subscription] = id ? await customerOrders.listSubscriptions({ id }) : [];
+  const [subscription] = id ? await subscriptionStore.listSubscriptions({ id }) : [];
   if (!subscription) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "This link is not valid any more");
   }
@@ -29,6 +29,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
     return;
   }
   if (action !== "view") await subscriptions[action](subscription);
-  const updated = await customerOrders.retrieveSubscription(subscription.id);
+  const updated = await subscriptionStore.retrieveSubscription(subscription.id);
   res.json({ subscription: await subscriptions.describe(updated, localeOf(req)) });
 }

@@ -57,8 +57,15 @@ PostgreSQL, the database Medusa runs on.
 |---|---|
 | `withdrawal_statement` | A customer's withdrawal from an order |
 | `withdrawal_statement_line` | An order line and the quantity withdrawn |
+
+### Subscriptions
+
+| Entity | Content |
+|---|---|
 | `subscription` | A variant a customer receives and pays for at a regular interval |
 | `subscription_renewal` | One renewal of a subscription, with its charge and its order |
+
+The intervals a product offers are in the metadata of Medusa's product, `subscription_intervals_days`, so that they change and are cached with it.
 
 ### Reviews
 
@@ -154,6 +161,7 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 | `review.order_line_item_id` is unique | A purchased line is reviewed once |
 | `review_invite.order_id` is unique | An order gets one invitation |
 | `subscription_renewal` is unique per subscription and date | A renewal is never charged twice |
+| `subscription.is_ending` is set when the customer is told that the next delivery is the last one | Nothing is charged after it, even if the store offers the interval again |
 | `shipping_rate` is unique per method, country and lowest weight | A cart matches one price per method |
 | `ad_spend_day` is unique per day and channel | Importing the same spend again replaces it |
 | `handoff_status` and `stage` are separate | Handing off an order and fulfilling it are tracked independently |

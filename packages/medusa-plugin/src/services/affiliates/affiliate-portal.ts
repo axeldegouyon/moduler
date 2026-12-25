@@ -3,7 +3,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { cents } from "../../lib/money";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type { SignedLinks } from "../orders/order-links";
-import type { PayoutProvider } from "./ports";
+import type { PayoutProvider } from "../payouts/ports";
 
 /** What an affiliate sees: only their own figures, and nothing about the buyers. */
 export class AffiliatePortal {

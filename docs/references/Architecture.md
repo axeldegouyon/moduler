@@ -76,13 +76,29 @@
 |---|---|---|
 | Product information | Safety information, approved claims, daily prices and translations | `ProductInfoModuleService`, `CatalogImport`, `CatalogTranslations`, `PriceHistory` |
 | Supply | Supplier orders, stages, shipments, shipping rates, supplier catalog | `SupplyModuleService`, `OrderRouting`, `OrderStatusSync`, `OrderStatusService`, `ShippingQuoteService`, `SupplierSync`, `CatalogSync`, `SupplierProducts`, `SupplierGateway`, `SupplierGatewayRegistry`, `StatusMap`, `ShippingPricePolicy`, `SupplierFulfillmentProvider` |
-| Orders | Capture and routing, withdrawal, cancellation, returns, one-click buy and subscriptions | `CustomerOrdersModuleService`, `OrderLifecycle`, `Withdrawals`, `OrderChanges`, `SavedCards`, `CardPayments`, `AccountCarts`, `OneClickBuy`, `Subscriptions`, `SubscriptionRenewals`, `SubscriptionNotices` |
+| Orders | Capture and routing, withdrawal, cancellation, returns and one-click buy | `CustomerOrdersModuleService`, `OrderLifecycle`, `Withdrawals`, `OrderChanges`, `SavedCards`, `CardPayments`, `AccountCarts`, `OneClickBuy` |
+| Subscriptions | Intervals of a product, subscriptions, renewals and their notices | `SubscriptionsModuleService`, `Subscriptions`, `SubscriptionRenewals`, `SubscriptionNotices` |
 | Promotions and affiliates | Single-use coupons, creator codes, attribution, commissions, payouts | `AffiliatesModuleService`, `CouponIssuer`, `CartCodes`, `AffiliateDesk`, `AffiliatePortal`, `AffiliatePayouts`, `AffiliatePayoutGateway` |
 | Events, consent, privacy | Outbox, webhook inbox, sinks, lifecycle events, emails, consent records, export, erasure and retention | `EventsModuleService`, `EventPublisher`, `EventDispatcher`, `SinkRegistry`, `EventSink`, `ConsentGuardSink`, `MarketingSink`, `OrderEmailSink`, `OutgoingWebhookSink`, `WebhookEndpoints`, `LifecycleScheduler`, `MarketingGateway`, `MarketingProfiles`, `TransactionalMailer`, `Emails`, `PrivacyService`, `DataRetention`, `OrderRetention` |
 | Reviews | Invites, reviews, photos, moderation | `ReviewsModuleService`, `ReviewDesk` |
 | Reporting | Unit economics and daily P&L | `ReportingModuleService`, `UnitEconomics` |
 
 A module service holds the tables of its module and the rules on them. The classes in `services/` use them together with Medusa's modules. `runtime.ts` builds them all once from the store config.
+
+#### One name per feature
+
+A feature that a store can have or not, such as subscriptions, affiliates or reviews, has one plural name, used everywhere:
+
+| Where | Content | Example |
+|---|---|---|
+| `packages/medusa-plugin/src/modules/<name>/` | Its own data module: tables, rules on them, migrations. No other feature shares it | `modules/subscriptions/` |
+| `packages/medusa-plugin/src/services/<name>/` | Its logic | `services/subscriptions/` |
+| `src/api/admin/moduler/<name>/`, `src/api/store/moduler/<name>/` | Its routes. A route about one product is under `products/[id]/`, and the signed-in space of affiliates is `affiliate-portal/` | `api/store/moduler/subscriptions/` |
+| `src/admin/routes/supplier/<name>/` | Its page in the admin | `admin/routes/supplier/subscriptions/` |
+| `packages/storefront-kit/src/<name>/` | Its pages in the storefront | `subscriptions/` |
+| `flags.<name>` and `<name>` in the store config | Its switch and its settings | `flags.subscriptions`, `subscriptions` |
+
+What serves several features keeps its own folder: `services/payouts/` sends money, and the affiliates use it.
 
 ### Packages
 
@@ -157,8 +173,9 @@ moduler/
         checkout/          checkout, payment renderers
         components/        unstyled components
         orders/            order status, withdrawal and review pages
-        account/           account, sign-in, one-click buy, subscriptions
-        affiliate/         affiliate links and portal
+        account/           account, sign-in, one-click buy
+        subscriptions/     a subscription in the account, and from an email
+        affiliates/        affiliate links and portal
         consent/           banner and ConsentManager
         tracking/          track(), TrackingScripts, events to the backend
         pages/, mdx/       MDX pages and the components they may use

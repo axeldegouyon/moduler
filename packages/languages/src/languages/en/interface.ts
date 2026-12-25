@@ -277,6 +277,9 @@ export const en = {
   "oneClick.unavailable": "One-click purchase needs a saved card and a default address.",
 
   "subscription.next": "Next payment on {date}: {amount}",
+  "subscription.last":
+    "This is the last delivery: we no longer offer this subscription at this interval.",
+  "subscription.keep": "Choose another interval to keep it.",
   "subscription.every": "Every",
   "subscription.days": { by: "days", one: "day", other: "{days} days" },
   "subscription.skip": "Skip the next delivery",

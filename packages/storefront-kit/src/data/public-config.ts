@@ -21,7 +21,7 @@ export interface PublicConfig {
   payLaterMinimum: number | null;
   returnDays: number;
   freeOver: Record<string, number>;
-  subscriptions: { intervalsDays: number[]; discountPercent: number } | null;
+  subscriptions: { discountPercent: number } | null;
   /** The tools that measure visits in the browser, with what their scripts need. */
   trackers: { name: string; settings: Readonly<Record<string, unknown>> }[];
   /** What the visitor is asked, in this order. Empty when nothing needs their consent. */
@@ -71,12 +71,7 @@ export function toPublicConfig(config: StoreConfig): PublicConfig {
     payLaterMinimum: payments.payLaterMinimum ?? null,
     returnDays: config.returns.windowDays,
     freeOver: config.shipping.freeOver as Record<string, number>,
-    subscriptions: flags.subscriptions
-      ? {
-          intervalsDays: subscriptions.intervalsDays,
-          discountPercent: subscriptions.discountPercent,
-        }
-      : null,
+    subscriptions: flags.subscriptions ? { discountPercent: subscriptions.discountPercent } : null,
     trackers: browserPartsOf(config, "analytics"),
     consentPurposes: consentPurposes(config).map(nameOf),
     serverPurposes: serverPurposesOf(config),

@@ -17,9 +17,13 @@ import { REPORTING_MODULE } from "./modules/reporting";
 import type ReportingModuleService from "./modules/reporting/service";
 import { REVIEWS_MODULE } from "./modules/reviews";
 import type ReviewsModuleService from "./modules/reviews/service";
+import { SUBSCRIPTIONS_MODULE } from "./modules/subscriptions";
+import type SubscriptionsModuleService from "./modules/subscriptions/service";
 import { SUPPLY_MODULE } from "./modules/supply";
 import type SupplyModuleService from "./modules/supply/service";
 import { SignIn } from "./services/accounts/sign-in";
+import { AffiliateDesk } from "./services/affiliates/affiliate-desk";
+import { AffiliatePortal } from "./services/affiliates/affiliate-portal";
 import { type OperatorAlert, OperatorAlerts } from "./services/alerts/operator-alerts";
 import { EventDispatcher } from "./services/events/event-dispatcher";
 import { StorefrontCache } from "./services/store/storefront-cache";
@@ -41,9 +45,7 @@ import { AccountCarts } from "./services/payments/account-carts";
 import { CardPayments } from "./services/payments/card-payments";
 import { OneClickBuy } from "./services/payments/one-click";
 import { SavedCards } from "./services/payments/saved-cards";
-import { AffiliateDesk } from "./services/payouts/affiliate-desk";
 import { AffiliatePayouts } from "./services/payouts/affiliate-payouts";
-import { AffiliatePortal } from "./services/payouts/affiliate-portal";
 import { createPayoutGateways } from "./services/payouts/gateways";
 import { SubscriptionNotices } from "./services/subscriptions/subscription-notices";
 import { SubscriptionRenewals } from "./services/subscriptions/subscription-renewals";
@@ -135,6 +137,7 @@ function buildRuntime(
   const eventStore = container.resolve<EventsModuleService>(EVENTS_MODULE);
   const affiliates = container.resolve<AffiliatesModuleService>(AFFILIATES_MODULE);
   const customerOrders = container.resolve<CustomerOrdersModuleService>(CUSTOMER_ORDERS_MODULE);
+  const subscriptionStore = container.resolve<SubscriptionsModuleService>(SUBSCRIPTIONS_MODULE);
   const reviews = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
   const productInfo = container.resolve<ProductInfoModuleService>(PRODUCT_INFO_MODULE);
   const reporting = container.resolve<ReportingModuleService>(REPORTING_MODULE);
@@ -260,7 +263,7 @@ function buildRuntime(
   const notices = new SubscriptionNotices(container, emails, links, config);
   const subscriptions = new Subscriptions({
     container,
-    store: customerOrders,
+    store: subscriptionStore,
     supply,
     quotes,
     cards,
@@ -281,6 +284,7 @@ function buildRuntime(
     container,
     events: eventStore,
     customerOrders,
+    subscriptionStore,
     reviews,
     reviewDesk,
     affiliates,
@@ -302,6 +306,7 @@ function buildRuntime(
       container,
       supply,
       customerOrders,
+      subscriptionStore,
       reviews,
       reviewDesk,
       affiliates,
@@ -328,7 +333,7 @@ function buildRuntime(
     subscriptions,
     renewals: new SubscriptionRenewals({
       container,
-      store: customerOrders,
+      store: subscriptionStore,
       subscriptions,
       notices,
       carts: accountCarts,
@@ -384,6 +389,7 @@ function buildRuntime(
     eventStore,
     affiliates,
     customerOrders,
+    subscriptionStore,
     orders,
     contacts,
     emails,

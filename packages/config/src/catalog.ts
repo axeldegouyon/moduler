@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { countryCodeSchema, currencyCodeSchema, localeSchema } from "./money.js";
+import { subscriptionIntervalsSchema } from "./subscriptions.js";
 
 const text = z.string().trim().min(1);
 const handle = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be a lower-case slug");
@@ -53,7 +54,8 @@ const productSchema = z.strictObject({
   /** Addresses, or paths of files next to the catalog, which the import uploads. */
   images: z.array(z.union([z.url(), imagePath])).default([]),
   published: z.boolean().default(true),
-  subscribable: z.boolean().default(false),
+  /** How often the product can be delivered by subscription, in days; none by default. */
+  subscriptionIntervalsDays: subscriptionIntervalsSchema.default([]),
   attributes: z.record(z.string(), z.unknown()).default({}),
   /** The texts in the other languages of the store; one that is missing stays in the main one. */
   translations: z

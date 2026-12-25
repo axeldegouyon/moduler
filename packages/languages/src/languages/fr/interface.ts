@@ -280,6 +280,9 @@ export const fr: Messages = {
     "L’achat en un clic nécessite une carte enregistrée et une adresse par défaut.",
 
   "subscription.next": "Prochain débit le {date} : {amount}",
+  "subscription.last":
+    "C’est la dernière livraison : nous ne proposons plus cet abonnement à cette fréquence.",
+  "subscription.keep": "Choisissez une autre fréquence pour le garder.",
   "subscription.every": "Tous les",
   "subscription.days": { by: "days", one: "jour", other: "{days} jours" },
   "subscription.skip": "Sauter la prochaine livraison",

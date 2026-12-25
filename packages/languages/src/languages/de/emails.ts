@@ -104,6 +104,16 @@ export const de: EmailCopies = {
     ],
     action: "Abonnement verwalten",
   },
+  subscription_last_delivery: {
+    subject: "Ihre letzte Lieferung am {renewal_on|date}",
+    text: [
+      "Guten Tag {first_name?},",
+      "am {renewal_on|date} buchen wir {amount_text} von Ihrer gespeicherten Karte ab und versenden die unten aufgeführten Artikel.",
+      "Dies ist die letzte Lieferung Ihres Abonnements, da wir es in diesem Intervall nicht mehr anbieten. Danach endet es automatisch, und es wird nichts mehr abgebucht.",
+      "Bis dahin können Sie es kündigen oder behalten, indem Sie ein anderes Intervall wählen, falls das Produkt noch eines anbietet.",
+    ],
+    action: "Abonnement verwalten",
+  },
   subscription_payment_failed: {
     subject: "Ihre Zahlung ist fehlgeschlagen",
     text: [

@@ -1,6 +1,6 @@
 import type { ConsentChoice, TrackingPurpose } from "@modulerjs/config/browser";
 import { CONSENT_COOKIE, parseChoice } from "./choice.js";
-import { REFERRAL_COOKIE } from "../affiliate/referral.js";
+import { REFERRAL_COOKIE } from "../affiliates/referral.js";
 import { storeApi } from "../client/api.js";
 import { parseCookies } from "../data/cookies.js";
 

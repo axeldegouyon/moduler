@@ -11,7 +11,7 @@ import type { Account, AccountOrder, Cart, SavedAddress, SavedCard } from "../da
 import { countryName } from "../client/format.js";
 import { OneClickBuy } from "./one-click.js";
 import { SignOutButton } from "./sign-in.js";
-import { SubscriptionCard } from "./subscriptions.js";
+import { SubscriptionCard } from "../subscriptions/subscriptions.js";
 
 /** @param card A saved card. @returns Its expiry, for example `04/30`. */
 const expiryOf = (card: SavedCard) =>

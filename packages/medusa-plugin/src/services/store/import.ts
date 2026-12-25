@@ -26,7 +26,12 @@ export async function importCatalog(
   const targets = await setupStore(container);
   const report = await new CatalogImport(
     container,
-    { ...targets, locales: config.locales, defaultLocale: config.defaultLocale },
+    {
+      ...targets,
+      locales: config.locales,
+      defaultLocale: config.defaultLocale,
+      noticeDays: config.subscriptions.noticeDays,
+    },
     new CatalogPictures(container, folder),
   ).run(catalog);
   // A script ends before the events of its changes are handled.
