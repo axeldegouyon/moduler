@@ -122,7 +122,6 @@
       },
       "categories": ["tableware"],
       "images": ["images/mug-1.webp", "images/mug-2.webp"],
-      "subscribable": false,
       "attributes": {
         "materials": ["Stoneware"],
         "care": "Dishwasher safe",
@@ -333,6 +332,7 @@
       },
       "categories": ["textiles"],
       "images": ["images/towel-1.webp"],
+      "subscriptionIntervalsDays": [60, 90, 180],
       "attributes": {
         "materials": ["Linen"],
         "care": "Wash at 60 °C"
