@@ -10,7 +10,6 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@modulerjs/config": "1.0.0",
     "@modulerjs/integration-analytics-google-tag": "1.0.0",
     "@modulerjs/integration-analytics-meta": "1.0.0",
     "@modulerjs/integration-analytics-umami": "1.0.0",
