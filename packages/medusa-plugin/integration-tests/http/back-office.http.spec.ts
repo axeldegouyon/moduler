@@ -66,7 +66,7 @@ medusaIntegrationTestRunner({
 
     it("places a queued order by hand, then enters its tracking", async () => {
       const { sandbox } = globalThis as unknown as {
-        sandbox: import("@moduler/supplier-testkit").SandboxSupplierAdapter;
+        sandbox: import("@modulerjs/supplier-testkit").SandboxSupplierAdapter;
       };
       jest.spyOn(sandbox, "placeOrder").mockRejectedValue(new Error("down"));
       const order = await shopper.buy([{ sku: "SET", quantity: 1 }]);

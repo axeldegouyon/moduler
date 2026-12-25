@@ -1,4 +1,4 @@
-import type { FulfilmentStage, SupplierOrderSnapshot } from "@moduler/config";
+import type { FulfilmentStage, SupplierOrderSnapshot } from "@modulerjs/config";
 import type { DateRange } from "./domain/delivery-estimator";
 
 export type StageSource = "callback" | "poll" | "operator";

@@ -1,4 +1,4 @@
-import type { ConsentPurpose, DeliveryResult, EventSink, OutboundEvent } from "@moduler/config";
+import type { ConsentPurpose, DeliveryResult, EventSink, OutboundEvent } from "@modulerjs/config";
 import type { ConsentChecker } from "../services/events/ports";
 
 /** Keeps events from a sink until the person agreed to its purpose. */

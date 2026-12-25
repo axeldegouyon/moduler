@@ -1,4 +1,4 @@
-import type { AdapterContext, SupplierGateway, SupplierGatewayFactory } from "@moduler/config";
+import type { AdapterContext, SupplierGateway, SupplierGatewayFactory } from "@modulerjs/config";
 import { ManualSupplierAdapter } from "../../adapters/manual-supplier";
 import { chooseAdapter } from "../../lib/adapters";
 

@@ -10,7 +10,7 @@ import {
   Modules,
   QueryContext,
 } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { cents } from "../../lib/money";
 import { subjectOf } from "../../lib/subject";
 import { addDays } from "../../modules/orders/domain/renewal";

@@ -17,7 +17,7 @@ import { cartEvent, useCart, useOnce, useStore } from "../client/store.js";
 import { CartLines, CartTotals, CodeForm, FreeShippingBar } from "../components/cart.js";
 import { consent } from "../consent/manager.js";
 import type { Cart, PaymentSession, PlacedOrder, ShippingOption } from "../data/types.js";
-import { countryName } from "../i18n/format.js";
+import { countryName } from "../client/format.js";
 import { track, trackPurchase } from "../tracking/track.js";
 import { renderersOf } from "./payment.js";
 
@@ -333,8 +333,11 @@ function PaymentStep(props: { cart: Cart; termsPath: string; onPlaced: () => voi
         {renderers.map(({ provider, Renderer }) => (
           <Renderer
             key={provider}
+            settings={config.paymentSettings[provider] as never}
             amount={cart.total}
             currency={cart.currency}
+            locale={locale}
+            offersPayLater={cart.total >= (config.payLaterMinimum ?? 0)}
             mustSaveCard={isSubscription}
             canSaveCard={isSignedIn}
             start={start(provider)}
@@ -342,6 +345,7 @@ function PaymentStep(props: { cart: Cart; termsPath: string; onPlaced: () => voi
               if (await place()) onPlaced();
               else setError(t("checkout.failed"));
             }}
+            fail={(reason = t("checkout.failed")) => setError(reason)}
             returnUrl={`${window.location.origin}${href("/checkout/return")}`}
           />
         ))}

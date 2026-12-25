@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MedusaError } from "@medusajs/framework/utils";
-import { EVENT_SCHEMA_VERSION, type EventName } from "@moduler/config";
+import { EVENT_SCHEMA_VERSION, type EventName } from "@modulerjs/config";
 import { encrypt, randomToken } from "../../lib/crypto";
 import { assertPublicHttpsUrl, ForbiddenDestinationError } from "../../lib/public-https";
 import type EventsModuleService from "../../modules/events/service";

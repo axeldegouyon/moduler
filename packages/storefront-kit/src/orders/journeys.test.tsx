@@ -103,7 +103,9 @@ describe("WithdrawalPage", () => {
       email: "ana@example.test",
       items: [{ id: "l1", quantity: 2 }],
     });
-    expect(screen.getByRole("status").textContent).toMatch(/received on January 8, 2026/);
+    expect(screen.getByRole("status").textContent).toMatch(
+      /received your withdrawal on January 8, 2026/,
+    );
   });
 
   it("explains that the period has ended", async () => {
@@ -143,7 +145,7 @@ describe("ReviewFormPage", () => {
 
   it("explains a link that does not work", async () => {
     await open(<ReviewFormPage />);
-    expect(screen.getByRole("alert").textContent).toMatch("expired or was already used");
+    expect(screen.getByRole("alert").textContent).toMatch("expired or has already been used");
   });
 });
 
@@ -179,7 +181,7 @@ describe("AccountPage", () => {
     expect(
       screen.getByText("visa ending in 4242, expires 04/30", { selector: "li" }),
     ).toBeDefined();
-    expect(screen.getByText("Next charge on February 5, 2026: €22.90")).toBeDefined();
+    expect(screen.getByText("Next payment on February 5, 2026: €22.90")).toBeDefined();
     expect(screen.getByText("Default delivery address")).toBeDefined();
   });
 
@@ -219,7 +221,7 @@ describe("one-click purchase", () => {
     order_number: 13,
     total: 44.9,
     currency_code: "eur",
-    product_ids: [],
+    items: [],
     event_id: null,
     status_url: "http://localhost:3000/en/order-status#token=t",
   };
@@ -265,7 +267,7 @@ describe("SubscriptionLinkPage", () => {
       { "POST subscriptions/link": { subscription } },
       "abc",
     );
-    await click("Skip the next one");
+    await click("Skip the next delivery");
     expect(calls.at(-1)!.body).toEqual({ token: "abc", action: "skip" });
     expect(screen.getByRole("status").textContent).toBe("Your subscription is up to date.");
   });
@@ -289,7 +291,7 @@ describe("AffiliatePortal", () => {
       "GET affiliate": me,
       "POST affiliate/payout-method": 403,
     });
-    expect(screen.getByText("Your commission: 12.5 %")).toBeDefined();
+    expect(screen.getByText("Your commission: 12.5%")).toBeDefined();
     expect(screen.getByText(/€12.00/)).toBeDefined();
     await type("Your PayPal email", "anna@example.test");
     await click("Pay me with PayPal");
@@ -311,7 +313,7 @@ describe("forms", () => {
     const sent = calls.filter((call) => call.route === "POST contact-messages");
     expect(sent).toHaveLength(2);
     expect(sent[0]!.body.request_id).toBe(sent[1]!.body.request_id);
-    expect(screen.getByText(/Your message was sent/)).toBeDefined();
+    expect(screen.getByText(/Your message has been sent/)).toBeDefined();
   });
 
   it("asks for an email once a month, never on the checkout", async () => {
@@ -339,7 +341,7 @@ describe("forms", () => {
     );
     expect(calls).toHaveLength(1);
     await click("Confirm my request");
-    expect(screen.getByRole("status").textContent).toMatch("Your data was deleted");
+    expect(screen.getByRole("status").textContent).toMatch("Your data has been deleted");
   });
 });
 

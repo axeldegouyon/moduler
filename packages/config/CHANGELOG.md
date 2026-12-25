@@ -1,4 +1,4 @@
-# @moduler/config
+# @modulerjs/config
 
 ## 1.0.0
 

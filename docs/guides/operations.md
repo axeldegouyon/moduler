@@ -4,55 +4,99 @@ One server runs one store: `compose.yaml` starts the apps, the database, Redis a
 
 ## Put it online
 
-1. Point the four names of `.env` (`STORE_ADDRESS`, `ADMIN_ADDRESS`, `STATS_ADDRESS`, `MARKETING_ADDRESS`) to the server. Open ports 80 and 443 only.
-2. Choose what runs beside the store with `COMPOSE_PROFILES`: `analytics,marketing,monitoring,backup`. `STORE_ADDRESS` also becomes the domain of the store config.
-3. Run `npm run setup` on the server, fill in `.env`, then:
+The server needs Docker with Compose, Git and Node.js 22.23.4 or later.
+
+1. Point the names of the store to the server: the store, the admin, and one for Umami and for Dittofeed if you use them. Open ports 80 and 443 only.
+2. Clone the repository of the store on the server, then:
 
 ```sh
-docker compose up -d --build
-docker compose exec backend medusa user --email you@example.com --password "at least 12 characters"
+npm run tools     # installs the commands of Moduler, and nothing else
+npm run deploy
 ```
 
-4. Sign in on the admin's address and set up a second factor in your profile. Keep the recovery codes.
+| Choice | What happens |
+|---|---|
+| Deploy with the existing `.env` | The database is kept, or created. When it is empty, a backup can be restored, or the first operator is created |
+| Change the configuration | Changes `.env` one section at a time, then applies it. The data stays |
+| Create a new store | Asks for the company, domains, database, tools, emails, campaigns, analytics, payments, first operator and sample products. On a server that already has a store, it saves `.env` and all the data in `.store/backups`, asks for the name of that store, then replaces both |
 
-Caddy gets the TLS certificates by itself. `.env` holds every secret of the store: keep a copy in a password manager.
+3. Sign in on the admin's address and set up a second factor in your profile. Keep the recovery codes.
 
-**Do not lose `MODULER_ENCRYPTION_KEY` or `RESTIC_PASSWORD`.** Without the first, operators lose their second factor and webhooks their secret. Without the second, no backup can be read.
+Caddy gets the TLS certificates by itself. `.env` holds every secret of the store: keep a copy in a password manager. The password of the operator is not in it.
+
+**Do not lose `MODULER_ENCRYPTION_KEY` or `RESTIC_PASSWORD`.** Without the first, operators lose their second factor and webhooks their secret. Without the second, no nightly backup can be read.
+
+### Without questions
+
+`npm run deploy -- --no-questions` takes the answers from environment variables: every variable of `.env.example`, and those below. It stops and names the one that is missing.
+
+| Variable | Value |
+|---|---|
+| `MODULER_ACTION` | `deploy` (default), `configure` or `create` |
+| `MODULER_OPERATOR_EMAIL`, `MODULER_OPERATOR_PASSWORD` | The first operator |
+| `MODULER_SAMPLE_PRODUCTS` | `yes` or `no` (default) |
+| `MODULER_RESTORE` | For an empty database: `latest`, or a folder of `.store/backups` |
+| `MODULER_REPLACE_STORE` | The name of the store whose data is deleted |
+
+### With a database of your own
+
+Set `EXTERNAL_DATABASE_URL`. The nightly backup covers it. Its server must accept connections from this one, with TLS (`?sslmode=require`).
 
 ## Update
 
 ```sh
-git pull
-docker compose up -d --build
+npm run update
 ```
 
-The `migrate` service updates the database before the apps start. Renovate proposes the new versions of Moduler and of the other packages; a release waits seven days before it is proposed.
+It saves the databases, moves to the last commit of the main branch, gets the images, updates the database, and starts the store. When the new version does not answer, the previous one comes back, with its images and its settings. The database keeps the changes: every version of Moduler works with the database of the next one. The last three of these backups stay on the server.
+
+### Automatic updates
+
+GitHub can test each change of the main branch, build its images and update the server:
+
+1. On the server, allow a key that can only do this: start an update, to a commit of the main branch. The line goes in `~/.ssh/authorized_keys`, with the folder of your store:
+
+```
+restrict,command="cd /srv/store && npm run --silent update -- \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 AAAA…
+```
+
+2. On GitHub, create the environment `production` with these secrets, and a required reviewer if you want to approve each update:
+
+| Secret | Value |
+|---|---|
+| `DEPLOY_HOST`, `DEPLOY_USER` | The server, and its user |
+| `DEPLOY_KEY` | The private part of the key |
+| `DEPLOY_KNOWN_HOSTS` | What `ssh-keyscan <server>` prints, checked against the server's own key |
+
+3. Set the variable `DEPLOY` of the repository to `true`.
+4. On the server, set `IMAGE_PREFIX=ghcr.io/<owner>/<repository>` in `.env`, in lower case. If the images are private, run `docker login ghcr.io` once, with a token that can only read packages.
+
+The images are for x86-64 servers. On an ARM server, leave `IMAGE_PREFIX` empty: it builds its own.
+
+Renovate proposes the new versions. Those of Moduler come as soon as they are out, in one pull request, which merges by itself when it only holds small fixes and the tests pass. The others wait seven days.
 
 ## Backups
 
-With the `backup` profile, the databases and the uploaded files are sent every night to `RESTIC_REPOSITORY`, encrypted. Choose a place outside the server. The last backup is restored and checked on the first of each month.
+With the `backup` tool, the databases and the uploaded files are sent every night to `RESTIC_REPOSITORY`, encrypted. Choose a place outside the server. The last backup is restored and checked on the first of each month.
 
 | Variable | Default | Use |
 |---|---|---|
 | `BACKUP_AT` | `02:30` | Time of the backup, in UTC |
 | `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY`, `BACKUP_KEEP_MONTHLY` | 14, 8, 12 | How many backups are kept |
 
-```sh
-docker compose exec backup backup now
-docker compose exec backup backup test
-docker compose exec backup backup restore /tmp/restored
-```
+| Command | Use |
+|---|---|
+| `docker compose exec backup backup now` | A backup outside the server, now |
+| `docker compose exec backup backup test` | Restores the last one apart, and counts its orders |
+| `npm run backup` | A copy of `.env` and the data in `.store/backups`, on this server. It is not encrypted |
+| `npm run restore latest` | Puts back the last nightly backup |
+| `npm run restore <folder>` | Puts back a folder of `.store/backups` |
 
-To restore a store, stop the apps, load the dump, then start them again:
+A restoration saves the current data first, then asks for the name of the store.
 
-```sh
-docker compose stop backend worker storefront
-docker compose exec backup backup restore /tmp/restored
-docker compose exec backup sh -c 'PGPASSWORD=$MEDUSA_DB_PASSWORD pg_restore --host postgres --username medusa --dbname medusa --clean --if-exists --no-owner "$(find /tmp/restored -name medusa.dump)"'
-docker compose up -d
-```
+To move to another server, copy `.env` there, run `npm run deploy` and choose the last nightly backup.
 
-The history of emails and events in ClickHouse is not backed up. Dittofeed's templates and journeys are, with its database. Uploaded files are in the same restored folder. With an S3 bucket, turn on its versioning instead.
+The history of emails and events in ClickHouse is not backed up. Dittofeed's templates and journeys are, with its database. With an S3 bucket, turn on its versioning: its files are not in the backups.
 
 ## Watch
 

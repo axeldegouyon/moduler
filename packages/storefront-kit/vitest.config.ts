@@ -7,11 +7,11 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/testing/setup.ts"],
     // Next's own files use imports that only a bundler resolves.
-    server: { deps: { inline: [/next/, /@moduler/] } },
+    server: { deps: { inline: [/next/, /@modulerjs/] } },
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.*", "src/**/*.stories.tsx", "src/testing/**", "src/i18n/{en,fr}.ts"],
+      exclude: ["src/**/*.test.*", "src/testing/**"],
     },
   },
 });

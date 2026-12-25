@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { EmailTemplate, StoreConfig } from "@moduler/config";
+import type { EmailTemplate, StoreConfig } from "@modulerjs/config";
 import { moneyText } from "../../lib/money";
 import { subjectOf } from "../../lib/subject";
 import type { Emails } from "../notifications/emails";

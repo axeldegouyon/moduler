@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { useState } from "react";
 import { api, useAction, useApi } from "../../../lib/api";
-import { money } from "../../../lib/format";
+import { useText } from "../../../lib/text";
 import { Choice, ConfirmButton, DataTable, Pager, Panel, Ready, Status } from "../../../lib/ui";
 
 const LIMIT = 50;
@@ -27,6 +27,7 @@ interface SubscriptionRow {
 
 /** Subscriptions and what happened at each renewal. */
 export default function SubscriptionsPage() {
+  const { t, money } = useText();
   const [status, setStatus] = useState("ACTIVE");
   const [offset, setOffset] = useState(0);
   const subscriptions = useApi<{ subscriptions: SubscriptionRow[]; count: number }>(
@@ -35,10 +36,10 @@ export default function SubscriptionsPage() {
   const { isRunning, run } = useAction(subscriptions.reload);
   return (
     <Panel
-      title="Subscriptions"
+      title={t("menu.subscriptions")}
       actions={
         <Choice
-          label="Status"
+          label={t("common.status")}
           value={status}
           options={["ACTIVE", "PAUSED", "CANCELLED"]}
           onChange={(value) => {
@@ -53,22 +54,25 @@ export default function SubscriptionsPage() {
           <>
             <DataTable
               rows={data.subscriptions}
-              empty="No subscription here."
+              empty={t("subscriptions.none")}
               columns={[
-                { label: "Product", cell: (row) => `${row.quantity} × ${row.title}` },
+                { label: t("common.product"), cell: (row) => `${row.quantity} × ${row.title}` },
                 {
-                  label: "Customer",
+                  label: t("subscriptions.customer"),
                   cell: (row) => (
                     <a href={`/app/customers/${row.customer_id}`} className="underline">
-                      Open
+                      {t("common.open")}
                     </a>
                   ),
                 },
-                { label: "Every", cell: (row) => `${row.interval_days} days` },
-                { label: "Amount", cell: (row) => money(row.amount, row.currency_code) },
-                { label: "Next charge", cell: (row) => row.next_renewal_on ?? "–" },
                 {
-                  label: "Renewals",
+                  label: t("subscriptions.every"),
+                  cell: (row) => t("subscriptions.days", { days: row.interval_days }),
+                },
+                { label: t("common.amount"), cell: (row) => money(row.amount, row.currency_code) },
+                { label: t("subscriptions.next"), cell: (row) => row.next_renewal_on ?? "–" },
+                {
+                  label: t("subscriptions.renewals"),
                   cell: (row) => (
                     <ul>
                       {row.renewals.map((renewal) => (
@@ -76,7 +80,7 @@ export default function SubscriptionsPage() {
                           {renewal.renewal_on} <Status code={renewal.status} />{" "}
                           {renewal.order_id ? (
                             <a href={`/app/orders/${renewal.order_id}`} className="underline">
-                              Order
+                              {t("common.order")}
                             </a>
                           ) : (
                             renewal.last_error
@@ -87,18 +91,18 @@ export default function SubscriptionsPage() {
                   ),
                 },
                 {
-                  label: "Actions",
+                  label: t("common.actions"),
                   cell: (row) =>
                     row.status !== "CANCELLED" && (
                       <ConfirmButton
-                        button="Cancel subscription"
-                        title="Cancel this subscription?"
-                        description="No further charge is made, and the customer gets an email."
+                        button={t("subscriptions.cancel")}
+                        title={t("subscriptions.cancelTitle")}
+                        description={t("subscriptions.cancelText")}
                         disabled={isRunning}
                         onConfirm={() =>
                           run(
                             () => api(`subscriptions/${row.id}/cancel`, { method: "POST" }),
-                            "Subscription cancelled",
+                            t("subscriptions.cancelled"),
                           )
                         }
                       />
@@ -114,4 +118,4 @@ export default function SubscriptionsPage() {
   );
 }
 
-export const config = defineRouteConfig({ label: "Subscriptions" });
+export const config = defineRouteConfig({ label: "menu.subscriptions", translationNs: "moduler" });

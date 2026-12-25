@@ -1,3 +1,4 @@
+import type { EmailTemplate } from "./emails.js";
 import type { ConsentPurpose, EventName } from "./events.js";
 import type { StoreConfig } from "./store-config.js";
 
@@ -91,31 +92,6 @@ export interface MarketingGateway extends Preparable {
   erase(email: string): Promise<void>;
 }
 
-/** Every transactional email of Moduler. */
-export const EMAIL_TEMPLATES = [
-  "order_placed",
-  "order_preparing",
-  "order_shipped",
-  "order_delivered",
-  "order_cancelled",
-  "order_refunded",
-  "withdrawal_acknowledged",
-  "privacy_confirm",
-  "customer_sign_in",
-  "affiliate_sign_in",
-  "affiliate_payout_method_missing",
-  "affiliate_payout_method_changed",
-  "subscription_renewal_notice",
-  "subscription_payment_failed",
-  "subscription_paused",
-  "subscription_postponed",
-  "subscription_cancelled",
-  "contact_message",
-  "operator_alert",
-  "operator_password_reset",
-] as const;
-export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
-
 export interface TransactionalMessage {
   /** The same for a repeated message, so that the tool can drop it. */
   messageId: string;
@@ -132,12 +108,21 @@ export interface TransactionalMailer extends Preparable {
   send(message: TransactionalMessage): Promise<void>;
 }
 
-/** The adapters a store installs, by the key its config names them with. */
+/** A payment provider, as Medusa declares it. Its id is its name in the store config. */
+export interface PaymentProviderModule {
+  /** The package or the file that exports the provider. */
+  resolve: string;
+  options?: Record<string, unknown>;
+}
+
+/** The adapters a store installs on its server, by family and by name. */
 export interface IntegrationAdapters {
   /** Chosen by `email.adapterKey`. */
-  mailers?: Readonly<Record<string, AdapterFactory<TransactionalMailer>>>;
+  email?: Readonly<Record<string, AdapterFactory<TransactionalMailer>>>;
   /** Chosen by `marketing.adapterKey`. */
   marketing?: Readonly<Record<string, AdapterFactory<MarketingGateway>>>;
-  /** Turned on by `analytics.sinks`. */
-  sinks?: Readonly<Record<string, EventSinkFactory>>;
+  /** Those of `analytics.adapterKeys` that receive events on the server. */
+  analytics?: Readonly<Record<string, EventSinkFactory>>;
+  /** Named by the payment providers of the regions. */
+  payments?: Readonly<Record<string, AdapterFactory<PaymentProviderModule>>>;
 }

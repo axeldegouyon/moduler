@@ -1,4 +1,4 @@
-import type { FulfilmentStage, StoreConfig } from "@moduler/config";
+import type { FulfilmentStage, StoreConfig } from "@modulerjs/config";
 import { isWithdrawalOpen } from "../../modules/orders/domain/withdrawal-period";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { OrderReader, StoreOrder } from "../store/order-reader";

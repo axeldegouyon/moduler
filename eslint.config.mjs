@@ -10,7 +10,6 @@ export default defineConfig(
     "**/.medusa/",
     "**/.next/",
     "**/coverage/",
-    "**/storybook-static/",
     "**/migrations/",
     "site/",
     ".claude/",
@@ -39,6 +38,11 @@ export default defineConfig(
     // The storefront has no logger: its errors go to the console of the server or the browser.
     files: ["packages/storefront-kit/**"],
     rules: { "no-console": ["error", { allow: ["error"] }] },
+  },
+  {
+    // It talks to the operator in the terminal.
+    files: ["packages/cli/**"],
+    rules: { "no-console": "off" },
   },
   {
     files: ["scripts/**"],

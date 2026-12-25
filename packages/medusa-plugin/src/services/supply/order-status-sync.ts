@@ -1,4 +1,4 @@
-import { type FulfilmentStage, SupplierError, type SupplierOrderSnapshot } from "@moduler/config";
+import { type FulfilmentStage, SupplierError, type SupplierOrderSnapshot } from "@modulerjs/config";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { StageSource } from "../../modules/supply/types";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
@@ -59,10 +59,7 @@ export class OrderStatusSync {
       } catch (error) {
         failed += 1;
         if (error instanceof SupplierError) continue;
-        await alerts.raise({
-          title: "The progress of an order could not be saved",
-          description: `Supplier order ${id}: ${(error as Error).message}`,
-        });
+        await alerts.raise("progressNotSaved", { id, error: (error as Error).message });
       }
     }
     return { polled: open.length, failed };
@@ -124,18 +121,19 @@ export class OrderStatusSync {
     if (!order) return;
 
     if (outcome.holdStarted) {
-      await alerts.raise({
-        title: "The supplier put an order on hold",
-        description: `Order ${order.number}: ${snapshot.holdReason ?? "no reason given"}`,
+      await alerts.raise("orderOnHold", {
+        number: order.number,
+        reason: snapshot.holdReason ?? "–",
       });
     }
     if (!outcome.stage) return;
     try {
       await afterStage?.(order.id, outcome.stage);
     } catch (error) {
-      await alerts.raise({
-        title: "Medusa does not show the progress of an order",
-        description: `Order ${order.number}, ${outcome.stage}: ${(error as Error).message}`,
+      await alerts.raise("progressNotShown", {
+        number: order.number,
+        stage: outcome.stage,
+        error: (error as Error).message,
       });
     }
   }

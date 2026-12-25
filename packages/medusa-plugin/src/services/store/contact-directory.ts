@@ -1,4 +1,4 @@
-import type { Contact, ContactResolver, OutboundEvent } from "@moduler/config";
+import type { Contact, ContactResolver, OutboundEvent } from "@modulerjs/config";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { SUBJECT_KEY } from "../../lib/subject";

@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { cents } from "../../../lib/money";
 
 export interface ProductCosts {

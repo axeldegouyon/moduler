@@ -1,12 +1,9 @@
-import type { OutboundEvent } from "@moduler/config";
+import type { MarketingGateway, OutboundEvent } from "@modulerjs/config";
 import { createHmac } from "node:crypto";
 import { encrypt } from "../../lib/crypto";
 import { SinkRegistry } from "../../services/events/sink-registry";
 import { ConsentGuardSink } from "../consent-guard-sink";
-import { DittofeedClient } from "../dittofeed/client";
-import { DittofeedMarketing } from "../dittofeed/marketing";
 import { MarketingSink } from "../marketing-sink";
-import { MetaCapiSink } from "../meta-capi-sink";
 import { OutgoingWebhookSink, WEBHOOK_SIGNATURE_HEADER } from "../outgoing-webhook-sink";
 
 const event: OutboundEvent = {
@@ -21,27 +18,6 @@ const event: OutboundEvent = {
 const email = "Shopper@Example.com";
 const known = { resolve: async () => ({ email, phone: "+33 6 12 34 56 78" }) };
 const unknown = { resolve: async () => null };
-const httpMock = (status = 200, body: object = {}) =>
-  jest.fn(async () => new Response(status === 204 ? null : JSON.stringify(body), { status }));
-const sentBody = (http: jest.Mock, call = 0) => JSON.parse(http.mock.calls[call][1].body);
-
-const dittofeed = (http: jest.Mock) =>
-  new DittofeedMarketing(
-    { config: { dittofeed: { marketingGroupId: "group" } }, env: {} } as never,
-    new DittofeedClient(
-      {
-        url: "http://dittofeed:3000",
-        workspaceId: "ws",
-        writeKey: "Basic key",
-        adminKey: "admin",
-        signingSecret: "secret",
-      },
-      http as never,
-    ),
-  );
-const sinkTo = (http: jest.Mock, contacts: ConstructorParameters<typeof MarketingSink>[1]) =>
-  new MarketingSink(dittofeed(http), contacts, async () => ({ resume_url: "signed" }));
-
 describe("ConsentGuardSink", () => {
   it.each([true, false])("sends only with consent (%s)", async (allowed) => {
     const inner = {
@@ -54,84 +30,33 @@ describe("ConsentGuardSink", () => {
   });
 });
 
-describe("MarketingSink on Dittofeed", () => {
+describe("MarketingSink", () => {
+  const sinkTo = (
+    track: MarketingGateway["track"],
+    contacts: ConstructorParameters<typeof MarketingSink>[1],
+  ) =>
+    new MarketingSink({ track } as MarketingGateway, contacts, async () => ({
+      resume_url: "signed",
+    }));
+
   it("sends nothing about a person without an email", async () => {
-    const http = httpMock();
-    const result = await sinkTo(http, unknown).send(event);
-    expect(result.status).toBe("SKIPPED_NO_EMAIL");
-    expect(http).not.toHaveBeenCalled();
+    const track = jest.fn(async () => undefined);
+    expect((await sinkTo(track, unknown).send(event)).status).toBe("SKIPPED_NO_EMAIL");
+    expect(track).not.toHaveBeenCalled();
   });
 
-  it("uses the event id as the message id and hides the email", async () => {
-    const http = httpMock();
-    expect((await sinkTo(http, known).send(event)).status).toBe("SENT");
-    expect(sentBody(http).messageId).toBe(event.eventId);
-    expect(sentBody(http).properties).toMatchObject({ order_id: "order_1", resume_url: "signed" });
-    expect(JSON.stringify(sentBody(http)).toLowerCase()).not.toContain("example.com");
+  it("adds the links of the journey to the event", async () => {
+    const track = jest.fn(async () => undefined);
+    expect((await sinkTo(track, known).send(event)).status).toBe("SENT");
+    const properties = expect.objectContaining({ order_id: "order_1", resume_url: "signed" });
+    expect(track).toHaveBeenCalledWith(email, expect.objectContaining({ properties }));
   });
 
-  it("asks for a retry when Dittofeed is down", async () => {
-    const result = await sinkTo(httpMock(503), known).send(event);
-    expect(result).toEqual({ status: "RETRY", responseCode: 503 });
-  });
-
-  it("reads opt-outs of the marketing group only", async () => {
-    const ids: string[] = [];
-    const http = jest.fn(async (_url: unknown, init: { body: string }) => {
-      ids.push(...JSON.parse(init.body).userIds);
-      const subscriptions = [
-        [{ id: "group", subscribed: false }],
-        [{ id: "group", subscribed: true }],
-        [{ id: "other", subscribed: false }],
-      ];
-      return Response.json({
-        users: ids.map((id, i) => ({ id, subscriptions: subscriptions[i] })),
-      });
-    });
-    const emails = ["a@example.com", "b@example.com", "c@example.com"];
-    expect(await dittofeed(http as never).listOptOuts(emails)).toEqual(["a@example.com"]);
-  });
-});
-
-describe("MetaCapiSink", () => {
-  const options = {
-    pixelId: "1",
-    accessToken: "token",
-    apiVersion: "v27.0",
-    storeUrl: "https://store.example.com",
-  };
-
-  it("sends the same event id, with the email and phone hashed", async () => {
-    const http = httpMock();
-    await new MetaCapiSink(options, known, http as never).send(event);
-    const [data] = sentBody(http).data;
-    expect(data).toMatchObject({ event_name: "Purchase", event_id: event.eventId });
-    expect(data.user_data.em[0]).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(data.user_data)).not.toMatch(/example|612345678/i);
-    expect(http.mock.calls[0]).not.toContain("token");
-    expect(data.action_source).toBe("other");
-  });
-
-  it("names the browser of a website event, as Meta requires", async () => {
-    const http = httpMock();
-    await new MetaCapiSink(options, known, http as never).send({
-      ...event,
-      userAgent: "Browser/1",
-    });
-    const [data] = sentBody(http).data;
-    expect(data).toMatchObject({
-      action_source: "website",
-      user_data: { client_user_agent: "Browser/1" },
-    });
-  });
-
-  it("never sends an event outside its list", async () => {
-    const http = httpMock();
-    await new MetaCapiSink(options, known, http as never).send({
-      ...event,
-      name: "order.refunded",
-    });
-    expect(http).not.toHaveBeenCalled();
+  it("asks for a retry when the tool is down", async () => {
+    const track = async () => {
+      throw Object.assign(new Error("down"), { status: 503 });
+    };
+    expect(await sinkTo(track, known).send(event)).toEqual({ status: "RETRY", responseCode: 503 });
   });
 });
 

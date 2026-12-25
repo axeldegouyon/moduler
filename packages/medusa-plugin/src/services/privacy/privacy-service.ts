@@ -1,4 +1,4 @@
-import type { MarketingGateway, StoreConfig } from "@moduler/config";
+import type { MarketingGateway, StoreConfig } from "@modulerjs/config";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { hashEmail } from "../../lib/crypto";
@@ -199,10 +199,7 @@ export class PrivacyService {
     await this.anonymizeCustomers(person.customers);
 
     if ((await affiliates.listAffiliates({ contact_email: email })).length > 0) {
-      await this.deps.alerts.raise({
-        title: "An affiliate asked to be erased",
-        description: "Pay the balance, then close and anonymize the affiliate",
-      });
+      await this.deps.alerts.raise("affiliateErasure");
     }
   }
 

@@ -1,4 +1,4 @@
-import type { ContactResolver, EventName, EventSink } from "@moduler/config";
+import type { ContactResolver, EventName, EventSink } from "@modulerjs/config";
 import { ConsentGuardSink } from "../../adapters/consent-guard-sink";
 import { OutgoingWebhookSink } from "../../adapters/outgoing-webhook-sink";
 import { decrypt } from "../../lib/crypto";

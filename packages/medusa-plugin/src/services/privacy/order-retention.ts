@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { runEach } from "../../lib/run-each";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
@@ -119,6 +119,7 @@ export class OrderRetention {
     await reviews.deleteReviewInvites(owned as never);
     await customerOrders.deleteWithdrawalStatements(owned as never);
     await supply.deleteSupplierOrders(owned as never);
+    await supply.deleteUnroutedOrders([order.id]);
     await affiliates.deleteOrderAttributions(owned as never);
 
     const fulfillment = container.resolve(Modules.FULFILLMENT);

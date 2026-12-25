@@ -1,5 +1,7 @@
 import { toast } from "@medusajs/ui";
 import { useCallback, useEffect, useState } from "react";
+import { getI18n } from "react-i18next";
+import { textsIn } from "./text";
 
 /**
  * Call a Moduler admin route with the operator's session.
@@ -23,7 +25,10 @@ export async function api<T>(
   const text = await response.text();
   const isJson = response.headers.get("content-type")?.includes("json");
   const data = isJson && text ? JSON.parse(text) : null;
-  if (!response.ok) throw new Error(data?.message ?? `The request failed (${response.status})`);
+  if (!response.ok) {
+    const { t } = textsIn(getI18n().language);
+    throw new Error(data?.message ?? t("common.failed", { status: response.status }));
+  }
   return data as T;
 }
 

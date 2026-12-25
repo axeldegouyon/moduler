@@ -1,33 +1,39 @@
+import type { Tracker } from "@modulerjs/config/browser";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONSENT_COOKIE, parseChoice } from "../consent/choice.js";
-import type { TrackerFactory } from "./tracker.js";
 import { parseCookies } from "../data/cookies.js";
-import { fakeStoreApi, product, Store } from "../testing/fixtures.js";
+import { fakeStoreApi, type Overrides, product, Store } from "../testing/fixtures.js";
 
-const PIXEL = "https://connect.facebook.net/en_US/fbevents.js";
-const OVERRIDES = {
-  flags: { metaCapi: true, sessionReplay: true, affiliates: true },
+const EVERYTHING: Overrides = {
+  flags: { affiliates: true },
   analytics: {
-    adapterKey: "umami",
-    metaPixelId: "42",
-    umami: { scriptUrl: "https://stats.example.test/script.js", websiteId: "site" },
+    adapterKeys: ["stats", "ads"],
+    stats: { site: "7", replays: true },
+    ads: { account: "42" },
   },
 };
-const UMAMI = "https://stats.example.test/script.js";
-const OWN = { analytics: { adapterKey: "own", settings: { site: "7" }, sinks: ["warehouse"] } };
-const RECORDER = "https://stats.example.test/recorder.js";
+
+/** @returns A tool that records its calls. */
+const tool = (purposes: Tracker["purposes"]) => ({
+  purposes,
+  start: vi.fn<NonNullable<Tracker["start"]>>(),
+  track: vi.fn<NonNullable<Tracker["track"]>>(),
+});
+let counter = tool([]);
+let recorder = tool(["analytics"]);
+let ads = tool(["marketing"]);
 
 /** Load the modules again, so that each test starts like a new visit. */
-async function visit(page?: "landing" | "referred", trackers?: Record<string, TrackerFactory>) {
+async function visit(page?: "landing" | "referred", overrides = EVERYTHING) {
   vi.resetModules();
   const { ConsentBanner, ConsentSettingsButton } = await import("../consent/banner.js");
   const { TrackingScripts } = await import("./scripts.js");
   const { AffiliateLanding, ReferralNotice } = await import("../affiliate/affiliate.js");
   const { ProductProvider } = await import("../components/buy-area.js");
   const { StoreProvider } = await import("../client/store.js");
-  const { createMessages } = await import("../i18n/index.js");
+  const { createMessages } = await import("@modulerjs/languages/interface");
   const { toPublicConfig } = await import("../data/public-config.js");
   const { storeConfig } = await import("../testing/fixtures.js");
   const api = fakeStoreApi({
@@ -35,10 +41,11 @@ async function visit(page?: "landing" | "referred", trackers?: Record<string, Tr
     "POST cart/code": { cart: null, reason: null },
   });
   vi.stubGlobal("fetch", api.fetch);
+  const trackers = { stats: () => [counter, recorder], ads: createAds };
   await act(async () =>
     render(
       <StoreProvider
-        config={toPublicConfig(storeConfig(trackers ? OWN : OVERRIDES))}
+        config={toPublicConfig(storeConfig(overrides))}
         locale="en"
         messages={createMessages("en")}
         policyVersion="7"
@@ -57,23 +64,24 @@ async function visit(page?: "landing" | "referred", trackers?: Record<string, Tr
   );
   return api;
 }
-const script = (src: string) =>
-  document.head.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
-const pixel = () => script(PIXEL);
 const click = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const cookies = () => parseCookies(document.cookie);
 
+const createAds = vi.fn((_settings: { account: string }) => [ads]);
+
 beforeEach(() => {
-  document.head.replaceChildren();
-  vi.stubGlobal("fbq", undefined);
+  counter = tool([]);
+  recorder = tool(["analytics"]);
+  ads = tool(["marketing"]);
 });
 
 describe("before a choice", () => {
-  it("loads nothing but Umami, which ignores the tokens of email links", async () => {
+  it("starts nothing but the tool that follows nobody", async () => {
     const { calls } = await visit();
-    expect(script(UMAMI)!.dataset).toMatchObject({ websiteId: "site", excludeHash: "true" });
-    expect(script(RECORDER)).toBeNull();
-    expect(pixel()).toBeNull();
+    expect(counter.start).toHaveBeenCalledTimes(1);
+    expect(recorder.start).not.toHaveBeenCalled();
+    expect(ads.start).not.toHaveBeenCalled();
+    expect(createAds).toHaveBeenCalledWith({ account: "42" });
     expect(document.cookie).toBe("");
     expect(calls.map((call) => call.route)).toEqual(["GET cart"]);
   });
@@ -102,15 +110,17 @@ describe("after a choice", () => {
         purposes: { ANALYTICS: false, MARKETING: false },
       },
     });
-    expect(pixel()).toBeNull();
+    expect(ads.start).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
-  it("loads the pixel and the recorder once accepted, and not twice", async () => {
+  it("starts what was accepted, once", async () => {
     await visit();
     await click("Accept");
-    expect(pixel()).not.toBeNull();
-    expect(script(RECORDER)).not.toBeNull();
+    expect(ads.start).toHaveBeenCalledTimes(1);
+    expect(ads.start.mock.calls[0]![0]).toMatchObject({ marketing: true });
+    expect(recorder.start).toHaveBeenCalledTimes(1);
+    expect(counter.start).toHaveBeenCalledTimes(1);
   });
 
   it("follows each purpose on its own", async () => {
@@ -120,36 +130,26 @@ describe("after a choice", () => {
     expect(boxes.map((box) => box.checked)).toEqual([false, false]);
     await userEvent.click(boxes[0]!);
     await click("Save my choice");
-    expect(script(RECORDER)).not.toBeNull();
-    expect(pixel()).toBeNull();
+    expect(recorder.start).toHaveBeenCalledTimes(1);
+    expect(ads.start).not.toHaveBeenCalled();
   });
 
-  it("gives Meta and the store the same event id", async () => {
+  it("gives every tool and the store the same event id, even when a tool fails", async () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    counter.track.mockImplementation(() => {
+      throw new Error("The tool is down");
+    });
     await visit();
     await click("Accept");
-    const fbq = vi.fn();
-    vi.stubGlobal("fbq", fbq);
     const api = fakeStoreApi({});
     vi.stubGlobal("fetch", api.fetch);
     const { track } = await import("./track.js");
     track("product.viewed", { product_id: "p", handle: "h", value: 5, currency: "eur" });
-    const { eventID } = fbq.mock.calls[0]![3];
-    expect(fbq.mock.calls[0]!.slice(0, 3)).toEqual([
-      "track",
-      "ViewContent",
-      { value: 5, currency: "EUR", content_type: "product", content_ids: ["p"] },
-    ]);
-    expect(api.calls[0]).toMatchObject({ route: "POST events", body: { event_id: eventID } });
-  });
-
-  it("gives Umami the events that happened before its script was ready", async () => {
-    await visit();
-    const umami = { track: vi.fn() };
-    vi.stubGlobal("umami", umami);
-    script(UMAMI)!.dispatchEvent(new Event("load"));
-    await vi.waitFor(() =>
-      expect(umami.track).toHaveBeenCalledWith("product_view", { value: 20, currency: "EUR" }),
-    );
+    const event = ads.track.mock.lastCall![0];
+    expect(event).toMatchObject({ name: "product.viewed", properties: { product_id: "p" } });
+    expect(api.calls).toMatchObject([{ route: "POST events", body: { event_id: event.eventId } }]);
+    expect(failed).toHaveBeenCalled();
+    failed.mockRestore();
   });
 
   it("asks again on demand and keeps the same pseudonymous id", async () => {
@@ -163,31 +163,41 @@ describe("after a choice", () => {
   });
 });
 
-describe("the store's own tracker", () => {
-  it("replaces Umami, and waits for the purpose it names", async () => {
-    const start = vi.fn();
-    const record = vi.fn(() => {
-      throw new Error("The tool is down");
+describe("a store that asks less", () => {
+  it("shows no banner when nothing needs consent", async () => {
+    await visit(undefined, {
+      flags: {},
+      analytics: { adapterKeys: ["stats"], stats: { site: "7" } },
     });
-    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const own = vi.fn<TrackerFactory>(() => [{ purposes: ["analytics"], start, track: record }]);
-    await visit(undefined, { own });
-    expect(own.mock.calls[0]![0].analytics.settings).toEqual({ site: "7" });
-    expect(document.head.querySelector("script")).toBeNull();
-    expect(start).not.toHaveBeenCalled();
-    await click("Choose");
-    await userEvent.click(screen.getAllByRole("checkbox")[0]!);
-    await click("Save my choice");
-    expect(start).toHaveBeenCalledTimes(1);
+    expect(counter.start).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("region", { name: "Your privacy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Privacy choices" })).toBeNull();
+  });
 
-    const api = fakeStoreApi({});
-    vi.stubGlobal("fetch", api.fetch);
-    const { track } = await import("./track.js");
-    track("product.viewed", { product_id: "p", handle: "h", value: 5, currency: "eur" });
-    expect(record).toHaveBeenCalledTimes(1);
-    expect(failed).toHaveBeenCalledTimes(1);
-    // The backend has an analytics tool too, so it receives the event once.
-    expect(api.calls.map((call) => call.route)).toEqual(["POST events"]);
+  it("asks one question when there is one purpose, and records only that one", async () => {
+    await visit(undefined, { flags: { affiliates: true } });
+    expect(screen.queryByRole("button", { name: "Choose" })).toBeNull();
+    await click("Accept");
+    expect(parseChoice(cookies().get(CONSENT_COOKIE))).toMatchObject({
+      analytics: false,
+      marketing: true,
+    });
+  });
+
+  it("says which tracker is missing, and goes on", async () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { TrackingScripts } = await import("./scripts.js");
+    const { Store: FreshStore } = await import("../testing/fixtures.js");
+    vi.stubGlobal("fetch", fakeStoreApi({}).fetch);
+    await act(async () =>
+      render(
+        <FreshStore overrides={EVERYTHING}>
+          <TrackingScripts trackers={{}} />
+        </FreshStore>,
+      ),
+    );
+    expect(failed.mock.calls.join()).toContain('the tracker of "stats" is not installed');
+    failed.mockRestore();
   });
 });
 

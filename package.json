@@ -11,7 +11,7 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "build": "npm run build -w @moduler/config && npm run build -w @moduler/supplier-testkit -w @moduler/payment-paypal -w @moduler/storefront-kit -w @moduler/medusa-plugin",
+    "build": "npm run build -w @modulerjs/config && npm run build -w @modulerjs/languages && npm run build -w @modulerjs/integration-marketing-dittofeed && npm run build --workspaces --if-present",
     "lint": "prettier --check . && eslint . && npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "audit": "npm audit --audit-level=high && node scripts/check-brand.mjs",
@@ -19,7 +19,8 @@
     "docs": "typedoc",
     "registry": "docker run --rm --name moduler-registry -p 127.0.0.1:4873:4873 -v ./scripts/verdaccio.yaml:/verdaccio/conf/config.yaml:ro verdaccio/verdaccio:7.2.0",
     "publish:local": "node scripts/publish-local.mjs",
-    "release": "changeset publish"
+    "release": "changeset publish",
+    "release:version": "changeset version && npm install --package-lock-only --ignore-scripts"
   },
   "devDependencies": {
     "@changesets/cli": "3.2.0",

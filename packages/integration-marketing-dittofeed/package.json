@@ -1,0 +1,46 @@
+{
+  "name": "@modulerjs/integration-marketing-dittofeed",
+  "version": "1.0.0",
+  "description": "Campaigns of a Moduler store through Dittofeed.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/integration-marketing-dittofeed"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@modulerjs/config": "1.0.0",
+    "@modulerjs/languages": "1.0.0"
+  },
+  "typedocOptions": {
+    "entryPoints": [
+      "src/index.ts",
+      "src/server.ts"
+    ]
+  }
+}

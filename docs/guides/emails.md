@@ -2,16 +2,16 @@
 
 Two settings choose who sends the emails. They are independent.
 
-| Setting | Sends | Built in |
+| Setting | Sends | Services |
 |---|---|---|
 | `email.adapterKey` | What customers wait for: orders, sign-in, privacy, subscriptions, and the alerts of operators | `none`, `smtp`, `dittofeed` |
 | `marketing.adapterKey` | Campaigns: abandoned carts, review requests, offers | `none`, `dittofeed` |
 
-With `smtp` and `none`, the store sends every order email and no campaign. Another service needs an [adapter](#use-another-service).
+With `smtp` and `none`, the store sends every order email and no campaign. Another service needs an [integration](integrations.md).
 
 ## SMTP
 
-Any email provider works, such as Amazon SES, Brevo or Resend. Moduler holds the texts, in English and French.
+Any email provider works, such as Amazon SES, Brevo or Resend. Moduler holds the texts, in the languages of [`@modulerjs/languages`](languages.md).
 
 ```sh
 STORE_EMAIL_ADAPTER_KEY=smtp
@@ -26,14 +26,10 @@ STORE_EMAIL_FROM_ADDRESS=orders@example.com
 - The connection must be encrypted. Port 465 needs `STORE_EMAIL_SMTP_IMPLICIT_TLS=true`. For a test mailbox on your computer, set `STORE_EMAIL_SMTP_ALLOW_PLAIN_TEXT=true`.
 - An order email that is refused is tried again for a day. The others are not: the person asks again.
 
-To change the texts or add a language, install `smtp` again with your own words in `apps/backend/src/integrations.ts`. What you leave out keeps its default:
+To change the texts or add a language, give your own words to `SmtpMailer` in `apps/backend/src/integrations.ts`. What you leave out keeps its default:
 
 ```ts
-import { SmtpMailer } from "@moduler/medusa-plugin/integrations";
-
-export const integrations: IntegrationAdapters = {
-  mailers: { smtp: (context) => new SmtpMailer(context, { de: { order_placed: orderPlaced } }) },
-};
+smtp: (context) => new SmtpMailer(context, { de: { order_placed: orderPlaced } }),
 ```
 
 ## Dittofeed
@@ -48,10 +44,13 @@ Dittofeed can send the campaigns, or every email. You then write them in its edi
 
 ```sh
 STORE_MARKETING_ADAPTER_KEY=dittofeed
-STORE_EMAIL_ADAPTER_KEY=dittofeed   # or keep smtp
-STORE_DITTOFEED_URL=http://dittofeed:3000
-STORE_DITTOFEED_WORKSPACE_ID=…
-STORE_DITTOFEED_MARKETING_GROUP_ID=…
+STORE_MARKETING_DITTOFEED_URL=http://dittofeed:3000
+STORE_MARKETING_DITTOFEED_WORKSPACE_ID=…
+STORE_MARKETING_DITTOFEED_MARKETING_GROUP_ID=…
+# Only if Dittofeed also sends the emails about orders and accounts:
+STORE_EMAIL_ADAPTER_KEY=dittofeed
+STORE_EMAIL_DITTOFEED_URL=http://dittofeed:3000
+STORE_EMAIL_DITTOFEED_WORKSPACE_ID=…
 ```
 
 6. Start the store again, then create the emails:
@@ -83,29 +82,4 @@ Review the campaigns, then start each journey in Dittofeed. They go only to peop
 - Keep marketing content out of the emails about orders and accounts: they are sent whether or not the person agreed to it.
 - The delays of the campaigns are in `lifecycle` in the store config. For a code in the third cart email and in the last inactivity email, create a promotion in the admin and name it in `lifecycle.couponTemplates`: each person gets their own single-use copy.
 
-## Use another service
-
-An adapter is a class that implements an interface of `@moduler/config`.
-
-| Interface | Its work |
-|---|---|
-| `TransactionalMailer` | `send(message)`: one email, with its template, address, language and values. Throw when the service refuses it: Moduler tries again |
-| `MarketingGateway` | Profiles, events, opt-outs and erasure. `listOptOuts` brings the refusals back to the store, and `erase` serves the privacy requests |
-
-Both can have a `setup()`, which `npm run emails` calls. The values each email receives are in `packages/medusa-plugin/src/services/notifications/default-emails/en.ts`.
-
-```ts
-// apps/backend/src/integrations.ts
-export const integrations: IntegrationAdapters = {
-  mailers: { sample: ({ config, env }) => new SampleMailer(config.email.settings, env.SAMPLE_KEY!) },
-  marketing: { sample: ({ config, env }) => new SampleMarketing(config.marketing.settings, env.SAMPLE_KEY!) },
-};
-```
-
-```ts
-// store/store.config.ts
-email: { adapterKey: "sample", settings: { stream: "orders" }, credentialsEnv: ["SAMPLE_KEY"] },
-marketing: { adapterKey: "sample", credentialsEnv: ["SAMPLE_KEY"] },
-```
-
-Add the secret to `.env`, to `.env.example` without its value, and to `x-backend` in `compose.yaml`. The backend does not start without it.
+To use another service, see [Connect another service](integrations.md).

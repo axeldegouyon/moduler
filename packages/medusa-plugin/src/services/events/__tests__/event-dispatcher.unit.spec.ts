@@ -59,7 +59,7 @@ describe("EventDispatcher", () => {
     });
     await dispatcher.dispatchPending();
     const text = JSON.stringify(alerts.raise.mock.calls);
-    expect(text).toContain("2 to marketing failed");
+    expect(text).toContain('"sink":"marketing","count":2');
     expect(text).toContain("order 1001");
     expect(alerts.raise).toHaveBeenCalledTimes(3);
     expect(text).toContain("whend_1");
@@ -73,8 +73,22 @@ describe("OperatorAlerts", () => {
     const broken = async () => {
       throw new Error("down");
     };
-    await new OperatorAlerts(logger, [broken, working]).raise({ title: "t", description: "d" });
+    await new OperatorAlerts(logger, [broken, working]).raise("orderByHand", { number: 1001 });
     expect(working).toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("speaks the language of the operators, and English in the logs", async () => {
+    const logger = { error: jest.fn() };
+    const channel = jest.fn(async () => undefined);
+    await new OperatorAlerts(logger, [channel], "fr").raise("orderByHand", { number: 1001 });
+    expect(channel).toHaveBeenCalledWith({
+      title: "Une commande doit être passée à la main",
+      description: "La commande 1001 n’a pas pu être transmise au fournisseur",
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      "Operator alert: An order needs to be placed by hand",
+      { alert: "Order 1001 could not be sent to the supplier" },
+    );
   });
 });

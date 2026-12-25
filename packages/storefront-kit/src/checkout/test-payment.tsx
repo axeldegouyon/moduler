@@ -1,8 +1,8 @@
 "use client";
 
+import type { PaymentRendererProps } from "@modulerjs/config/browser";
 import { ErrorMessage, useTask } from "../client/form.js";
 import { useStore } from "../client/store.js";
-import type { PaymentRendererProps } from "./payment.js";
 
 /** Places an order without money, in development and automated tests. */
 export default function TestPayment({ start, finish }: PaymentRendererProps) {

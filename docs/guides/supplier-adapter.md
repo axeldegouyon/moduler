@@ -1,13 +1,13 @@
 # Connect a supplier
 
-A supplier is one class that implements `SupplierGateway` from `@moduler/config`. Checkout, the order pages and the admin stay as they are.
+A supplier is one class that implements `SupplierGateway` from `@modulerjs/config`. Checkout, the order pages and the admin stay as they are.
 
 ## 1. Write the adapter
 
-Create a package, or a file in `apps/backend/src/`, that depends on `@moduler/config` only.
+Create a package, or a file in `apps/backend/src/`, that depends on `@modulerjs/config` only.
 
 ```ts
-import { StatusMap, SupplierError, type SupplierGateway } from "@moduler/config";
+import { StatusMap, SupplierError, type SupplierGateway } from "@modulerjs/config";
 
 const statuses = new StatusMap({
   NEW: { stage: "RECEIVED" },
@@ -32,10 +32,10 @@ Give every request a timeout. After three failures, an order goes to the manual 
 
 ## 2. Prove it
 
-`@moduler/supplier-testkit` has the tests that every adapter must pass. Run them on recorded answers of the supplier, without any personal data.
+`@modulerjs/supplier-testkit` has the tests that every adapter must pass. Run them on recorded answers of the supplier, without any personal data.
 
 ```ts
-import { supplierContract } from "@moduler/supplier-testkit";
+import { supplierContract } from "@modulerjs/supplier-testkit";
 
 describe("supplier contract", () => {
   for (const { name, run } of supplierContract(createHarness)) it(name, run);
@@ -75,4 +75,4 @@ Callbacks of the supplier go to `https://<admin address>/hooks/moduler/supplier`
 
 ## 4. Map the products
 
-Each variant needs the supplier's SKU and cost, in `store/catalog.json` or in the admin under **Store operations**, by hand or from a CSV. Then start **Sync shipping rates** there: a delivery method without a rate for a country and a weight is not offered.
+Each variant needs the supplier's SKU and cost, in the catalog file or in the admin under **Store operations**, by hand or from a CSV. Then start **Sync shipping rates** there: a delivery method without a rate for a country and a weight is not offered.

@@ -1,5 +1,5 @@
 import { moduleIntegrationTestRunner } from "@medusajs/test-utils";
-import type { ShippingRateSpec, SupplierOrderSnapshot } from "@moduler/config";
+import type { ShippingRateSpec, SupplierOrderSnapshot } from "@modulerjs/config";
 import { SUPPLY_MODULE } from "..";
 import * as models from "../models";
 import type SupplyModuleService from "../service";

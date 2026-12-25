@@ -14,7 +14,7 @@ import { useStore } from "../client/store.js";
  */
 export function SignInPage(props: { actor?: "customer" | "affiliate"; nextPath: string }) {
   const { actor = "customer", nextPath } = props;
-  const { t, locale, href } = useStore();
+  const { t, config, locale, href } = useStore();
   const token = useLinkToken();
   const [isSent, setSent] = useState(false);
   const path = actor === "customer" ? "sign-in" : "affiliate/sign-in";
@@ -39,7 +39,7 @@ export function SignInPage(props: { actor?: "customer" | "affiliate"; nextPath: 
       </button>
     );
   }
-  if (isSent) return <Status>{t("signIn.sent")}</Status>;
+  if (isSent) return <Status>{t("signIn.sent", { minutes: config.signInMinutes })}</Status>;
   return (
     <div className="mk-sign-in">
       <ErrorMessage>{confirmation.error}</ErrorMessage>

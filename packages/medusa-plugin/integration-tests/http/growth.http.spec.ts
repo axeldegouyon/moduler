@@ -27,7 +27,7 @@ medusaIntegrationTestRunner({
     const sandbox = () =>
       (
         globalThis as unknown as {
-          sandbox: import("@moduler/supplier-testkit").SandboxSupplierAdapter;
+          sandbox: import("@modulerjs/supplier-testkit").SandboxSupplierAdapter;
         }
       ).sandbox;
 
@@ -161,7 +161,9 @@ medusaIntegrationTestRunner({
 
       await sync(10, 15);
       expect(raise).toHaveBeenCalledTimes(1);
-      const { description } = raise.mock.calls[0][0];
+      const [name, values] = raise.mock.calls[0];
+      const { products: description } = values as { products: string };
+      expect(name).toBe("lowMargin");
       expect(description).toContain("MUG");
       expect(description).toContain("SET");
       expect(description).not.toContain("BOWL");

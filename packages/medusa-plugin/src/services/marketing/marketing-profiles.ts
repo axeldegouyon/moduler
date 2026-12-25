@@ -1,4 +1,4 @@
-import type { MarketingGateway } from "@moduler/config";
+import type { MarketingGateway } from "@modulerjs/config";
 import { createCustomersWorkflow, updateCustomersWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";

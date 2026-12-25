@@ -1,4 +1,4 @@
-import type { Money, StoreConfig } from "@moduler/config";
+import type { Money, StoreConfig } from "@modulerjs/config";
 import { cents } from "../../../lib/money";
 
 /** Prices a shipping method for the customer from what it costs at the supplier. */

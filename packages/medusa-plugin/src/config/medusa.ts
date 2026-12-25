@@ -1,6 +1,13 @@
 import type { InputConfigWithArrayModules } from "@medusajs/framework/types";
-import { assertSecrets, type StoreConfig, storeUrl } from "@moduler/config";
+import {
+  type AdapterContext,
+  assertSecrets,
+  type IntegrationAdapters,
+  type PaymentProviderModule,
+  storeUrl,
+} from "@modulerjs/config";
 import { createMailer } from "../integrations";
+import { chooseAdapter } from "../lib/adapters";
 import { JsonLogger, type LoggedError } from "../lib/logger";
 import { type ModulerPluginOptions, PLUGIN_NAME } from "../runtime";
 
@@ -9,8 +16,6 @@ type Provider = { resolve: string; id: string; options?: Record<string, unknown>
 
 export interface ModulerMedusaOptions extends ModulerPluginOptions {
   env?: Env;
-  /** More payment providers, as Medusa declares them; one with a built-in id replaces it. */
-  paymentProviders?: Provider[];
   /** Sends an error to the store's error tracker; it holds no personal data. */
   onError?: (error: LoggedError) => void;
 }
@@ -18,13 +23,13 @@ export interface ModulerMedusaOptions extends ModulerPluginOptions {
 /**
  * Build the Medusa config of a store. Pass the result to Medusa's `defineConfig`.
  *
- * @param options The store config, its supplier adapters and its extra payment providers.
+ * @param options The store config, the adapters it installs and its error tracker.
  * @returns The input of `defineConfig`.
  * @throws {StoreConfigError} If a secret the config needs is not set; the message names it.
  */
 export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigWithArrayModules {
   const { config, supplierAdapters, integrations, env = process.env } = options;
-  const { paymentProviders = [], onError } = options;
+  const { onError } = options;
   // An image is built without any secret; the app that starts from it needs them all.
   const isBuild = process.argv.slice(2).includes("build");
   if (!isBuild) assertSecrets(config, env);
@@ -84,12 +89,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
       {
         resolve: "@medusajs/medusa/payment",
         options: {
-          providers: [
-            ...builtInPayments(config, env).filter(
-              (builtIn) => !paymentProviders.some((provider) => provider.id === builtIn.id),
-            ),
-            ...paymentProviders,
-          ],
+          providers: paymentProviders({ config, env }, integrations),
         },
       },
       {
@@ -97,45 +97,47 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
         options: { providers: notificationProviders(options, env) },
       },
       { resolve: "@medusajs/medusa/translation" },
-      ...(redisUrl ? redisModules(redisUrl) : []),
+      ...(redisUrl ? redisModules(redisUrl, config.cache.catalogSeconds) : []),
     ],
+    // Medusa's switch is for all its queries; the provider of this cache keeps the catalog only.
+    featureFlags: { caching: Boolean(redisUrl) && config.cache.catalog },
   } as InputConfigWithArrayModules;
 }
 
-/** @param config The store config. @param env The secrets. @returns Stripe and PayPal, when enabled. */
-function builtInPayments(config: StoreConfig, env: Env): Provider[] {
-  const { stripe, paypal } = config.payments;
-  return [
-    ...(stripe
-      ? [
-          {
-            resolve: "@medusajs/medusa/payment-stripe",
-            id: "stripe",
-            options: {
-              apiKey: env[stripe.secretKeyEnv],
-              webhookSecret: env[stripe.webhookSecretEnv],
-              automaticPaymentMethods: true,
-              capture: true,
-              paymentMethodConfiguration: stripe.paymentMethodConfiguration,
-            },
-          },
-        ]
-      : []),
-    ...(paypal
-      ? [
-          {
-            resolve: "@moduler/payment-paypal",
-            id: "paypal",
-            options: {
-              clientId: paypal.clientId,
-              clientSecret: env[paypal.secretEnv],
-              webhookId: env[paypal.webhookIdEnv],
-              environment: paypal.environment,
-            },
-          },
-        ]
-      : []),
+/**
+ * List how the store is paid: Stripe, and the payment integrations it uses.
+ *
+ * @param context The store config and its secrets.
+ * @param adapters What the store installs. One named "stripe" replaces Medusa's.
+ * @returns The providers. The id of each one is its name in the config.
+ * @throws {Error} If the config uses an integration that is not installed.
+ */
+function paymentProviders(context: AdapterContext, adapters: IntegrationAdapters = {}): Provider[] {
+  const installed = { stripe: stripeProvider, ...adapters.payments };
+  const { payments, integrations } = context.config;
+  const names = [
+    ...(payments.stripe ? ["stripe"] : []),
+    ...integrations.filter(({ family }) => family === "payments").map(({ name }) => name),
   ];
+  return names.map((name) => ({
+    ...chooseAdapter("payments.providers", name, installed)(context),
+    id: name,
+  }));
+}
+
+/** @param context The store config and its secrets. @returns Medusa's provider for Stripe. */
+function stripeProvider({ config, env }: AdapterContext): PaymentProviderModule {
+  const stripe = config.payments.stripe!;
+  return {
+    resolve: "@medusajs/medusa/payment-stripe",
+    options: {
+      apiKey: env[stripe.secretKeyEnv],
+      webhookSecret: env[stripe.webhookSecretEnv],
+      automaticPaymentMethods: true,
+      capture: true,
+      paymentMethodConfiguration: stripe.paymentMethodConfiguration,
+    },
+  };
 }
 
 /**
@@ -199,16 +201,21 @@ function notificationProviders(
   ];
 }
 
-/** @param redisUrl The address of Redis. @returns The modules that share state through it. */
-function redisModules(redisUrl: string) {
+/**
+ * @param redisUrl The address of Redis.
+ * @param cacheSeconds How long the cache keeps an entry.
+ * @returns The modules that share state through it.
+ */
+function redisModules(redisUrl: string, cacheSeconds: number) {
   return [
     {
       resolve: "@medusajs/medusa/caching",
       options: {
+        ttl: cacheSeconds,
         providers: [
           {
-            resolve: "@medusajs/caching-redis",
-            id: "caching-redis",
+            resolve: `${PLUGIN_NAME}/providers/catalog-cache`,
+            id: "catalog-cache",
             is_default: true,
             options: { redisUrl },
           },

@@ -13,7 +13,7 @@ import {
   type EventName,
   type EventProperties,
   parseEventProperties,
-} from "@moduler/config";
+} from "@modulerjs/config";
 import { lockKey, sql } from "../../lib/sql";
 import { isConsentValid } from "./domain/consent";
 import { type DeliveryStatus, nextAttemptAt } from "./domain/delivery";

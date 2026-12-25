@@ -1,6 +1,6 @@
 import { Text } from "@medusajs/ui";
 import { api, useAction } from "./api";
-import { dateTime, words } from "./format";
+import { useText } from "./text";
 import { FormDrawer, Status } from "./ui";
 
 const STAGES = ["RECEIVED", "PREPARING", "SHIPPED", "DELIVERED"] as const;
@@ -88,13 +88,14 @@ export function Progress({ order }: { order: SupplierOrderRow }) {
 
 /** The dates of each stage, and who or what reported it. */
 export function StageHistory({ order }: { order: SupplierOrderRow }) {
+  const { dateTime, words } = useText();
   return (
     <ol>
       {[...order.stage_events]
         .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
         .map((event) => (
           <li key={event.id}>
-            {words(event.stage)}: {dateTime(event.occurred_at)} ({event.source})
+            {words(event.stage)}: {dateTime(event.occurred_at)} ({words(event.source)})
           </li>
         ))}
     </ol>
@@ -105,16 +106,17 @@ export function StageHistory({ order }: { order: SupplierOrderRow }) {
 export function SupplierOrderActions(props: { order: SupplierOrderRow; onDone: () => void }) {
   const { order, onDone } = props;
   const { run } = useAction(onDone);
+  const { t } = useText();
   if (order.handoff_status === "IN_MANUAL_QUEUE") {
     return (
       <FormDrawer
-        button="Placed by hand"
-        title="Record the order placed in the supplier's portal"
-        fields={[{ name: "supplier_ref", label: "Reference given by the supplier" }]}
+        button={t("supplierOrder.placed")}
+        title={t("supplierOrder.placedTitle")}
+        fields={[{ name: "supplier_ref", label: t("supplierOrder.placedRef") }]}
         onSubmit={(body) =>
           run(
             () => api(`supplier-orders/${order.id}/placed`, { method: "POST", body }),
-            "The order left the queue",
+            t("supplierOrder.placedDone"),
           )
         }
       >
@@ -125,24 +127,29 @@ export function SupplierOrderActions(props: { order: SupplierOrderRow; onDone: (
   if (order.handoff_status !== "SUBMITTED" || order.stage === "DELIVERED") return null;
   return (
     <FormDrawer
-      button="Update progress"
-      title="Enter the progress read in the supplier's portal"
-      description="The customer sees the new stage at once and gets the usual emails."
+      button={t("supplierOrder.update")}
+      title={t("supplierOrder.updateTitle")}
+      description={t("supplierOrder.updateText")}
       fields={[
         {
           name: "stage",
-          label: "Stage",
+          label: t("supplierOrder.stage"),
           type: "select",
           options: STAGES.slice(order.stage ? STAGES.indexOf(order.stage as never) : 0),
         },
-        { name: "carrier", label: "Carrier", required: false },
-        { name: "tracking_number", label: "Tracking number", required: false },
-        { name: "tracking_url", label: "Tracking link", type: "url", required: false },
+        { name: "carrier", label: t("supplierOrder.carrier"), required: false },
+        { name: "tracking_number", label: t("supplierOrder.trackingNumber"), required: false },
+        {
+          name: "tracking_url",
+          label: t("supplierOrder.trackingLink"),
+          type: "url",
+          required: false,
+        },
       ]}
       onSubmit={(body) =>
         run(
           () => api(`supplier-orders/${order.id}/progress`, { method: "POST", body }),
-          "Progress saved",
+          t("supplierOrder.updateDone"),
         )
       }
     />

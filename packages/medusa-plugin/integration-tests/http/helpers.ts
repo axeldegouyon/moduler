@@ -24,15 +24,27 @@ export const TEST_ENV = {
 /** Everything loads from the built plugin, as in a store. */
 const built = <T>(file: string): T =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require(`@moduler/medusa-plugin/${file}`) as T;
+  require(`@modulerjs/medusa-plugin/${file}`) as T;
 
 export const getRuntime = (container: MedusaContainer) =>
   built<typeof import("../../src/runtime")>("runtime").getRuntime(container);
-export const seedStore = (container: MedusaContainer, catalog: unknown) =>
-  built<typeof import("../../src/services/store/seed")>("services/store/seed").seedStore(
+const imports = () =>
+  built<typeof import("../../src/services/store/import")>("services/store/import");
+
+/** Prepare a store and fill it with a catalog. */
+export async function seedStore(container: MedusaContainer, catalog: unknown) {
+  const { publishableKey } = await setupStore(container);
+  return { publishableKey, ...(await imports().importCatalog(container, catalog)) };
+}
+export const setupStore = (container: MedusaContainer) =>
+  built<typeof import("../../src/services/store/setup")>("services/store/setup").setupStore(
     container,
-    catalog,
   );
+export const importCatalogFile: typeof import("../../src/services/store/import").importCatalogFile =
+  (...args) => imports().importCatalogFile(...args);
+
+export const operators = () =>
+  built<typeof import("../../src/services/store/operator")>("services/store/operator");
 
 /** The parts of the HTTP client the tests use. */
 export interface Api {

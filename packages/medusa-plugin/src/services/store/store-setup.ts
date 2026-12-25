@@ -13,7 +13,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer, SalesChannelDTO } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { paymentProviderId, type StoreConfig } from "@moduler/config";
+import { paymentProviderId, type StoreConfig } from "@modulerjs/config";
 import { SUPPLY_MODULE } from "../../modules/supply";
 import type SupplyModuleService from "../../modules/supply/service";
 

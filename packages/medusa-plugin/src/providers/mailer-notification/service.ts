@@ -3,7 +3,7 @@ import type {
   ProviderSendNotificationResultsDTO,
 } from "@medusajs/framework/types";
 import { AbstractNotificationProviderService } from "@medusajs/framework/utils";
-import type { EmailTemplate, TransactionalMailer } from "@moduler/config";
+import type { EmailTemplate, TransactionalMailer } from "@modulerjs/config";
 import { stableUuid } from "../../lib/subject";
 
 export interface MailerNotificationOptions {

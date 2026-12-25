@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { defineIntegration, settingsOf } from "./definitions.js";
 import {
   assertSecrets,
+  consentPurposes,
   defineStoreConfig,
+  paymentProviderId,
   requiredSecrets,
+  secretName,
   StoreConfigError,
   type StoreConfigInput,
   storeVariables,
@@ -56,7 +61,8 @@ describe("defineStoreConfig", () => {
     expect(config.affiliates.attributionWindowDays).toBe(30);
     expect(config.economics.breakEvenRoasAlert).toBe(2.5);
     expect(config.shipping.rateChangeAlertPercent).toBe(10);
-    expect(config.flags.metaCapi).toBe(false);
+    expect(config.integrations).toEqual([]);
+    expect(config.cache).toEqual({ catalog: false, catalogSeconds: 300 });
   });
 
   it.each<[string, (config: any) => void]>([
@@ -95,7 +101,7 @@ describe("environment variables", () => {
   const define = (env: Record<string, string>, change: (config: any) => void = () => {}) => {
     const config = minimal();
     change(config);
-    return defineStoreConfig(config, env);
+    return defineStoreConfig(config, [], env);
   };
 
   it("win over the config, whatever the type of the value", () => {
@@ -107,7 +113,7 @@ describe("environment variables", () => {
       STORE_LIFECYCLE_ABANDONED_CART_HOURS: "2,30,80",
       STORE_SHIPPING_PRICE: '{"type":"flat","amount":4.9}',
       STORE_SHIPPING_FREE_OVER: '{"eur":70}',
-      STORE_ANALYTICS_SINKS: "none",
+      STORE_ANALYTICS_ADAPTER_KEYS: "none",
     });
     expect(config.identity.name).toBe("Other Store");
     expect(config.returns.windowDays).toBe(30);
@@ -116,15 +122,14 @@ describe("environment variables", () => {
     expect(config.lifecycle.abandonedCartHours).toEqual([2, 30, 80]);
     expect(config.shipping.price).toEqual({ type: "flat", amount: 4.9 });
     expect(config.shipping.freeOver).toEqual({ eur: 70 });
-    expect(config.analytics.sinks).toEqual([]);
+    expect(config.analytics.adapterKeys).toEqual([]);
   });
 
   it("create an optional section, and leave the written config as it is", () => {
     const input = minimal();
     delete (input as { payments: { stripe?: object } }).payments.stripe;
-    const { payments } = defineStoreConfig(input, {
-      STORE_PAYMENTS_STRIPE_PUBLISHABLE_KEY: "pk_live_sample",
-    });
+    const env = { STORE_PAYMENTS_STRIPE_PUBLISHABLE_KEY: "pk_live_sample" };
+    const { payments } = defineStoreConfig(input, [], env);
     expect(payments.stripe).toMatchObject({
       publishableKey: "pk_live_sample",
       secretKeyEnv: "STRIPE_API_KEY",
@@ -159,20 +164,112 @@ describe("environment variables", () => {
 });
 
 describe("integrations", () => {
-  it("need the section of the adapter they name", () => {
-    expect(problemsOf((c) => (c.email = { adapterKey: "smtp" }))[0]).toContain("email.smtp");
-    expect(problemsOf((c) => (c.marketing = { adapterKey: "dittofeed" }))[0]).toContain(
-      "dittofeed",
+  const mail = defineIntegration({
+    family: "email",
+    name: "mail",
+    settings: z.strictObject({
+      host: z.string(),
+      user: z.string().optional(),
+      passwordEnv: secretName.default("MAIL_PASSWORD"),
+    }),
+    secrets: ({ user, passwordEnv }) => (user ? [passwordEnv] : []),
+  });
+  const counter = defineIntegration({
+    family: "analytics",
+    name: "visitCounter",
+    settings: z.strictObject({ site: z.string().default("main"), replays: z.boolean().optional() }),
+    purposes: ({ replays }) => (replays ? ["ANALYTICS"] : []),
+    origins: ({ site }) => ({ script: [`https://${site}.example.com`] }),
+    forBrowser: ({ site }) => ({ site }),
+  });
+  const wallet = defineIntegration({
+    family: "payments",
+    name: "wallet",
+    settings: z.strictObject({ clientId: z.string() }),
+  });
+  const all = [mail, counter, wallet] as const;
+  const problems = (over: object, env = {}) => {
+    try {
+      defineStoreConfig({ ...minimal(), ...over }, all, env);
+      return "";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+
+  it("become plain data once the config names them", () => {
+    const email = { adapterKey: "mail", mail: { host: "smtp.example.com", user: "store" } };
+    const config = defineStoreConfig(
+      { ...minimal(), email, analytics: { adapterKeys: ["visitCounter"] } },
+      all,
     );
-    expect(problemsOf((c) => (c.analytics = { adapterKey: "umami" }))[0]).toContain("umami");
+    expect(structuredClone(config.integrations)).toEqual(config.integrations);
+    expect(settingsOf(config, mail).host).toBe("smtp.example.com");
+    expect(config.integrations[1]).toMatchObject({
+      name: "visitCounter",
+      origins: { script: ["https://main.example.com"] },
+      browserSettings: { site: "main" },
+    });
+    expect(requiredSecrets(config)).toContain("MAIL_PASSWORD");
   });
 
-  it("need their secrets, only when they are used", () => {
-    const smtp = { host: "smtp.example.com", user: "store" };
-    const using = (email: object) => requiredSecrets(defineStoreConfig({ ...minimal(), email }));
-    expect(using({ adapterKey: "smtp", smtp })).toContain("SMTP_PASSWORD");
-    expect(using({ adapterKey: "none", smtp })).not.toContain("SMTP_PASSWORD");
-    expect(using({ adapterKey: "own", credentialsEnv: ["OWN_KEY"] })).toContain("OWN_KEY");
+  it("need no secret and get no setting while they are not used", () => {
+    const email = { mail: { host: "smtp.example.com", user: "store" } };
+    const config = defineStoreConfig({ ...minimal(), email }, all);
+    expect(requiredSecrets(config)).not.toContain("MAIL_PASSWORD");
+    expect(() => settingsOf(config, mail)).toThrow("does not use email.mail");
+  });
+
+  it("have variables, named after their family and their name", () => {
+    const env = { STORE_ANALYTICS_VISIT_COUNTER_SITE: "eu" };
+    const analytics = { adapterKeys: ["visitCounter"] };
+    const config = defineStoreConfig({ ...minimal(), analytics }, all, env);
+    expect(settingsOf(config, counter).site).toBe("eu");
+    const names = storeVariables(all).map(({ name }) => name);
+    expect(names).toContain("STORE_EMAIL_MAIL_HOST");
+    expect(names).not.toContain("STORE_EMAIL_MAIL_PASSWORD_ENV");
+  });
+
+  it("are refused with the key to correct", () => {
+    expect(problems({ email: { adapterKey: "mial" } })).toContain(
+      'email.adapterKey: no integration "mial" is listed; found mail',
+    );
+    expect(problems({ email: { adapterKey: "mail" } })).toContain("email.mail.host");
+    expect(problems({ email: { mail: { hots: "" } } })).toContain("email.mail");
+    expect(problems({ analytics: { adapterKeys: ["toString"] } })).toContain("analytics");
+    expect(problems({ payments: { providers: ["wallet"], ...minimal().payments } })).toContain(
+      "payments.wallet.clientId",
+    );
+  });
+
+  it("pay in the regions under the id of their provider", () => {
+    const payments = { ...minimal().payments, wallet: { clientId: "1" } };
+    expect(defineStoreConfig({ ...minimal(), payments }, all).integrations).toHaveLength(1);
+    expect(["wallet", "stripe", "system", "pp_own_id"].map(paymentProviderId)).toEqual([
+      "pp_wallet_wallet",
+      "pp_stripe_stripe",
+      "pp_system_default",
+      "pp_own_id",
+    ]);
+  });
+
+  it("decide what visitors are asked", () => {
+    const asked = (over: object) =>
+      consentPurposes(defineStoreConfig({ ...minimal(), ...over }, all));
+    const using = (settings: object) => ({
+      analytics: { adapterKeys: ["visitCounter"], visitCounter: settings },
+    });
+    expect(asked(using({}))).toEqual([]);
+    expect(asked(using({ replays: true }))).toEqual(["ANALYTICS"]);
+    expect(asked({ flags: { affiliates: true } })).toEqual(["MARKETING"]);
+    expect(asked({ consent: { purposes: ["MARKETING"] } })).toEqual(["MARKETING"]);
+  });
+
+  it("cannot take a name that would break the config or the deliveries", () => {
+    const named = (name: string) => () =>
+      defineIntegration({ family: "analytics", name, settings: z.strictObject({}) });
+    expect(named("google-tag")).toThrow("camel case");
+    expect(named("webhook")).toThrow("name of Moduler");
   });
 });
 

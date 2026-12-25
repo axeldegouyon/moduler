@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { serialize } from "next-mdx-remote/serialize";
 import remarkGfm from "remark-gfm";
 import { onlyApprovedComponents } from "./pages/approved-components.js";

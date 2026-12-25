@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import type SupplyModuleService from "../../modules/supply/service";
 import { type DateRange, estimateDelivery } from "../../modules/supply/domain/delivery-estimator";
 import {

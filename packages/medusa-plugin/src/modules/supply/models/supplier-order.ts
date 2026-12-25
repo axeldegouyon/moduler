@@ -1,5 +1,5 @@
 import { model } from "@medusajs/framework/utils";
-import { FULFILMENT_STAGES } from "@moduler/config";
+import { FULFILMENT_STAGES } from "@modulerjs/config";
 import { HANDOFF_STATUSES } from "../domain/handoff-status";
 import { OrderStageEvent } from "./order-stage-event";
 import { Shipment } from "./shipment";
@@ -27,6 +27,8 @@ export const SupplierOrder = model
     attempts: model.number().default(0),
     last_error: model.text().nullable(),
     submitted_at: model.dateTime().nullable(),
+    /** When the operators were last told that the order waits for them. */
+    alerted_at: model.dateTime().nullable(),
     lines: model.hasMany(() => SupplierOrderLine, { mappedBy: "supplier_order" }),
     stage_events: model.hasMany(() => OrderStageEvent, { mappedBy: "supplier_order" }),
     shipments: model.hasMany(() => Shipment, { mappedBy: "supplier_order" }),

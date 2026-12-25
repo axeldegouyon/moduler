@@ -1,6 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
-import { translationFor } from "@moduler/config";
+import { translationFor } from "@modulerjs/config";
 import { localeOf } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";
 import { readOffers } from "../../../../../services/store/product-offers";

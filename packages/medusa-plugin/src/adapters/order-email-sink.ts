@@ -4,7 +4,7 @@ import type {
   EventSink,
   OutboundEvent,
   StoreConfig,
-} from "@moduler/config";
+} from "@modulerjs/config";
 import { moneyText } from "../lib/money";
 import type { Emails } from "../services/notifications/emails";
 import type { OrderEmailDetails } from "../services/notifications/order-email-details";

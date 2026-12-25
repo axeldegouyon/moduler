@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { PayPalError } from "@moduler/payment-paypal";
+import { PayPalError } from "@modulerjs/integration-payment-paypal/server";
 import { PayoutRefusedError } from "../../services/payouts/ports";
 import { PayPalPayoutsGateway } from "../paypal-payouts";
 import { StripeConnectGateway } from "../stripe-connect";

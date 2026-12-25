@@ -10,6 +10,8 @@ export const COOKIES = {
   /** A code asked for before the cart had a product to apply it to. */
   code: { name: "moduler_code", maxAge: DAY_S },
 } as const;
+/** The language the visitor chose in the switcher; the browser writes it, the proxy reads it. */
+export const LOCALE_COOKIE = "moduler_locale";
 export type CookieKey = keyof typeof COOKIES;
 
 /** Reads the cookies of a request and collects those to set. */

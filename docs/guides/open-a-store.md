@@ -4,8 +4,7 @@ You get a store that takes a test order on your computer, then replace what is s
 
 ## Before you start
 
-- Node.js 22.23.4 or later, Docker, and a copy of the `moduler-web-template` repository.
-- An npm token that can read the private `@moduler` packages, in `~/.npmrc`: `//registry.npmjs.org/:_authToken=<token>`.
+You need Node.js 22.23.4 or later, Docker, and a repository of your own: open `moduler-web-template` on GitHub and choose **Use this template**.
 
 ## 1. Run the store
 
@@ -14,7 +13,8 @@ npm ci
 npm run setup      # writes .env, with random secrets
 npm run services   # starts PostgreSQL in Docker
 npm run migrate
-npm run seed       # regions, shipping, catalog, public key
+npm run configure  # regions, shipping, languages, public key
+npm run demo       # sample products, only in an empty store
 npm run dev
 ```
 
@@ -33,9 +33,9 @@ npx -w backend medusa user --email you@example.com --password "at least 12 chara
 | What | Where |
 |---|---|
 | Name, domain, legal entity, regions, languages, delays, options | `store/store.config.ts` |
-| Products, categories, bundles, prices, safety information | `store/catalog.json`, then `npm run seed` |
+| Products, categories, bundles, prices, safety information | The admin, or a [catalog file](#import-a-catalog) |
 | Pages, including the seven legal pages in every language | `store/content/<language>/*.mdx` |
-| Interface texts | `store/messages/<language>.ts` |
+| Texts of the home, menus and product page | `store/messages/<language>.ts`. See [Languages](languages.md) |
 | Colours, type, spacing, radius | `apps/storefront/src/theme/tokens.css` |
 | Pictures | `apps/storefront/public/images/` |
 | Page layouts | `apps/storefront/src/app/` |
@@ -44,7 +44,21 @@ Every setting of `store/store.config.ts` can also come from an environment varia
 
 The backend and the storefront refuse to start when a setting or a secret is missing, and name it. The storefront's build fails when a legal page is missing in a language or a page is wrong.
 
-Running `npm run seed` again changes only what differs, by handle and SKU. Have the legal texts checked by counsel: those of the starter are samples.
+Have the legal texts checked by counsel: those of the starter are samples.
+
+### Import a catalog
+
+Copy `demo/catalog.json` to `local/`, with your pictures next to it, and write your products in it. Git ignores `local/`: a private catalog stays on your computer.
+
+```sh
+npm run import -- local/catalog.json
+```
+
+Running it again changes only what differs, by handle and SKU. On a server, `local/` is available to the `migrate` container:
+
+```sh
+docker compose run --rm migrate medusa exec ./src/scripts/import.js local/catalog.json
+```
 
 ## 3. Take real payments
 
@@ -67,4 +81,4 @@ The sandbox supplier is for development only. Write an adapter with the [supplie
 
 ## 5. Go live
 
-Follow the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. A store sends no email until `email.adapterKey` is set: customers get no confirmation and cannot sign in.
+Use `npm run deploy` and the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. To use other services than theirs, see [Connect another service](integrations.md). A store sends no email until `email.adapterKey` is set: customers get no confirmation and cannot sign in.

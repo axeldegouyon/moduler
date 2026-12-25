@@ -9,7 +9,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { hashToken } from "../../lib/crypto";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type EventsModuleService from "../../modules/events/service";

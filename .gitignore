@@ -6,7 +6,6 @@ dist/
 .medusa/
 .next/
 .turbo/
-storybook-static/
 *.tsbuildinfo
 *.tgz
 
@@ -14,6 +13,7 @@ storybook-static/
 coverage/
 playwright-report/
 test-results/
+packages/medusa-plugin/static/
 .lighthouseci/
 
 # Secrets and local settings
@@ -41,9 +41,7 @@ desktop.ini
 
 # AI agent settings
 .claude
-.agent/*
-!.agent/devlog.md
-!.agent/to-do.md
+.agent
 
 # Documentation site
 site/

@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@moduler/config";
+import type { StoreConfig } from "@modulerjs/config";
 import { addDays } from "../../modules/orders/domain/renewal";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
@@ -244,9 +244,10 @@ export class SubscriptionRenewals {
       await this.deps.notices.send("subscription_postponed", renewal.subscription, renewal.id, {
         renewal_on: next,
       });
-      await this.deps.alerts.raise({
-        title: "A subscription renewal was postponed",
-        description: `${renewal.subscription_id} to ${next}: ${(error as Error).message}`,
+      await this.deps.alerts.raise("renewalPostponed", {
+        id: renewal.subscription_id,
+        date: next,
+        error: (error as Error).message,
       });
     }
   }

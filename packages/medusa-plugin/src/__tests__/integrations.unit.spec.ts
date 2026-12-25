@@ -1,4 +1,4 @@
-import type { StoreConfig, TransactionalMailer } from "@moduler/config";
+import type { StoreConfig, TransactionalMailer } from "@modulerjs/config";
 import {
   createEventSinks,
   createMailer,
@@ -10,8 +10,7 @@ const context = (over: object) => ({
   config: {
     email: { adapterKey: "none" },
     marketing: { adapterKey: "none" },
-    analytics: { sinks: [] },
-    flags: {},
+    integrations: [],
     ...over,
   } as unknown as StoreConfig,
   env: { OWN_KEY: "secret" },
@@ -30,24 +29,31 @@ describe("integrations", () => {
     const setup = async () => ({ created: ["order_placed"], toStart: [] });
     const own = jest.fn((): TransactionalMailer => ({ send: async () => undefined, setup }));
     const chosen = context({ email: { adapterKey: "own" } });
-    expect(createMailer(chosen, { mailers: { own } })).not.toBeNull();
+    expect(createMailer(chosen, { email: { own } })).not.toBeNull();
     expect(own).toHaveBeenCalledWith(chosen);
-    const report = await setupIntegrations(chosen.config, { mailers: { own } }, chosen.env);
+    const report = await setupIntegrations(chosen.config, { email: { own } }, chosen.env);
     expect(report.created).toEqual(["order_placed"]);
   });
 
-  it("turn on only the sinks that the config names", () => {
+  it("receive events only when the config names them and they have a server part", () => {
     const sink = { purpose: "ANALYTICS" as const, send: async () => ({ status: "SENT" as const }) };
-    const sinks = { warehouse: () => sink, unused: () => sink };
-    const chosen = { ...context({ analytics: { sinks: ["warehouse"] } }), contacts };
-    expect(Object.keys(createEventSinks(chosen, { sinks }))).toEqual(["warehouse"]);
+    const analytics = { warehouse: () => sink, unused: () => sink };
+    const integrations = [
+      { family: "analytics", name: "warehouse", receivesEvents: true },
+      { family: "analytics", name: "browserOnly", receivesEvents: false },
+      { family: "marketing", name: "own", receivesEvents: false },
+    ];
+    const chosen = { ...context({ integrations }), contacts };
+    expect(Object.keys(createEventSinks(chosen, { analytics }))).toEqual(["warehouse"]);
+    expect(() => createEventSinks(chosen, {})).toThrow(
+      'analytics.adapterKeys: no adapter "warehouse" is installed; found none',
+    );
   });
 
   it("name what is installed when the config asks for something else", () => {
-    expect(() => createMailer(context({ email: { adapterKey: "smpt" } }))).toThrow(
-      'email.adapterKey: no adapter "smpt" is installed; found dittofeed, smtp',
-    );
-    const unknown = { ...context({ analytics: { sinks: ["toString"] } }), contacts };
-    expect(() => createEventSinks(unknown)).toThrow("found none");
+    const own = () => ({ send: async () => undefined });
+    expect(() =>
+      createMailer(context({ email: { adapterKey: "smpt" } }), { email: { own } }),
+    ).toThrow('email.adapterKey: no adapter "smpt" is installed; found own');
   });
 });

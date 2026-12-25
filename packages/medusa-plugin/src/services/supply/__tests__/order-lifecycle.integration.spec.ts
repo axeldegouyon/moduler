@@ -1,5 +1,5 @@
 import { moduleIntegrationTestRunner } from "@medusajs/test-utils";
-import { SandboxSupplierAdapter } from "@moduler/supplier-testkit";
+import { SandboxSupplierAdapter } from "@modulerjs/supplier-testkit";
 import { SUPPLY_MODULE } from "../../../modules/supply";
 import * as models from "../../../modules/supply/models";
 import type SupplyModuleService from "../../../modules/supply/service";
@@ -59,7 +59,7 @@ moduleIntegrationTestRunner<SupplyModuleService>({
     let sandbox: SandboxSupplierAdapter;
     let now: Date;
     const published: { name: string; properties: Record<string, unknown> }[] = [];
-    const alerts: { title: string; description: string }[] = [];
+    const alerts: { name: string; values?: Record<string, unknown> }[] = [];
     const onStage = jest.fn(async (..._args: unknown[]) => undefined);
 
     const build = (adapterKey = "sandbox") => {
@@ -77,7 +77,10 @@ moduleIntegrationTestRunner<SupplyModuleService>({
         },
         lock: { run: (_id: string, change: () => Promise<unknown>) => change() },
         settings: { ...supplier, adapterKey },
-        alerts: { raise: async (alert: (typeof alerts)[number]) => void alerts.push(alert) },
+        alerts: {
+          raise: async (name: string, values?: Record<string, unknown>) =>
+            void alerts.push({ name, values }),
+        },
         adapterKey,
       };
       return {
@@ -167,7 +170,7 @@ moduleIntegrationTestRunner<SupplyModuleService>({
         const [order] = await service.listSupplierOrders({ order_id: "order_1" });
         expect(order).toMatchObject({ handoff_status: "IN_MANUAL_QUEUE", attempts: 3 });
         expect(alerts).toHaveLength(1);
-        expect(alerts[0].description).toContain("1001");
+        expect(alerts[0]).toEqual({ name: "orderByHand", values: { number: 1001 } });
         await routing.markPlacedByHand(order.id, "PORTAL-1", "user_1");
         expect(await service.retrieveSupplierOrder(order.id)).toMatchObject({
           handoff_status: "SUBMITTED",
@@ -191,6 +194,26 @@ moduleIntegrationTestRunner<SupplyModuleService>({
         } as never);
         await expect(routing.retryPending()).rejects.toThrow("order_0");
         expect((await service.retrieveSupplierOrder(order.id)).handoff_status).toBe("SUBMITTED");
+      });
+
+      it("alerts on a waiting order even after skipped runs, then once a day", async () => {
+        const { routing } = build();
+        sandbox.failNext(3);
+        const order = await routing.route("order_1");
+        const hoursLater = (hours: number) =>
+          new Date(new Date(order.created_at).getTime() + hours * 3_600_000);
+        await routing.alertStuck(hoursLater(11));
+        expect(alerts).toHaveLength(0);
+        for (const hours of [40, 41, 63]) await routing.alertStuck(hoursLater(hours));
+        expect(alerts).toHaveLength(1);
+        await routing.alertStuck(hoursLater(64));
+        expect(alerts).toHaveLength(2);
+        await routing.retryPending();
+        await routing.retryPending();
+        await routing.markPlacedByHand(order.id, "PORTAL-1", "user_1");
+        alerts.length = 0;
+        await routing.alertStuck(hoursLater(200));
+        expect(alerts).toHaveLength(0);
       });
 
       it("never stores the address of a request in an error", async () => {

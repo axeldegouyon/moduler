@@ -137,6 +137,17 @@ export class OrderReader implements PaidOrderReader {
   }
 
   /**
+   * List the ids of orders, without reading what they hold.
+   *
+   * @param filters Medusa's order filters.
+   * @returns The ids.
+   */
+  async listIds(filters: Record<string, unknown>): Promise<string[]> {
+    const { data } = await this.query().graph({ entity: "order", fields: ["id"], filters });
+    return data.map(({ id }) => id);
+  }
+
+  /**
    * List orders.
    *
    * @param filters Medusa's order filters.

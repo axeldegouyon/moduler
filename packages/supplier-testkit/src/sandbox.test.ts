@@ -1,4 +1,4 @@
-import type { SupplierCapabilities } from "@moduler/config";
+import type { SupplierCapabilities } from "@modulerjs/config";
 import { describe, expect, it } from "vitest";
 import { supplierContract, type SupplierHarness } from "./contract.js";
 import { SandboxSupplierAdapter } from "./sandbox.js";

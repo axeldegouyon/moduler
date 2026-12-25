@@ -24,7 +24,7 @@ medusaIntegrationTestRunner({
     };
     const reach = async (ref: string, status: string) => {
       const { sandbox } = globalThis as unknown as {
-        sandbox: import("@moduler/supplier-testkit").SandboxSupplierAdapter;
+        sandbox: import("@modulerjs/supplier-testkit").SandboxSupplierAdapter;
       };
       sandbox.setStatus(ref, status);
       await getRuntime(getContainer()).status.onSupplierUpdate(ref);

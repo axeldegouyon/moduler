@@ -1,6 +1,6 @@
 import type { INotificationModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import type { EmailTemplate } from "@moduler/config";
+import type { EmailTemplate } from "@modulerjs/config";
 
 const PAGE = 500;
 

@@ -24,7 +24,7 @@
 | Customer | Shopper with an account | Everything a shopper can do, plus see past orders, reorder, save cards, manage subscriptions |
 | Operator | Person who runs the store from the admin | Manage catalog, orders, supplier queue, claims, reviews, subscriptions, affiliates, webhooks and reports. In the supplier queue, sees customer addresses only for orders in that queue |
 | Affiliate | Partner who promotes the store | Share a code or a link, earn commissions, follow payouts |
-| Store developer | Developer who opens a store from the starter | Set the config, seed, pages, views and supplier adapter |
+| Store developer | Developer who opens a store from the starter | Set the config, catalog, pages, views and supplier adapter |
 
 ## Interactions
 
@@ -46,6 +46,7 @@
 | Marketing tool | Third party, or self-hosted for Dittofeed | Called by us | Profiles, events from the outbox and hourly reading of opt-outs, through `MarketingGateway`; with Dittofeed, write key and admin key |
 | Analytics tool | Third party, or self-hosted for Umami | Called by the browser, or by us for a server-side sink | Script loaded by a `Tracker`; with Umami, website id |
 | Meta | Third party | Called by us and the browser | Browser Pixel and server Conversions API, with marketing consent; access token in the backend |
+| Google Ads | Third party | Called by the browser | Google tag with Consent Mode, loaded after marketing consent |
 | Other CRM or tools | Third party | Called by us | Outgoing HTTPS webhooks; HMAC signature, one secret per endpoint |
 
 ### Security
@@ -77,7 +78,7 @@
 | Supply | Supplier orders, stages, shipments, shipping rates, supplier catalog | `SupplyModuleService`, `OrderRouting`, `OrderStatusSync`, `OrderStatusService`, `ShippingQuoteService`, `SupplierSync`, `CatalogSync`, `SupplierProducts`, `SupplierGateway`, `SupplierGatewayRegistry`, `StatusMap`, `ShippingPricePolicy`, `SupplierFulfillmentProvider` |
 | Orders | Capture and routing, withdrawal, cancellation, returns, one-click buy and subscriptions | `CustomerOrdersModuleService`, `OrderLifecycle`, `Withdrawals`, `OrderChanges`, `SavedCards`, `CardPayments`, `AccountCarts`, `OneClickBuy`, `Subscriptions`, `SubscriptionRenewals`, `SubscriptionNotices` |
 | Promotions and affiliates | Single-use coupons, creator codes, attribution, commissions, payouts | `AffiliatesModuleService`, `CouponIssuer`, `CartCodes`, `AffiliateDesk`, `AffiliatePortal`, `AffiliatePayouts`, `AffiliatePayoutGateway` |
-| Events, consent, privacy | Outbox, webhook inbox, sinks, lifecycle events, emails, consent records, export, erasure and retention | `EventsModuleService`, `EventPublisher`, `EventDispatcher`, `SinkRegistry`, `EventSink`, `ConsentGuardSink`, `MarketingSink`, `MetaCapiSink`, `OrderEmailSink`, `OutgoingWebhookSink`, `WebhookEndpoints`, `LifecycleScheduler`, `MarketingGateway`, `MarketingProfiles`, `TransactionalMailer`, `Emails`, `PrivacyService`, `DataRetention`, `OrderRetention` |
+| Events, consent, privacy | Outbox, webhook inbox, sinks, lifecycle events, emails, consent records, export, erasure and retention | `EventsModuleService`, `EventPublisher`, `EventDispatcher`, `SinkRegistry`, `EventSink`, `ConsentGuardSink`, `MarketingSink`, `OrderEmailSink`, `OutgoingWebhookSink`, `WebhookEndpoints`, `LifecycleScheduler`, `MarketingGateway`, `MarketingProfiles`, `TransactionalMailer`, `Emails`, `PrivacyService`, `DataRetention`, `OrderRetention` |
 | Reviews | Invites, reviews, photos, moderation | `ReviewsModuleService`, `ReviewDesk` |
 | Reporting | Unit economics and daily P&L | `ReportingModuleService`, `UnitEconomics` |
 
@@ -91,14 +92,15 @@ A module service holds the tables of its module and the rules on them. The class
 | Medusa Stripe provider | Payments and saved cards |
 | Medusa fulfillment provider interface | Shipping options and calculated prices, served from local rates |
 | Medusa Translation Module | Product, category and option texts in each language |
+| `Intl` of JavaScript | Plural rules, dates, amounts and language names, without a library |
 | Medusa Auth Module | Multi-factor authentication for admin users |
 | Next.js, React | Storefront kit and store views |
 | next-mdx-remote | Store pages in MDX, limited to the approved components |
 | Zod | Validates the store config at boot and incoming requests; its schema also gives the names of the `STORE_…` variables |
-| Nodemailer | Sends the emails by SMTP |
+| Nodemailer | Sends the emails by SMTP, in `integration-email-smtp` |
 | sharp | Re-encodes review photos, which removes their metadata |
 | PostgreSQL | Store data |
-| Redis | Cache, queues and locks |
+| Redis | Queues and locks, and the cache of the catalog when the store turns it on |
 | Playwright, axe, Lighthouse | Test purchase, accessibility and performance budgets of the starter |
 | TypeDoc | Documentation site and API reference |
 
@@ -106,8 +108,9 @@ A module service holds the tables of its module and the rules on them. The class
 
 | Pattern | Where | Why |
 |---|---|---|
-| Port + Strategy | `SupplierGateway`, `TransactionalMailer`, `MarketingGateway`, `EventSink`, `Tracker`, `AffiliatePayoutGateway` | A store changes its supplier, email, marketing or analytics tool with one adapter and one setting, without a Moduler release |
-| Factory | `SupplierGatewayRegistry`, `createMailer`, `createMarketing`, `createEventSinks`, `SinkRegistry` | Picks each adapter by the key in the config, among those of Moduler and those the store installs; `SinkRegistry` also builds the webhook endpoints created in the admin |
+| Port + Strategy | `SupplierGateway`, `TransactionalMailer`, `MarketingGateway`, `EventSink`, `Tracker`, `AffiliatePayoutGateway` | A store changes its supplier, email, marketing, analytics or payment service with one package and one setting, without a Moduler release |
+| Descriptor | `defineIntegration` | One definition gives the settings, the variables, the secrets, the consent and the security policy of a service, so that neither the plugin nor the kit knows any service |
+| Factory | `SupplierGatewayRegistry`, `createMailer`, `createMarketing`, `createEventSinks`, `SinkRegistry` | Picks each adapter by the key in the config, among those the store installs; `SinkRegistry` also builds the webhook endpoints created in the admin |
 | Anti-corruption layer | `SupplierOrderSnapshot`, `StatusMap` | Translates supplier status codes to Moduler's stages, so no service or customer page depends on a supplier string; the raw status is kept for operators only |
 | Strategy + Decorator | `ShippingPricePolicy`, `FreeOverThresholdPolicy` | Lets each store price shipping its own way and keeps supplier cost separate from the customer price |
 | Cache (read model) | `ShippingQuoteService`, `SupplierSync` | Checkout reads only local rates, so a supplier outage never stops a payment |
@@ -116,8 +119,10 @@ A module service holds the tables of its module and the rules on them. The class
 | Inbox | `EventsModuleService.processWebhookOnce` | Suppliers and payout providers may send a webhook twice; each one is recorded and processed once |
 | Decorator | `ConsentGuardSink` | Keeps an event from every sink whose purpose the person did not accept |
 | Workflow with compensation | `workflows/hooks/complete-cart.ts` | The order's outbox row is written inside Medusa's cart completion, and removed if the completion fails |
-| Idempotent service + job | Routing, status sync, returns, payouts, renewals | Each step is safe to repeat and a job repeats what is not finished, so a crash or an outage at a supplier or a bank needs no rollback across systems |
+| Idempotent service + job | Routing, status sync, returns, payouts, renewals | Each step is safe to repeat and a job repeats what is not finished, from a list written with the order, so a crash or an outage at a supplier or a bank needs no rollback across systems |
 | Backend for frontend | `StoreApi` | The browser never holds a key or a session token, and the backend is not on the public internet except for webhooks and the admin |
+| Port + fakes | `Prompter`, `Runner` in `@modulerjs/cli` | The same deployment asks a person or reads variables, and its tests need neither a terminal nor Docker |
+| Allow-list decorator | `catalogOnly` | Medusa has one switch to cache all its queries, customers and rights included; this keeps the catalog and refuses the rest, even what Medusa adds later |
 | Composition root | `runtime.ts`, `StoreConfig` | Single entry point for brand identity, adapter choices and `STORE_…` variables; validated at boot, fails fast |
 
 ## Structure
@@ -127,13 +132,14 @@ moduler/
   .github/workflows/       CI: lint, types, tests, brand check, audit, docs, release
   .changeset/              pending version bumps and changelogs
   packages/
-    config/                @moduler/config: StoreConfig, its variables and event schemas (Zod), ports for suppliers, emails, marketing and events, status map
-    medusa-plugin/         @moduler/medusa-plugin
+    config/                @modulerjs/config: StoreConfig, its variables and event schemas (Zod), the definition of an integration, ports for suppliers, emails, marketing, events, trackers and payments, status map
+    languages/             @modulerjs/languages: texts of the interface, emails and admin, one folder per language
+    medusa-plugin/         @modulerjs/medusa-plugin
       src/
         config/            the Medusa configuration of a store, from its config
         modules/           one folder per module above: tables, rules, migrations
         services/          one folder per area: what the routes, jobs and subscribers call
-        adapters/          SMTP, Dittofeed, Meta, webhooks, PayPal and Stripe payouts, manual supplier
+        adapters/          webhooks, order emails, PayPal and Stripe payouts, manual supplier
         providers/         fulfillment and notification providers of Medusa
         workflows/hooks/   steps added to Medusa workflows
         jobs/              routing, status, rate, catalog and opt-out sync, event dispatch, lifecycle, prices, commissions, payouts, renewals, margins, retention
@@ -144,22 +150,26 @@ moduler/
         integrations.ts    picks the email, marketing and event adapters
         runtime.ts         builds the services from the store config
       integration-tests/   the plugin in a Medusa application, over HTTP
-    storefront-kit/        @moduler/storefront-kit
+    storefront-kit/        @modulerjs/storefront-kit
       src/
         data/              backend client, catalog, and StoreApi, the handler of /api/store
         client/            store and cart context, forms
         checkout/          checkout, payment renderers
-        components/        unstyled components, with Storybook
+        components/        unstyled components
         orders/            order status, withdrawal and review pages
         account/           account, sign-in, one-click buy, subscriptions
         affiliate/         affiliate links and portal
         consent/           banner and ConsentManager
-        tracking/          track(), the Tracker port, Umami, Meta Pixel
+        tracking/          track(), TrackingScripts, events to the backend
         pages/, mdx/       MDX pages and the components they may use
         seo/               sitemap, robots, canonical URLs, structured data
-        i18n/              neutral default texts
-    payment-paypal/        @moduler/payment-paypal, PayPal payment provider for Medusa
-    supplier-testkit/      @moduler/supplier-testkit, contract tests and sandbox supplier adapter
+    integration-*/         @modulerjs/integration-<family>-<name>, one per outside service
+      src/
+        index.ts           definition: settings, secrets, consent, addresses
+        server.ts          adapters for the backend
+        browser.ts         trackers or payment component for the storefront
+    cli/                   @modulerjs/cli, the command `moduler`: setup, deploy, update, backup, restore
+    supplier-testkit/      @modulerjs/supplier-testkit, contract tests and sandbox supplier adapter
   scripts/                 brand check, local registry
   docs/
     README.md
@@ -169,10 +179,12 @@ moduler/
     images/                rendered diagrams
 
 moduler-web-template/      the starter, in its own repository, copied to open a store
-  store/                   what makes the store: config, catalog, MDX pages, texts
+  store/                   what makes the store: config, integrations, MDX pages, texts
+  demo/                    sample catalog and its pictures
+  local/                   private catalogs and scripts, ignored by Git
   apps/
-    backend/               Medusa app: plugin, suppliers, integrations, seed
-    storefront/            Next.js app: default theme, tokens, pages, trackers
+    backend/               Medusa app: plugin, suppliers, integrations, scripts to configure and import
+    storefront/            Next.js app: default theme, tokens, pages, trackers, payment components
   e2e/                     test purchase, accessibility and performance budgets
   infra/                   settings passed to the apps, Caddy, Postgres, backup and uptime checks
   compose.yaml             one stack per store
@@ -184,10 +196,14 @@ moduler-web-template/      the starter, in its own repository, copied to open a 
 An arrow reads "depends on".
 
 ```
-store apps -> storefront-kit -> config
-           -> medusa-plugin  -> config, payment-paypal
-           -> supplier, email, marketing and analytics adapters -> config
+store apps -> storefront-kit -> config, languages
+           -> medusa-plugin  -> config, languages, integration-payment-paypal
+           -> integration-*  -> config
+integration-email-smtp, integration-marketing-dittofeed -> languages
+integration-email-dittofeed -> integration-marketing-dittofeed
+languages        -> config
 supplier-testkit -> config
+cli              -> nothing: a server installs it alone
 ```
 
-The ports are in `@moduler/config`, so that an adapter does not depend on the plugin. Only `Tracker` is in `@moduler/storefront-kit`, because it runs in the browser.
+The ports are in `@modulerjs/config`, and those of the browser in its entry `browser`, so that an integration depends on neither the plugin nor the kit. The plugin uses PayPal's client for the payouts of affiliates.

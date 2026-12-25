@@ -1,5 +1,5 @@
 import { model } from "@medusajs/framework/utils";
-import { CONSENT_PURPOSES } from "@moduler/config";
+import { CONSENT_PURPOSES } from "@modulerjs/config";
 
 /** A consent choice for one purpose. Rows are only added, as proof of each choice. */
 export const ConsentRecord = model

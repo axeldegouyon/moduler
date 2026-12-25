@@ -1,4 +1,4 @@
-import type { DeliveryResult, EventName, OutboundEvent } from "@moduler/config";
+import type { DeliveryResult, EventName, OutboundEvent } from "@modulerjs/config";
 import type EventsModuleService from "../../modules/events/service";
 import type { DeliveryRecord } from "../../modules/events/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
@@ -45,10 +45,7 @@ export class EventDispatcher {
       if (deliveries.length < BATCH) break;
     }
     for (const [sink, events] of lost) {
-      await this.alerts.raise({
-        title: "Events were not delivered",
-        description: `${events.length} to ${sink} failed for 24 hours, the first is ${events[0]}`,
-      });
+      await this.alerts.raise("eventsLost", { sink, count: events.length, first: events[0] });
     }
     return attempted;
   }
@@ -85,10 +82,7 @@ export class EventDispatcher {
       lost.set(delivery.sink, [...(lost.get(delivery.sink) ?? []), name]);
     }
     if (outcome.disabledEndpointId) {
-      await this.alerts.raise({
-        title: "A webhook endpoint was disabled",
-        description: `Endpoint ${outcome.disabledEndpointId} failed too many times in a row`,
-      });
+      await this.alerts.raise("webhookDisabled", { id: outcome.disabledEndpointId });
     }
   }
 }

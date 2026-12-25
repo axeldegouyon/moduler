@@ -1,5 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { FULFILMENT_STAGES } from "@moduler/config";
+import { FULFILMENT_STAGES } from "@modulerjs/config";
 import { z } from "zod";
 import { actorId, parseInput, shortText } from "../../../../../../lib/http";
 import { getRuntime } from "../../../../../../runtime";

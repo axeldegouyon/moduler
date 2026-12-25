@@ -19,29 +19,59 @@ jobs:
       pages: write
       id-token: write
 
-  release:
+  plan:
     needs: check
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: npm
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      # No cache here: a release only uses what the registry serves.
+      - run: npm ci --ignore-scripts
+      - id: select
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+
+  version:
+    if: needs.plan.outputs.mode == 'version'
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
-      # Proves to npm that this repository built the packages, without a long-lived token.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc }
+      # No cache here: a release only uses what the registry serves.
+      - run: npm ci --ignore-scripts
+      - uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          script: npm run release:version
+
+  publish:
+    if: needs.plan.outputs.mode == 'publish'
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # npm accepts only this workflow and this environment, which asks for an approval.
+    environment: npm
+    permissions:
+      # The Git tags and the GitHub releases.
+      contents: write
+      # Proves to npm which repository and workflow publish: there is no npm token.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
+        with: { node-version-file: .nvmrc }
       # No cache here: a release only uses what the registry serves.
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
-      - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+      - uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
-          version: npx changeset version
-          publish: npm run release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          script: npm run release

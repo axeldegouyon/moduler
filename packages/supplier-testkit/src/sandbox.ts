@@ -10,7 +10,7 @@ import {
   type SupplierGateway,
   type SupplierOrderRequest,
   type SupplierOrderSnapshot,
-} from "@moduler/config";
+} from "@modulerjs/config";
 import type { SignedCallback } from "./contract.js";
 
 export const SANDBOX_SIGNATURE_HEADER = "x-sandbox-signature";

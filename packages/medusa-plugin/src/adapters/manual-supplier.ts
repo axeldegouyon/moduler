@@ -7,7 +7,7 @@ import {
   SupplierError,
   type SupplierGateway,
   type SupplierOrderSnapshot,
-} from "@moduler/config";
+} from "@modulerjs/config";
 
 /**
  * Supplier without an API: every order goes to the operator's queue. Its rates come from
