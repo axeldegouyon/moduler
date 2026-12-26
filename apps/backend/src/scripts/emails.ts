@@ -1,6 +1,6 @@
 import type { ExecArgs } from "@medusajs/framework/types";
 import { setupIntegrations } from "@modulerjs/medusa-plugin/integrations";
-import config from "@store/settings";
+import { getRuntime } from "@modulerjs/medusa-plugin/runtime";
 import { integrations } from "../integrations";
 
 /**
@@ -12,6 +12,7 @@ import { integrations } from "../integrations";
  * @throws If a tool is not set up or refuses a request.
  */
 export default async function emails({ container }: ExecArgs): Promise<void> {
+  const { config } = await getRuntime(container);
   const { created, toStart } = await setupIntegrations(config, integrations);
   const logger = container.resolve("logger");
   logger.info(`Emails created: ${created.join(", ") || "none"}`);

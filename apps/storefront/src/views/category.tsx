@@ -29,7 +29,7 @@ export async function CategoryView(props: { handle: string; locale: string; page
   return (
     <>
       <JsonLd
-        data={breadcrumbsData(store.config, locale, [
+        data={breadcrumbsData(store.base, locale, [
           { name: t("common.home"), path: "/" },
           ...trail,
         ])}

@@ -14,7 +14,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { handle, page } = await props.params;
   const category = await store.catalog.getCategory(handle, locale);
   if (!category) return {};
-  return pageMetadata(store.config, {
+  return pageMetadata(await store.readConfig(), {
     locale,
     path: `/categories/${handle}/page/${page}`,
     title: `${category.name} (${page})`,

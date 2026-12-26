@@ -36,9 +36,10 @@ export function BuyArea() {
 }
 
 /** What convinces below the buy area; each block can be removed or moved. */
-export function ProductStory({ locale }: { locale: string }) {
+export async function ProductStory({ locale }: { locale: string }) {
   const { t } = textsOf(locale);
-  const days = store.config.returns.windowDays;
+  const { returns } = await store.readConfig();
+  const days = returns.windowDays;
   return (
     <>
       <Benefits

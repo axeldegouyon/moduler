@@ -15,7 +15,7 @@ export default async function ShopLayout(props: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale, t } = await loadPage(props);
-  const { identity, flags } = store.config;
+  const { identity, flags } = await store.readConfig();
   const categories = (await store.catalog.listCategories(locale)).filter(
     (category) => !category.parent,
   );

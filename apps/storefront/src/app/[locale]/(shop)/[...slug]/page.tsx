@@ -26,15 +26,22 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { locale, page } = await loadContent(props);
   if (!page) return {};
   const { title, description, slug } = page;
-  const locales = store.config.locales.filter((other) => store.pages.find(other, slug));
-  return pageMetadata(store.config, { locale, path: `/${slug}`, title, description, locales });
+  const locales = store.base.locales.filter((other) => store.pages.find(other, slug));
+  return pageMetadata(await store.readConfig(), {
+    locale,
+    path: `/${slug}`,
+    title,
+    description,
+    locales,
+  });
 }
 
 /** A page of the store's content: legal pages, guides and any other. */
 export default async function ContentPage(props: Props) {
   const { locale, t, page } = await loadContent(props);
   if (!page) notFound();
-  const { catalog, config } = store;
+  const { catalog } = store;
+  const config = await store.readConfig();
   const category = page.category ? await catalog.getCategory(page.category, locale) : null;
   const products = await Promise.all(
     page.products.map((handle) => catalog.getProduct(handle, locale)),

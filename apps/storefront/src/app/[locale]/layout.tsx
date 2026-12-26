@@ -15,10 +15,13 @@ import { trackers } from "@/lib/trackers";
 import "@/theme/tokens.css";
 import "@/theme/theme.css";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(storeUrl(store.config)),
-  title: { default: store.config.identity.name, template: `%s – ${store.config.identity.name}` },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = (await store.readConfig()).identity;
+  return {
+    metadataBase: new URL(storeUrl(store.base)),
+    title: { default: name, template: `%s – ${name}` },
+  };
+}
 export const viewport: Viewport = { themeColor: "#ffffff" };
 
 /** Pages are built at their first visit, because the backend does not run during the build. */
@@ -37,7 +40,7 @@ export default async function RootLayout(props: {
           {t("nav.skip")}
         </a>
         <StoreProvider
-          config={store.publicConfig}
+          config={await store.readPublicConfig()}
           locale={locale}
           messages={messages}
           policyVersion={store.pages.policyVersion(locale)}

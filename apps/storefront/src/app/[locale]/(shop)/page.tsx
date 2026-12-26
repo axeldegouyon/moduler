@@ -9,7 +9,7 @@ type Props = PageProps<"/[locale]">;
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const { locale, t } = await loadPage(props);
-  return pageMetadata(store.config, {
+  return pageMetadata(await store.readConfig(), {
     locale,
     path: "/",
     title: t("home.title"),
