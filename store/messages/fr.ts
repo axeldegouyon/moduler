@@ -12,10 +12,15 @@ export const fr: ThemeMessages = {
   "home.guides": "Guides",
   "home.capture": "Recevez notre guide d’entretien par e-mail en rejoignant notre liste",
 
+  "blog.title": "Blog",
+  "blog.description": "Des idées, des conseils et des nouvelles de la boutique.",
+  "blog.more": "À lire aussi",
+
   "nav.main": "Principale",
   "nav.skip": "Aller au contenu",
   "nav.menu": "Menu",
   "nav.account": "Compte",
+  "nav.blog": "Blog",
   "footer.pages": "Informations",
   "footer.help": "Aide",
   "footer.order": "Où est ma commande ?",

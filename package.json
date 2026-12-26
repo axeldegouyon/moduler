@@ -24,6 +24,7 @@
     "configure": "npm run configure -w backend",
     "import": "npm run import -w backend --",
     "demo": "npm run demo -w backend",
+    "operator": "npm run operator -w backend",
     "emails": "npm run emails -w backend",
     "dev": "concurrently --kill-others --names backend,storefront \"npm run dev -w backend\" \"npm run dev -w storefront\"",
     "build": "npm run build -w backend -w storefront",

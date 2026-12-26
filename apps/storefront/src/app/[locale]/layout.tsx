@@ -11,9 +11,9 @@ import type { ReactNode } from "react";
 import { loadPage } from "@/lib/pages";
 import { paymentRenderers } from "@/lib/payments";
 import { store } from "@/lib/storefront";
+import { theme } from "@/lib/theme";
 import { trackers } from "@/lib/trackers";
-import "@/theme/tokens.css";
-import "@/theme/theme.css";
+import "@/theme.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { name } = (await store.readConfig()).identity;
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: name, template: `%s – ${name}` },
   };
 }
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor: theme.color };
 
 /** Pages are built at their first visit, because the backend does not run during the build. */
 export const generateStaticParams = () => [];
@@ -43,12 +43,12 @@ export default async function RootLayout(props: {
           config={await store.readPublicConfig()}
           locale={locale}
           messages={messages}
-          policyVersion={store.pages.policyVersion(locale)}
+          policyVersion={await store.pages.policyVersion(locale)}
           paymentRenderers={paymentRenderers}
         >
           {props.children}
           <CartDrawer />
-          <ConsentBanner policyPath="/cookies" />
+          <ConsentBanner policyPath={await store.pages.pathOf(locale, "cookies")} />
           <TrackingScripts trackers={trackers} />
         </StoreProvider>
       </body>

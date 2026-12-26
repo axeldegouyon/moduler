@@ -13,10 +13,15 @@ export const es: ThemeMessages = {
   "home.capture":
     "Recibe nuestra guía de cuidados por correo electrónico al unirte a nuestra lista",
 
+  "blog.title": "Blog",
+  "blog.description": "Ideas, consejos y novedades de la tienda.",
+  "blog.more": "Más artículos",
+
   "nav.main": "Principal",
   "nav.skip": "Ir al contenido",
   "nav.menu": "Menú",
   "nav.account": "Cuenta",
+  "nav.blog": "Blog",
 
   "footer.pages": "Información",
   "footer.help": "Ayuda",

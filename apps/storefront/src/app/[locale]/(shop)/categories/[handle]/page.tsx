@@ -1,28 +1,27 @@
-import { pageMetadata } from "@modulerjs/storefront-kit/server";
-import type { Metadata } from "next";
-import { loadPage } from "@/lib/pages";
+import { categoryView, JsonLd } from "@modulerjs/storefront-kit/server";
+import { notFound } from "next/navigation";
+import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
-import { CategoryView } from "@/views/category";
+import { theme } from "@/lib/theme";
 
 type Props = PageProps<"/[locale]/categories/[handle]">;
 
 /** Built at the first visit, then kept and refreshed. */
 export const generateStaticParams = () => [];
 
-export async function generateMetadata(props: Props): Promise<Metadata> {
-  const { locale } = await loadPage(props);
-  const category = await store.catalog.getCategory((await props.params).handle, locale);
-  if (!category) return {};
-  return pageMetadata(await store.readConfig(), {
-    locale,
-    path: `/categories/${category.handle}`,
-    title: category.name,
-    description: category.description,
-  });
-}
+const load = async (props: Props) =>
+  categoryView(store, await loadContext(props), (await props.params).handle);
+export const generateMetadata = viewMetadata(load);
 
-/** The first page of a category. */
+/** The first page of a category, in the layout that the theme chooses for it. */
 export default async function CategoryPage(props: Props) {
-  const { locale } = await loadPage(props);
-  return <CategoryView handle={(await props.params).handle} locale={locale} page={1} />;
+  const view = await load(props);
+  if (!view) notFound();
+  const Category = theme.categoryLayout(view.props.category);
+  return (
+    <>
+      <JsonLd data={view.data} />
+      <Category {...view.props} />
+    </>
+  );
 }

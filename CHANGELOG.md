@@ -5,3 +5,6 @@ A store copies this template once: later versions do not reach it. `version` in 
 ## 1.0.0
 
 - First version.
+- The design comes from `@modulerjs/theme/default`. `apps/storefront/src/lib/theme.ts` and `src/theme.css` choose the theme; the page files only load the data and give it to the theme.
+- `/blog` lists the articles, and the pages written in the admin show next to those of `store/content`.
+- `npm run operator` creates an owner of the store. `medusa user` creates an account without a role, which cannot open the admin.
