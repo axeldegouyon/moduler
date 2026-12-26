@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
 import type { SettingValues } from "@modulerjs/config";
-import { getRuntime } from "@modulerjs/medusa-plugin/runtime";
-import { importCatalogFile } from "@modulerjs/medusa-plugin/services/store/import";
+import { getRuntime } from "@modulerjs/core/runtime";
+import { importCatalogFile } from "@modulerjs/core/services/store/import";
 import { root } from "../env";
 
 /** Settings that show more of the store than the defaults do. An operator can change them. */

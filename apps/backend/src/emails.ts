@@ -1,4 +1,4 @@
-import type { EmailOptions } from "@modulerjs/medusa-plugin/services/emails/email-composer";
+import type { EmailOptions } from "@modulerjs/core/services/emails/email-composer";
 import { emailLayout } from "@modulerjs/theme/default/email";
 
 /**

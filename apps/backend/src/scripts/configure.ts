@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
 import type { SettingValues } from "@modulerjs/config";
-import { setupStore } from "@modulerjs/medusa-plugin/services/store/setup";
+import { setupStore } from "@modulerjs/core/services/store/setup";
 
 /**
  * Prepare the database: the settings it does not have yet, then what the store config says, such

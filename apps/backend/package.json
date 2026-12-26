@@ -24,7 +24,7 @@
     "@medusajs/ui": "4.3.11",
     "@medusajs/utils": "2.25.4",
     "@modulerjs/config": "1.0.0",
-    "@modulerjs/medusa-plugin": "1.0.0",
+    "@modulerjs/core": "1.0.0",
     "@modulerjs/module-analytics-meta": "1.0.0",
     "@modulerjs/module-analytics-sandbox": "1.0.0",
     "@modulerjs/module-email-sandbox": "1.0.0",
