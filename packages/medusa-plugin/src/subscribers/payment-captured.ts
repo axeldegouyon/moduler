@@ -6,7 +6,7 @@ export default async function onPaymentCaptured({
   event,
   container,
 }: SubscriberArgs<{ id: string }>) {
-  const { orders, lifecycle } = getRuntime(container);
+  const { orders, lifecycle } = await getRuntime(container);
   const orderId = await orders.findIdByPayment(event.data.id);
   if (orderId) await lifecycle.captureAndRoute(orderId);
 }

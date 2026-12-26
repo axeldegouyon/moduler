@@ -13,10 +13,9 @@ const schema = z.strictObject({
 
 /** List the single-use codes issued. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const coupons = await getRuntime(req.scope).affiliates.listIssuedCoupons(
-    {},
-    { order: { created_at: "DESC" }, take: 200 },
-  );
+  const coupons = await (
+    await getRuntime(req.scope)
+  ).affiliates.listIssuedCoupons({}, { order: { created_at: "DESC" }, take: 200 });
   const promotions = coupons.length
     ? await req.scope
         .resolve(Modules.PROMOTION)
@@ -31,11 +30,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
 /** Issue a single-use code to one email. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { template_code, email, reason, days } = parseInput(schema, req.body);
-  const code = await getRuntime(req.scope).coupons.issueSingleUse(
-    template_code,
-    email,
-    reason,
-    days,
-  );
+  const code = await (
+    await getRuntime(req.scope)
+  ).coupons.issueSingleUse(template_code, email, reason, days);
   res.status(201).json({ code });
 }

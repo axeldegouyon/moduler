@@ -11,7 +11,7 @@ const schema = z.object({
 /** List the published reviews of a product, those with photos first. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { limit, offset } = parseInput(schema, req.query);
-  const { reviews, config } = getRuntime(req.scope);
+  const { reviews, config } = await getRuntime(req.scope);
   if (!config.flags.reviews) {
     res.json({ reviews: [], count: 0, average: null });
     return;

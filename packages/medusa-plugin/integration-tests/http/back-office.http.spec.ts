@@ -20,13 +20,13 @@ medusaIntegrationTestRunner({
   env: TEST_ENV,
   testSuite: ({ api, getContainer }) => {
     let shopper: Shopper;
-    let runtime: ReturnType<typeof getRuntime>;
+    let runtime: Awaited<ReturnType<typeof getRuntime>>;
     let userId: string;
     let config: Awaited<ReturnType<typeof adminHeaders>>["config"];
     beforeEach(async () => {
       const { publishableKey } = await seedStore(getContainer(), catalog);
       shopper = new Shopper(api, publishableKey);
-      runtime = getRuntime(getContainer());
+      runtime = await getRuntime(getContainer());
       ({ userId, config } = await adminHeaders(getContainer()));
     });
     afterEach(() => jest.restoreAllMocks());
@@ -40,6 +40,8 @@ medusaIntegrationTestRunner({
       const pages = [
         "supplier-orders?queue=true",
         "supplier",
+        "suppliers",
+        "settings",
         `products/${product}`,
         `products/${product}/subscription`,
         "reviews",

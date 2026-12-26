@@ -27,7 +27,7 @@ interface Dependencies {
   events: Pick<EventsModuleService, "processWebhookOnce">;
   emails: Pick<Emails, "send">;
   links: SignedLinks;
-  config: Pick<StoreConfig, "identity" | "flags" | "links" | "security">;
+  config: Pick<StoreConfig, "identity" | "links" | "security">;
 }
 
 /** Signs customers and affiliates in with a link sent by email, so there is no password to steal. */
@@ -89,9 +89,12 @@ export class SignIn {
     return session;
   }
 
-  /** @param email An email. @returns The affiliate allowed to sign in with it. */
+  /**
+   * @param email An email.
+   * @returns The affiliate allowed to sign in with it, also once the store turned affiliates off:
+   *   they still say how to pay them what they earned.
+   */
   private async findAffiliate(email: string) {
-    if (!this.deps.config.flags.affiliates) return undefined;
     const [affiliate] = await this.deps.affiliates.listAffiliates({
       contact_email: email,
       status: ["ACTIVE", "PAUSED"],

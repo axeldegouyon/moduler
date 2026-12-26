@@ -22,7 +22,7 @@ export async function importCatalog(
   catalog: unknown,
   folder: string = process.cwd(),
 ): Promise<ImportReport> {
-  const { config, storefrontCache } = getRuntime(container);
+  const { config, storefrontCache } = await getRuntime(container);
   const targets = await setupStore(container);
   const report = await new CatalogImport(
     container,

@@ -15,7 +15,7 @@ import {
 } from "./buy-area.js";
 import { Faq, FaqItem } from "./content.js";
 import { BundleContent, SafetyInfo } from "./product-details.js";
-import { Reviews } from "./reviews.js";
+import { Reviews } from "../reviews/reviews.js";
 
 /** Show a buy area with a fake store API. */
 async function open(answers = {}, overrides = {}, shown = product) {
@@ -132,7 +132,7 @@ describe("the buy area", () => {
   });
 
   it("offers no subscription when the store has none", async () => {
-    await open({}, { flags: { subscriptions: false } });
+    await open({}, { settings: { "flags.subscriptions": false } });
     expect(screen.queryByText(/Subscribe/)).toBeNull();
   });
 

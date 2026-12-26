@@ -37,10 +37,14 @@ export class Stack {
   /**
    * Update the database, then start or update everything.
    *
+   * @param settings The first settings of a new store, by their name. Those that the database
+   *   has already stay as they are.
    * @throws {CommandError} If a part does not start or does not answer.
    */
-  async start(): Promise<void> {
-    await this.#compose(["up", "--detach", "--remove-orphans"]);
+  async start(settings?: Readonly<Record<string, string>>): Promise<void> {
+    await this.#compose(["up", "--detach", "--remove-orphans"], {
+      ...(settings && { env: { SETUP_SETTINGS: JSON.stringify(settings) } }),
+    });
     const deadline = Date.now() + this.patience;
     while (!(await this.#isHealthy())) {
       if (Date.now() > deadline) throw new CommandError("The store does not answer.");

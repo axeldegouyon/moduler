@@ -23,6 +23,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
   const rows = fromCsv
     ? parseInput(z.array(row).min(1).max(5000), readCsv(body.csv, Object.keys(row.shape)))
     : body.rows;
-  await getRuntime(req.scope).reporting.importAdSpend(rows, fromCsv ? "csv" : "manual");
+  await (await getRuntime(req.scope)).reporting.importAdSpend(rows, fromCsv ? "csv" : "manual");
   res.json({ rows: rows.length });
 }

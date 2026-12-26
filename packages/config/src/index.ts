@@ -1,7 +1,9 @@
 export * from "./money.js";
 export * from "./events.js";
 export * from "./store-config.js";
+export * from "./settings.js";
 export { type EnvironmentVariable } from "./environment.js";
+export { describeFields, type FieldType, type SchemaField } from "./schema.js";
 export * from "./emails.js";
 export * from "./definitions.js";
 export * from "./integrations.js";

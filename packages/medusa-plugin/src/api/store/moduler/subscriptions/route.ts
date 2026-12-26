@@ -4,6 +4,6 @@ import { getRuntime } from "../../../../runtime";
 
 /** List the subscriptions of the signed-in customer. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { subscriptions } = getRuntime(req.scope);
+  const { subscriptions } = await getRuntime(req.scope);
   res.json({ subscriptions: await subscriptions.list(actorId(req), localeOf(req)) });
 }

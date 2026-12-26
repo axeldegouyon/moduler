@@ -1,162 +1,44 @@
 import { z } from "zod";
 import type { ActiveIntegration, IntegrationDefinition, IntegrationFamily } from "./definitions.js";
-import { applyVariables, type EnvironmentVariable, listVariables } from "./environment.js";
-import { CONSENT_PURPOSES, type ConsentPurpose } from "./events.js";
+import { type EnvironmentVariable, listVariables, readVariables } from "./environment.js";
 import { countryCodeSchema, currencyCodeSchema, localeSchema } from "./money.js";
 
 const text = z.string().trim().min(1);
-const amount = z.number().nonnegative();
 const days = z.number().int().positive();
-const hours = z.number().positive();
 
-/** Name of an environment variable; the config never holds the secret itself. */
-export const secretName = z
-  .string()
-  .regex(/^[A-Z][A-Z0-9_]*$/, "must be the name of an environment variable, not its value");
-
-const identitySchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]+$/, "must be a lower-case slug"),
-  name: text,
-  domain: z
-    .string()
-    .regex(/^(localhost(:\d+)?|([a-z0-9-]+\.)+[a-z]{2,})$/, "must be a host name without protocol"),
-  supportEmail: z.email(),
-  legalEntity: z.strictObject({
-    name: text,
-    address: text,
-    country: countryCodeSchema,
-    registrationNumber: text.optional(),
-    vatNumber: text.optional(),
-  }),
-});
+const idSchema = z.string().regex(/^[a-z0-9-]+$/, "must be a lower-case slug");
 
 const regionSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]+$/, "must be a lower-case slug"),
+  id: idSchema,
   name: text,
   currency: currencyCodeSchema,
   countries: z.array(countryCodeSchema).min(1),
   defaultLocale: localeSchema,
   /** Standard VAT rate per country, in percent. */
   vatRates: z.record(countryCodeSchema, z.number().min(0).max(100)),
-  /** Only when this region differs from `payments.providers`. */
-  paymentProviders: z.array(text).min(1).optional(),
 });
 
 /** The fields of `payments`, next to the settings of each payment integration. */
 const paymentsFields = {
   /** How customers pay, in the order they see. "system" places orders without money. */
-  providers: z.array(text).min(1).optional(),
+  providers: z.array(text).min(1).default(["system"]),
+  /** The regions that are not paid like the others: the list of each one, by its id. */
+  regionProviders: z.record(idSchema, z.array(text).min(1)).default({}),
+  /** What pays the affiliates. Without any, an operator does. */
+  payoutProviders: z.array(z.enum(["PAYPAL", "STRIPE"])).default([]),
   stripe: z
     .strictObject({
       publishableKey: z.string().regex(/^pk_(test|live)_/, "must be a Stripe publishable key"),
-      secretKeyEnv: secretName.default("STRIPE_API_KEY"),
-      webhookSecretEnv: secretName.default("STRIPE_WEBHOOK_SECRET"),
       paymentMethodConfiguration: text.optional(),
     })
     .optional(),
-  /** Cart value above which the buy-now-pay-later method is offered. */
-  payLaterMinimum: amount.optional(),
 };
-
-const shippingPriceSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("pass_through") }),
-  z.strictObject({
-    type: z.literal("markup"),
-    percent: z.number().nonnegative().default(0),
-    fixed: amount.default(0),
-  }),
-  z.strictObject({ type: z.literal("flat"), amount }),
-]);
-
-const shippingSchema = z.strictObject({
-  price: shippingPriceSchema,
-  /** Cart total from which shipping is free, per currency. */
-  freeOver: z.record(currencyCodeSchema, amount).default({}),
-  packagingAllowanceG: z.number().int().nonnegative().default(0),
-  rateChangeAlertPercent: z.number().positive().default(10),
-});
-
-const returnsSchema = z
-  .strictObject({
-    windowDays: z.number().int().min(14, "EU law sets a 14-day minimum").default(14),
-  })
-  .prefault({});
-
-/** How long the links of the emails work. */
-const linksSchema = z
-  .strictObject({
-    orderStatusDays: days.default(90),
-    cartDays: days.default(14),
-    reviewDays: days.default(30),
-    subscriptionDays: days.default(30),
-    privacyRequestDays: days.default(2),
-    signInMinutes: z.number().int().min(5).max(1440).default(30),
-  })
-  .prefault({});
-
-const affiliatesSchema = z
-  .strictObject({
-    defaultCommissionRate: z.number().min(0).max(1).default(0.1),
-    attributionWindowDays: days.default(30),
-    payouts: z
-      .strictObject({
-        providers: z.array(z.enum(["PAYPAL", "STRIPE"])).default([]),
-        schedule: z.enum(["weekly", "monthly"]).default("monthly"),
-        minimumAmount: amount.default(50),
-        automatic: z.boolean().default(false),
-      })
-      .prefault({}),
-  })
-  .prefault({});
-
-const lifecycleSchema = z
-  .strictObject({
-    abandonedCartHours: z.tuple([hours, hours, hours]).default([1, 24, 72]),
-    lostCartDays: days.default(7),
-    browseAbandonedHours: hours.default(24),
-    /** Days before the same product can be recalled to the same visitor. */
-    browseRepeatDays: days.default(14),
-    reviewRequestDays: days.default(14),
-    repurchaseDays: days.default(30),
-    inactivityDays: days.default(30),
-    inactivityOfferDays: days.default(7),
-    suppressAfterDays: days.default(90),
-    couponTemplates: z
-      .strictObject({ cartAbandoned: text.optional(), customerInactive: text.optional() })
-      .prefault({}),
-    couponValidDays: days.default(7),
-    /** Days before a visitor who closed the email form sees it again. */
-    emailFormRepeatDays: days.default(30),
-  })
-  .prefault({});
-
-const subscriptionsSchema = z
-  .strictObject({
-    discountPercent: z.number().min(0).max(100).default(0),
-    noticeDays: days.default(3),
-    /** Days a renewal waits when a product is missing. */
-    postponeDays: days.default(7),
-    retry: z.strictObject({ attempts: days.default(3), overDays: days.default(7) }).prefault({}),
-    mandateVersion: text.default("1"),
-  })
-  .prefault({});
-
-const economicsSchema = z
-  .strictObject({
-    paymentFeePercent: z.number().nonnegative().default(1.5),
-    paymentFeeFixed: amount.default(0.25),
-    returnAllowancePercent: z.number().min(0).max(100).default(5),
-    targetProfitPerOrder: amount.default(0),
-    breakEvenRoasAlert: z.number().positive().default(2.5),
-    marginFloorPercent: z.number().min(0).max(100).default(20),
-  })
-  .prefault({});
 
 /** The fields of `email`, next to the settings of each email integration. */
 const emailFields = {
   /** Who sends the emails: "none" or the name of an integration. */
   adapterKey: text.default("none"),
-  /** The address emails come from; the support address by default. */
+  /** The address emails come from; the support address of the store by default. */
   fromAddress: z.email().optional(),
 };
 
@@ -169,42 +51,6 @@ const analyticsFields = {
   /** What measures the visits and the campaigns: the names of integrations. */
   adapterKeys: z.array(text).default([]),
 };
-
-/** How long personal data is kept. */
-const retentionSchema = z
-  .strictObject({
-    emailDays: days.default(30),
-    eventDays: days.default(30),
-    webhookDays: days.default(30),
-    /** After the invitation expires. */
-    reviewInviteDays: days.default(30),
-    /** After the code expires. */
-    couponDays: days.default(90),
-    attributionDays: days.default(90),
-    /** Carts that never became an order. */
-    abandonedCartDays: days.default(90),
-    privacyRequestDays: days.default(1095),
-    /** Proofs of consent. */
-    consentDays: days.default(1825),
-    orders: z
-      .strictObject({
-        /** Deletes the orders whose period has ended, every night. It cannot be undone. */
-        automatic: z.boolean().default(false),
-        /** Full years after the last change of an order. The law of the country sets the minimum. */
-        years: z.number().int().min(1).max(50).default(10),
-      })
-      .prefault({}),
-  })
-  .prefault({});
-
-const flagsSchema = z
-  .strictObject({
-    reviews: z.boolean().default(true),
-    affiliates: z.boolean().default(false),
-    subscriptions: z.boolean().default(false),
-    oneClickBuy: z.boolean().default(false),
-  })
-  .prefault({});
 
 const securitySchema = z
   .strictObject({
@@ -230,161 +76,137 @@ const cacheSchema = z
 
 /** Any integration a store can list. */
 type AnyIntegration = IntegrationDefinition;
+type Env = Readonly<Record<string, string | undefined>>;
+type Path = readonly (string | number)[];
+type Report = (path: Path, message: string) => void;
+
+/** What the store's config file holds: the choices that go with its code. */
+const fileSchema = z.strictObject({
+  /** Names the store in the tools that several stores share. It never changes. */
+  id: idSchema,
+  defaultLocale: localeSchema,
+  locales: z.array(localeSchema).min(1),
+  defaultRegion: text,
+  regions: z.array(regionSchema).min(1),
+  security: securitySchema,
+  cache: cacheSchema,
+});
 
 /**
- * Build the schema of everything that makes one store different from another, without any
- * secret.
+ * Build the schema of what the environment says: the outside services in use, and their
+ * accounts. None of it is a secret.
  *
- * @param integrations The integrations the store lists, whose settings the config may hold.
+ * @param integrations The integrations the store lists.
  * @returns The schema.
  */
-function configSchema(integrations: readonly AnyIntegration[]) {
-  // The type of the settings is checked where the config is written: see `StoreConfigInput`.
+function servicesSchema(integrations: readonly AnyIntegration[]) {
   const settings = (family: IntegrationFamily) =>
     Object.fromEntries(
       integrations
         .filter((integration) => integration.family === family)
         .map((integration) => [integration.name, integration.settings.optional()]),
     ) as Record<never, never>;
-  return z
-    .strictObject({
-      identity: identitySchema,
-      defaultRegion: text,
-      defaultLocale: localeSchema,
-      locales: z.array(localeSchema).min(1),
-      regions: z.array(regionSchema).min(1),
-      payments: z.strictObject({ ...paymentsFields, ...settings("payments") }),
-      supplier: z.strictObject({
-        adapterKey: text,
-        name: text,
-        shipFromCountry: countryCodeSchema,
-        /** What the adapter needs to know, such as an account number. Never a secret. */
-        settings: z.record(z.string(), z.unknown()).default({}),
-        credentialsEnv: z.array(secretName).default([]),
-        /** Failed calls before an order waits for an operator. */
-        handoffAttempts: z.number().int().positive().default(3),
-        /** Hours after which an order that waits raises an alert. */
-        alertAfterHours: hours.default(12),
-      }),
-      shipping: shippingSchema,
-      returns: returnsSchema,
-      links: linksSchema,
-      promotions: z
-        .strictObject({ secondCode: z.enum(["replace", "refuse"]).default("replace") })
-        .prefault({}),
-      affiliates: affiliatesSchema,
-      lifecycle: lifecycleSchema,
-      subscriptions: subscriptionsSchema,
-      economics: economicsSchema,
-      email: z.strictObject({ ...emailFields, ...settings("email") }).prefault({}),
-      marketing: z.strictObject({ ...marketingFields, ...settings("marketing") }).prefault({}),
-      analytics: z.strictObject({ ...analyticsFields, ...settings("analytics") }).prefault({}),
-      consent: z
-        .strictObject({
-          /** Days before the visitor's choice of trackers is asked again. */
-          validDays: days.default(182),
-          /** What visitors are asked for, besides what the integrations of the store need. */
-          purposes: z.array(z.enum(CONSENT_PURPOSES)).default([]),
-        })
-        .prefault({}),
-      retention: retentionSchema,
-      flags: flagsSchema,
-      security: securitySchema,
-      cache: cacheSchema,
-    })
-    .superRefine((config, ctx) => {
-      const report = (path: (string | number)[], message: string) =>
-        ctx.addIssue({ code: "custom", path, message });
-
-      if (!config.regions.some((region) => region.id === config.defaultRegion)) {
-        report(["defaultRegion"], "must be the id of one of the regions");
-      }
-      if (!config.locales.includes(config.defaultLocale)) {
-        report(["defaultLocale"], "must be one of the locales");
-      }
-
-      const seen = new Set<string>();
-      config.regions.forEach((region, index) => {
-        if (!config.locales.includes(region.defaultLocale)) {
-          report(["regions", index, "defaultLocale"], "must be one of the locales");
-        }
-        for (const country of region.countries) {
-          if (seen.has(country)) {
-            report(["regions", index, "countries"], `${country} already belongs to another region`);
-          }
-          seen.add(country);
-          if (region.vatRates[country] === undefined) {
-            report(["regions", index, "vatRates", country], "is required");
-          }
-        }
-        const providers = region.paymentProviders ?? config.payments.providers;
-        if (!providers) report(["payments", "providers"], "is required");
-        if (providers?.includes("stripe") && !config.payments.stripe) {
-          report(["payments", "stripe"], `is required by region ${region.id}`);
-        }
-      });
-
-      const [first, second, third] = config.lifecycle.abandonedCartHours;
-      if (!(first < second && second < third)) {
-        report(["lifecycle", "abandonedCartHours"], "must increase from one step to the next");
-      }
-      activate(config, integrations, report);
-      // The events tell what was already sent, so they must outlive every delay counted from them.
-      const { lostCartDays, browseAbandonedHours, browseRepeatDays } = config.lifecycle;
-      const eventDays = Math.max(lostCartDays, browseAbandonedHours / 24, browseRepeatDays) + 3;
-      if (config.retention.eventDays < eventDays) {
-        report(
-          ["retention", "eventDays"],
-          `must be at least ${eventDays} with these lifecycle delays`,
-        );
-      }
-      if (config.retention.abandonedCartDays < lostCartDays + 3) {
-        report(["retention", "abandonedCartDays"], "must be longer than lifecycle.lostCartDays");
-      }
-      if (config.affiliates.payouts.providers.includes("STRIPE") && !config.payments.stripe) {
-        report(["payments", "stripe"], "is required to pay affiliates with STRIPE");
-      }
-      if (config.flags.oneClickBuy && !config.payments.stripe) {
-        report(["payments", "stripe"], "is required when flags.oneClickBuy is on");
-      }
-      if (config.flags.subscriptions && !config.payments.stripe) {
-        report(["payments", "stripe"], "is required when flags.subscriptions is on");
-      }
-    });
+  return z.strictObject({
+    /** The host name customers type, without a protocol. */
+    domain: z
+      .string()
+      .regex(
+        /^(localhost(:\d+)?|([a-z0-9-]+\.)+[a-z]{2,})$/,
+        "must be a host name without protocol",
+      )
+      .default("localhost:3000"),
+    payments: z.strictObject({ ...paymentsFields, ...settings("payments") }).prefault({}),
+    email: z.strictObject({ ...emailFields, ...settings("email") }).prefault({}),
+    marketing: z.strictObject({ ...marketingFields, ...settings("marketing") }).prefault({}),
+    analytics: z.strictObject({ ...analyticsFields, ...settings("analytics") }).prefault({}),
+  });
 }
 
-type ConfigSchema = ReturnType<typeof configSchema>;
-type ParsedConfig = z.output<ConfigSchema>;
+type StoreFile = z.output<typeof fileSchema>;
+type Services = z.output<ReturnType<typeof servicesSchema>>;
+
+/** What a store developer writes in the config file. */
+export type StoreConfigInput = z.input<typeof fileSchema>;
 
 /** The payment providers that come with Moduler, and the start of Medusa's own ids. */
 const BUILT_IN_PAYMENT = /^(system|stripe|pp_.+)$/;
 
+/** @param file A config file. @param report Called with each value that does not go with the others. */
+function checkFile(file: StoreFile, report: Report): void {
+  if (!file.regions.some((region) => region.id === file.defaultRegion)) {
+    report(["defaultRegion"], "must be the id of one of the regions");
+  }
+  if (!file.locales.includes(file.defaultLocale)) {
+    report(["defaultLocale"], "must be one of the locales");
+  }
+  const seen = new Set<string>();
+  file.regions.forEach((region, index) => {
+    if (!file.locales.includes(region.defaultLocale)) {
+      report(["regions", index, "defaultLocale"], "must be one of the locales");
+    }
+    for (const country of region.countries) {
+      if (seen.has(country)) {
+        report(["regions", index, "countries"], `${country} already belongs to another region`);
+      }
+      seen.add(country);
+      if (region.vatRates[country] === undefined) {
+        report(["regions", index, "vatRates", country], "is required");
+      }
+    }
+  });
+}
+
 /**
- * Find the integrations a config uses, with their settings.
+ * Check how a store is paid.
  *
- * @param config The config, once parsed.
+ * @param payments The payment services.
+ * @param file The config file.
+ * @param report Called with each problem and the key it is about.
+ */
+function checkPayments(payments: Services["payments"], file: StoreFile, report: Report): void {
+  const { providers, regionProviders, payoutProviders, stripe } = payments;
+  const ids = new Set(file.regions.map(({ id }) => id));
+  for (const id of Object.keys(regionProviders)) {
+    if (!ids.has(id)) report(["payments", "regionProviders"], `no region has the id ${id}`);
+  }
+  if (stripe) return;
+  if ([providers, ...Object.values(regionProviders)].some((list) => list.includes("stripe"))) {
+    report(["payments", "stripe", "publishableKey"], "is required to be paid with Stripe");
+  }
+  if (payoutProviders.includes("STRIPE")) {
+    report(["payments", "stripe", "publishableKey"], "is required to pay affiliates with Stripe");
+  }
+}
+
+/**
+ * Find the integrations a store uses, with their settings.
+ *
+ * @param services What the environment says.
+ * @param file The config file.
  * @param integrations The integrations the store lists.
  * @param report Called with each problem and the key it is about.
  * @returns The integrations in use.
  */
 function activate(
-  config: ParsedConfig,
+  services: Services,
+  file: StoreFile,
   integrations: readonly AnyIntegration[],
-  report: (path: (string | number)[], message: string) => void,
+  report: Report,
 ): ActiveIntegration[] {
   const settingsAt = ({ family, name }: AnyIntegration) =>
-    (config[family] as Readonly<Record<string, unknown>>)[name];
-  const countries = config.regions.flatMap((region) => region.countries);
+    (services[family] as Readonly<Record<string, unknown>>)[name];
+  const { payments, email, marketing, analytics } = services;
+  const countries = file.regions.flatMap((region) => region.countries);
   const wanted: Record<IntegrationFamily, { key: string; names: readonly string[] }> = {
-    email: { key: "adapterKey", names: [config.email.adapterKey] },
-    marketing: { key: "adapterKey", names: [config.marketing.adapterKey] },
-    analytics: { key: "adapterKeys", names: config.analytics.adapterKeys },
+    email: { key: "adapterKey", names: [email.adapterKey] },
+    marketing: { key: "adapterKey", names: [marketing.adapterKey] },
+    analytics: { key: "adapterKeys", names: analytics.adapterKeys },
     payments: {
       key: "providers",
       names: [
-        ...(config.payments.providers ?? []),
-        ...config.regions.flatMap((region) => region.paymentProviders ?? []),
-        ...(config.affiliates.payouts.providers.includes("PAYPAL") ? ["paypal"] : []),
+        ...payments.providers,
+        ...Object.values(payments.regionProviders).flat(),
+        ...(payments.payoutProviders.includes("PAYPAL") ? ["paypal"] : []),
         ...integrations
           .filter((one) => one.family === "payments" && settingsAt(one))
           .map((one) => one.name),
@@ -425,42 +247,25 @@ function activate(
   });
 }
 
-/** A complete config: every default is applied, and each region knows how it is paid. */
-export type StoreConfig = Omit<ParsedConfig, "regions"> & {
-  regions: (Omit<ParsedConfig["regions"][number], "paymentProviders"> & {
-    paymentProviders: string[];
-  })[];
-  /** The integrations the store uses, with everything the apps need to know about them. */
-  integrations: readonly ActiveIntegration[];
-};
-
-type BaseInput = z.input<ConfigSchema>;
-
-/** The settings a config may hold for the integrations of a family. */
-type SettingsInput<
-  Integrations extends readonly AnyIntegration[],
-  Family extends IntegrationFamily,
-> = {
-  [One in Extract<Integrations[number], { family: Family }> as One["name"]]?: z.input<
-    One["settings"]
-  >;
-};
-
-/** What a store developer writes, with the settings of the integrations they list. */
-export type StoreConfigInput<Integrations extends readonly AnyIntegration[] = []> = Omit<
-  BaseInput,
-  IntegrationFamily
-> & {
-  payments: BaseInput["payments"] & SettingsInput<Integrations, "payments">;
-} & {
-  [Family in Exclude<IntegrationFamily, "payments">]?: BaseInput[Family] &
-    SettingsInput<Integrations, Family>;
-};
+/**
+ * What is known of a store before its database is read: its config file, and what its
+ * environment says. `withSettings` adds the rest.
+ */
+export type BaseConfig = Omit<StoreFile, "id" | "regions"> &
+  Omit<Services, "domain"> & {
+    identity: { id: string; domain: string };
+    regions: (StoreFile["regions"][number] & {
+      /** How the customers of the region pay. */
+      paymentProviders: string[];
+    })[];
+    /** The integrations the store uses, with everything the apps need to know about them. */
+    integrations: readonly ActiveIntegration[];
+  };
 
 /** Raised at boot when the store config or its secrets are incomplete. */
 export class StoreConfigError extends Error {
   /**
-   * @param problems One line per invalid key, each starting with the key's path.
+   * @param problems One line per invalid key, each starting with the key's path or its variable.
    */
   constructor(readonly problems: readonly string[]) {
     super(`Invalid store config:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
@@ -468,58 +273,76 @@ export class StoreConfigError extends Error {
   }
 }
 
-/** Start of the name of every variable that sets a value of the store config. */
+/** Start of the name of every variable that describes the store's services. */
 const VARIABLE_PREFIX = "STORE";
 
 /**
- * List the environment variables that set a value of the store config, such as
- * `STORE_IDENTITY_NAME` for `identity.name`.
+ * List the environment variables that describe the store's services, such as
+ * `STORE_EMAIL_SMTP_HOST` for `email.smtp.host`.
  *
  * @param integrations The integrations the store lists.
- * @returns The variables, in the order of the config.
+ * @returns The variables, in the order of the schema.
  */
 export function storeVariables(
   integrations: readonly AnyIntegration[] = [],
 ): EnvironmentVariable[] {
-  return listVariables(configSchema(integrations), VARIABLE_PREFIX);
+  return listVariables(servicesSchema(integrations), VARIABLE_PREFIX);
 }
 
 /**
- * Validate a store config and apply the defaults. A `STORE_…` environment variable wins over
- * the value written in the config, so that one image can serve several stores.
+ * Put together the config file of a store and its environment, and check them.
  *
- * @param input The config written by the store developer.
- * @param integrations The integrations the store can use; the config names those it does use.
+ * @param input The config file. It goes with the code, and says nothing about the server.
+ * @param integrations The integrations the store can use; the environment names those in use.
  * @param env The environment, `process.env` by default.
- * @returns The complete config.
- * @throws {StoreConfigError} If a key is missing or invalid; the message names each key, and
- *   the variable that set it.
+ * @returns The config, with every default.
+ * @throws {StoreConfigError} If something is missing or invalid; the message names each key of
+ *   the file and each variable.
  */
-export function defineStoreConfig<const Integrations extends readonly AnyIntegration[] = []>(
-  input: NoInfer<StoreConfigInput<Integrations>>,
-  integrations: Integrations = [] as unknown as Integrations,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): StoreConfig {
-  const { value, used } = applyVariables(input, storeVariables(integrations), env);
-  const result = configSchema(integrations).safeParse(value);
-  if (!result.success) {
-    throw new StoreConfigError(
-      result.error.issues.map((issue) => {
-        const path = issue.path.join(".");
-        const source = [...used].find(([key]) => path === key || path.startsWith(`${key}.`))?.[1];
-        return `${path || "config"}: ${issue.message}${source ? ` (from ${source})` : ""}`;
-      }),
-    );
+export function defineStoreConfig(
+  input: StoreConfigInput,
+  integrations: readonly AnyIntegration[] = [],
+  env: Env = process.env,
+): BaseConfig {
+  const problems: string[] = [];
+  const report: Report = (path, message) => {
+    problems.push(`${path.join(".") || "config"}: ${message}`);
+  };
+  const file = fileSchema.safeParse(input);
+  if (file.success) checkFile(file.data, report);
+  else for (const { path, message } of file.error.issues) report(path as Path, message);
+
+  const variables = storeVariables(integrations);
+  const nameOf = new Map(variables.map(({ path, name }) => [path.join("."), name]));
+  const reportVariable: Report = (path, message) => {
+    // A problem inside a list or an object is about the variable that holds all of it.
+    for (let length = path.length; length > 0; length--) {
+      const name = nameOf.get(path.slice(0, length).join("."));
+      if (name) return void problems.push(`${name}: ${message}`);
+    }
+    report(path, message);
+  };
+  const services = servicesSchema(integrations).safeParse(readVariables(variables, env));
+  if (!services.success) {
+    for (const { path, message } of services.error.issues) reportVariable(path as Path, message);
   }
-  const { regions, ...config } = result.data;
+  if (!file.success || !services.success) throw new StoreConfigError(problems);
+
+  checkPayments(services.data.payments, file.data, reportVariable);
+  const active = activate(services.data, file.data, integrations, reportVariable);
+  if (problems.length > 0) throw new StoreConfigError(problems);
+  const { id, regions, ...rest } = file.data;
+  const { domain, ...used } = services.data;
+  const { providers, regionProviders } = used.payments;
   return {
-    ...config,
+    ...rest,
+    ...used,
+    identity: { id, domain },
     regions: regions.map((region) => ({
       ...region,
-      paymentProviders: region.paymentProviders ?? config.payments.providers!,
+      paymentProviders: regionProviders[region.id] ?? providers,
     })),
-    // Its problems were reported by the schema.
-    integrations: activate(result.data, integrations, () => undefined),
+    integrations: active,
   };
 }
 
@@ -529,7 +352,7 @@ export function defineStoreConfig<const Integrations extends readonly AnyIntegra
  * @param config The store config.
  * @returns The address, without a final slash; HTTPS everywhere but on the developer's machine.
  */
-export function storeUrl(config: { identity: Pick<StoreConfig["identity"], "domain"> }): string {
+export function storeUrl(config: { identity: { domain: string } }): string {
   const { domain } = config.identity;
   return `${domain.startsWith("localhost") ? "http" : "https"}://${domain}`;
 }
@@ -546,60 +369,36 @@ export function paymentProviderId(name: string): string {
 }
 
 /**
- * List what a store has to ask its visitors. Nothing is asked when nothing needs it.
+ * List the secrets the backend needs, by the name of their variable. Those of the supplier are
+ * not here, because the admin chooses the supplier.
  *
  * @param config The store config.
- * @returns The purposes, in the order they are shown.
- */
-export function consentPurposes(
-  config: Pick<StoreConfig, "integrations" | "flags" | "consent">,
-): ConsentPurpose[] {
-  const { integrations, flags, consent } = config;
-  const needed = new Set<ConsentPurpose>([
-    ...consent.purposes,
-    ...integrations.flatMap(({ purposes }) => purposes),
-    // Browsing that starts a campaign, and the partner who sent the visitor.
-    ...(integrations.some(({ family }) => family === "marketing") || flags.affiliates
-      ? (["MARKETING"] as const)
-      : []),
-  ]);
-  return CONSENT_PURPOSES.filter((purpose) => needed.has(purpose));
-}
-
-/**
- * List the environment variables the backend needs for a config.
- *
- * @param config The validated store config.
  * @returns The variable names, without duplicates.
  */
-export function requiredSecrets(config: StoreConfig): string[] {
-  const { payments, supplier, affiliates, integrations } = config;
+export function requiredSecrets(config: BaseConfig): string[] {
+  const { payments, integrations } = config;
   const names = [
     "DATABASE_URL",
     "JWT_SECRET",
     "COOKIE_SECRET",
     "MODULER_SIGNING_SECRET",
     "MODULER_ENCRYPTION_KEY",
-    ...supplier.credentialsEnv,
     ...integrations.flatMap(({ secrets }) => secrets),
   ];
-  if (payments.stripe) names.push(payments.stripe.secretKeyEnv, payments.stripe.webhookSecretEnv);
-  if (affiliates.payouts.providers.includes("PAYPAL")) names.push("PAYPAL_PAYOUTS_WEBHOOK_ID");
-  if (affiliates.payouts.providers.includes("STRIPE")) names.push("STRIPE_CONNECT_WEBHOOK_SECRET");
+  if (payments.stripe) names.push("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET");
+  if (payments.payoutProviders.includes("PAYPAL")) names.push("PAYPAL_PAYOUTS_WEBHOOK_ID");
+  if (payments.payoutProviders.includes("STRIPE")) names.push("STRIPE_CONNECT_WEBHOOK_SECRET");
   return [...new Set(names)];
 }
 
 /**
- * Check that every secret a config needs is set.
+ * Check that every secret a store needs is set.
  *
- * @param config The validated store config.
+ * @param config The store config.
  * @param env The environment to read, usually `process.env`.
  * @throws {StoreConfigError} If a variable is missing or empty; the message names it.
  */
-export function assertSecrets(
-  config: StoreConfig,
-  env: Readonly<Record<string, string | undefined>>,
-): void {
+export function assertSecrets(config: BaseConfig, env: Env): void {
   const missing = requiredSecrets(config).filter((name) => !env[name]?.trim());
   if (missing.length > 0) {
     throw new StoreConfigError(missing.map((name) => `${name}: environment variable is not set`));

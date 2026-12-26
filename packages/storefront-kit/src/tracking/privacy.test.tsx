@@ -7,11 +7,11 @@ import { parseCookies } from "../data/cookies.js";
 import { fakeStoreApi, type Overrides, product, Store } from "../testing/fixtures.js";
 
 const EVERYTHING: Overrides = {
-  flags: { affiliates: true },
-  analytics: {
-    adapterKeys: ["stats", "ads"],
-    stats: { site: "7", replays: true },
-    ads: { account: "42" },
+  env: {
+    STORE_ANALYTICS_ADAPTER_KEYS: "stats,ads",
+    STORE_ANALYTICS_STATS_SITE: "7",
+    STORE_ANALYTICS_STATS_REPLAYS: "true",
+    STORE_ANALYTICS_ADS_ACCOUNT: "42",
   },
 };
 
@@ -166,8 +166,8 @@ describe("after a choice", () => {
 describe("a store that asks less", () => {
   it("shows no banner when nothing needs consent", async () => {
     await visit(undefined, {
-      flags: {},
-      analytics: { adapterKeys: ["stats"], stats: { site: "7" } },
+      settings: { "flags.affiliates": false },
+      env: { STORE_ANALYTICS_ADAPTER_KEYS: "stats", STORE_ANALYTICS_STATS_SITE: "7" },
     });
     expect(counter.start).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("region", { name: "Your privacy" })).toBeNull();
@@ -175,7 +175,7 @@ describe("a store that asks less", () => {
   });
 
   it("asks one question when there is one purpose, and records only that one", async () => {
-    await visit(undefined, { flags: { affiliates: true } });
+    await visit(undefined, {});
     expect(screen.queryByRole("button", { name: "Choose" })).toBeNull();
     await click("Accept");
     expect(parseChoice(cookies().get(CONSENT_COOKIE))).toMatchObject({

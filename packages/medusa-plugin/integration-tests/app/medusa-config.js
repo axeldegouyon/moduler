@@ -17,10 +17,22 @@ globalThis.sandbox ??= new SandboxSupplierAdapter({
   now: () => globalThis.sandboxClock.now,
 });
 
+globalThis.secondSandbox ??= new SandboxSupplierAdapter({
+  callbackSecret: "second-callback-secret",
+  catalog: [
+    { supplierSku: "2-MUG", unitCost: { amount: 5, currencyCode: "eur" }, stock: 7 },
+    { supplierSku: "2-BOWL", unitCost: { amount: 7, currencyCode: "eur" }, stock: 8 },
+  ],
+  now: () => globalThis.sandboxClock.now,
+});
+
 module.exports = defineConfig(
   modulerMedusaConfig({
     config: require("./store.config"),
-    supplierAdapters: { sandbox: () => globalThis.sandbox },
+    supplierConnectors: {
+      sandbox: { create: () => globalThis.sandbox },
+      second: { secrets: ["SECOND_SUPPLIER_KEY"], create: () => globalThis.secondSandbox },
+    },
     integrations: {
       payments: {
         stripe: () => ({ resolve: require.resolve("./fake-stripe") }),

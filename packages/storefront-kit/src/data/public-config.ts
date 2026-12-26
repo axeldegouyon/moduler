@@ -1,4 +1,4 @@
-import { consentPurposes, type StoreConfig, storeUrl } from "@modulerjs/config";
+import { consentPurposes, type StorefrontConfig, storeUrl } from "@modulerjs/config";
 import type { TrackingPurpose } from "@modulerjs/config/browser";
 
 /** The part of the store config the browser may read. */
@@ -44,7 +44,7 @@ export interface PublicConfig {
  * @param config The store config.
  * @returns The public part, listed key by key so that nothing else ever leaks.
  */
-export function toPublicConfig(config: StoreConfig): PublicConfig {
+export function toPublicConfig(config: StorefrontConfig): PublicConfig {
   const { identity, payments, flags, subscriptions } = config;
   return {
     storeName: identity.name,
@@ -91,7 +91,7 @@ export function toPublicConfig(config: StoreConfig): PublicConfig {
 const nameOf = (purpose: string) => purpose.toLowerCase() as TrackingPurpose;
 
 /** @param config The store config. @param family A family. @returns What its scripts receive. */
-function browserPartsOf({ integrations }: StoreConfig, family: "analytics" | "payments") {
+function browserPartsOf({ integrations }: StorefrontConfig, family: "analytics" | "payments") {
   return integrations.flatMap(({ family: own, name, browserSettings }) =>
     own === family && browserSettings ? [{ name, settings: browserSettings }] : [],
   );
@@ -104,7 +104,7 @@ function browserPartsOf({ integrations }: StoreConfig, family: "analytics" | "pa
  * @returns The purposes: marketing whenever visitors are asked for it, because campaigns and
  *   webhooks use the events, and analytics only when a tool receives them.
  */
-export function serverPurposesOf(config: StoreConfig): TrackingPurpose[] {
+export function serverPurposesOf(config: StorefrontConfig): TrackingPurpose[] {
   const isMeasured = config.integrations.some(
     ({ receivesEvents, purposes }) => receivesEvents && purposes.includes("ANALYTICS"),
   );

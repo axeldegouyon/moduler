@@ -15,7 +15,7 @@ const schema = z.object({
 /** List commissions, by month and status, as JSON or CSV. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { status, month, format } = parseInput(schema, req.query);
-  const rows = await getRuntime(req.scope).affiliateDesk.commissions({ status, month });
+  const rows = await (await getRuntime(req.scope)).affiliateDesk.commissions({ status, month });
   if (format === "json") res.json({ commissions: rows });
   else sendCsv(res, `commissions-${month ?? "all"}.csv`, rows);
 }

@@ -1,13 +1,16 @@
 import type { InputConfigWithArrayModules } from "@medusajs/framework/types";
 import {
-  type AdapterContext,
   assertSecrets,
   type IntegrationAdapters,
+  type PaymentContext,
   type PaymentProviderModule,
+  type StoreConfig,
   storeUrl,
 } from "@modulerjs/config";
 import { createMailer } from "../integrations";
 import { chooseAdapter } from "../lib/adapters";
+import { SETTINGS_MODULE } from "../modules/settings";
+import { SUPPLY_MODULE } from "../modules/supply";
 import { JsonLogger, type LoggedError } from "../lib/logger";
 import { type ModulerPluginOptions, PLUGIN_NAME } from "../runtime";
 
@@ -28,7 +31,7 @@ export interface ModulerMedusaOptions extends ModulerPluginOptions {
  * @throws {StoreConfigError} If a secret the config needs is not set; the message names it.
  */
 export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigWithArrayModules {
-  const { config, supplierAdapters, integrations, env = process.env } = options;
+  const { config, supplierConnectors, integrations, env = process.env } = options;
   const { onError } = options;
   // An image is built without any secret; the app that starts from it needs them all.
   const isBuild = process.argv.slice(2).includes("build");
@@ -38,7 +41,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
   const redisUrl = env.REDIS_URL;
   const logger = new JsonLogger(env.LOG_LEVEL, undefined, onError);
   if (!isBuild && env.NODE_ENV === "production" && config.email.adapterKey === "none") {
-    logger.warn('No email is sent: email.adapterKey is "none"');
+    logger.warn("No email is sent: STORE_EMAIL_ADAPTER_KEY names no service");
   }
 
   return {
@@ -59,7 +62,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
     },
     // The admin is served by the backend itself, whatever its address.
     admin: { disable: env.DISABLE_ADMIN === "true", backendUrl: "/" },
-    plugins: [{ resolve: PLUGIN_NAME, options: { config, supplierAdapters, integrations } }],
+    plugins: [{ resolve: PLUGIN_NAME, options: { config, supplierConnectors, integrations } }],
     modules: [
       {
         resolve: "@medusajs/medusa/auth",
@@ -71,13 +74,12 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
       },
       {
         resolve: "@medusajs/medusa/fulfillment",
-        dependencies: ["supply"],
+        dependencies: [SUPPLY_MODULE, SETTINGS_MODULE],
         options: {
           providers: [
             {
               resolve: `${PLUGIN_NAME}/providers/supplier-fulfillment`,
               id: "supplier",
-              options: { config },
             },
           ],
         },
@@ -94,6 +96,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
       },
       {
         resolve: "@medusajs/medusa/notification",
+        dependencies: [SETTINGS_MODULE],
         options: { providers: notificationProviders(options, env) },
       },
       { resolve: "@medusajs/medusa/translation" },
@@ -112,7 +115,7 @@ export function modulerMedusaConfig(options: ModulerMedusaOptions): InputConfigW
  * @returns The providers. The id of each one is its name in the config.
  * @throws {Error} If the config uses an integration that is not installed.
  */
-function paymentProviders(context: AdapterContext, adapters: IntegrationAdapters = {}): Provider[] {
+function paymentProviders(context: PaymentContext, adapters: IntegrationAdapters = {}): Provider[] {
   const installed = { stripe: stripeProvider, ...adapters.payments };
   const { payments, integrations } = context.config;
   const names = [
@@ -126,13 +129,13 @@ function paymentProviders(context: AdapterContext, adapters: IntegrationAdapters
 }
 
 /** @param context The store config and its secrets. @returns Medusa's provider for Stripe. */
-function stripeProvider({ config, env }: AdapterContext): PaymentProviderModule {
+function stripeProvider({ config, env }: PaymentContext): PaymentProviderModule {
   const stripe = config.payments.stripe!;
   return {
     resolve: "@medusajs/medusa/payment-stripe",
     options: {
-      apiKey: env[stripe.secretKeyEnv],
-      webhookSecret: env[stripe.webhookSecretEnv],
+      apiKey: env.STRIPE_API_KEY,
+      webhookSecret: env.STRIPE_WEBHOOK_SECRET,
       automaticPaymentMethods: true,
       capture: true,
       paymentMethodConfiguration: stripe.paymentMethodConfiguration,
@@ -195,7 +198,9 @@ function notificationProviders(
       id: "mailer",
       options: {
         channels: ["email"],
-        createMailer: () => createMailer({ config, env }, integrations),
+        config,
+        createMailer: (current: StoreConfig) =>
+          createMailer({ config: current, env }, integrations)!,
       },
     },
   ];

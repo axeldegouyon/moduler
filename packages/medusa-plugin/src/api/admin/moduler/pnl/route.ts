@@ -19,7 +19,7 @@ const schema = z
 /** Give the profit and loss of each day, as JSON or CSV. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { from, to, format } = parseInput(schema, req.query);
-  const days = await getRuntime(req.scope).economics.listDays(from, to);
+  const days = await (await getRuntime(req.scope)).economics.listDays(from, to);
   if (format === "json") {
     res.json({ days });
     return;

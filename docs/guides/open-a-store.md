@@ -13,8 +13,8 @@ npm ci
 npm run setup      # writes .env, with random secrets
 npm run services   # starts PostgreSQL in Docker
 npm run migrate
-npm run configure  # regions, shipping, languages, public key
-npm run demo       # sample products, only in an empty store
+npm run configure  # settings, supplier, regions, languages, public key
+npm run demo       # sample products and settings, only in an empty store
 npm run dev
 ```
 
@@ -32,7 +32,9 @@ npx -w backend medusa user --email you@example.com --password "at least 12 chara
 
 | What | Where |
 |---|---|
-| Name, domain, legal entity, regions, languages, delays, options | `store/store.config.ts` |
+| Name, company, shipping prices, returns, delays, features | The admin, **Store settings** |
+| Regions with their currency and VAT, languages | `store/store.config.ts` |
+| Domain, payments, emails and the other services | `.env`, explained in `.env.example` |
 | Products, categories, bundles, prices, safety information | The admin, or a [catalog file](#import-a-catalog) |
 | Pages, including the seven legal pages in every language | `store/content/<language>/*.mdx` |
 | Texts of the home, menus and product page | `store/messages/<language>.ts`. See [Languages](languages.md) |
@@ -40,9 +42,9 @@ npx -w backend medusa user --email you@example.com --password "at least 12 chara
 | Pictures | `apps/storefront/public/images/` |
 | Page layouts | `apps/storefront/src/app/` |
 
-Every setting of `store/store.config.ts` can also come from an environment variable: see [Change the settings](settings.md).
+[Change the settings](settings.md) says where each setting is, and why.
 
-The backend and the storefront refuse to start when a setting or a secret is missing, and name it. The storefront's build fails when a legal page is missing in a language or a page is wrong.
+The backend and the storefront refuse to start when the config file is wrong or a secret is missing, and name it. The storefront's build fails when a legal page is missing in a language or a page is wrong.
 
 Have the legal texts checked by counsel: those of the starter are samples.
 
@@ -62,19 +64,21 @@ docker compose run --rm migrate medusa exec ./src/scripts/import.js local/catalo
 
 ### Sell by subscription
 
-1. Turn subscriptions on with `flags.subscriptions` in `store/store.config.ts`, or `STORE_FLAGS_SUBSCRIPTIONS=true`. They need Stripe, which saves the customer's card.
-2. On the page of a product in the admin, open **Subscription**, tick **Offer this product by subscription** and give its intervals in days, such as `14, 30, 45`. Each product has its own, and each interval must be longer than the notice before a charge (`subscriptions.noticeDays`, 3 days by default).
+1. In the admin, under **Store settings**, turn **Subscriptions** on. They need [Stripe](#3-take-real-payments), which saves the customer's card.
+2. On the page of a product in the admin, open **Subscription**, tick **Offer this product by subscription** and give its intervals in days, such as `14, 30, 45`. Each product has its own, and each interval must be longer than the notice before a charge, 3 days by default.
 
 In a catalog file, the same list is `"subscriptionIntervalsDays": [14, 30, 45]`. A product without it is sold once only, and an import replaces what was chosen in the admin.
 
 **When you remove an interval**, or stop the subscriptions to a product, the customers who have it receive one more delivery, then their subscription ends. The email before that delivery tells them. They can keep the subscription by choosing an interval that the product still has.
 
+**When you turn subscriptions off**, every subscriber gets this last delivery and its email. To stop all payments at once instead, cancel the subscriptions in the admin first.
+
 The terms of sale of the starter have a sample section about subscriptions: have it checked, or remove it when you sell none.
 
 ## 3. Take real payments
 
-1. In `store/store.config.ts`, fill in `payments.stripe`, `payments.paypal` or both, and list them in `paymentProviders` of each region in place of `system`. The variables `STORE_PAYMENTS_…` do the same.
-2. Set their secrets in `.env`. The names are in `.env.example`.
+1. In `.env`, set `STORE_PAYMENTS_PROVIDERS` to `stripe`, `paypal` or both, in place of `system`, and fill in their accounts: `STORE_PAYMENTS_STRIPE_…`, `STORE_PAYMENTS_PAYPAL_…`. A region can have its own list, with `STORE_PAYMENTS_REGION_PROVIDERS`.
+2. Set their secrets next to them. The names are in `.env.example`.
 3. Create the webhooks at the providers. They reach the admin's address:
 
 | Provider | Address | Events |
@@ -88,8 +92,8 @@ The terms of sale of the starter have a sample section about subscriptions: have
 
 ## 4. Connect the supplier
 
-The sandbox supplier is for development only. Write an adapter with the [supplier guide](supplier-adapter.md), or set `supplier.adapterKey` to `manual`: every order then waits in the admin for an operator to place it by hand.
+The sandbox supplier is for development only. Write a connector with the [supplier guide](supplier-adapter.md), or [place the orders by hand](supplier-adapter.md#place-orders-by-hand): every order then waits in the admin for an operator.
 
 ## 5. Go live
 
-Use `npm run deploy` and the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. To use other services than theirs, see [Connect another service](integrations.md). A store sends no email until `email.adapterKey` is set: customers get no confirmation and cannot sign in.
+Use `npm run deploy` and the [operations guide](operations.md) to put the store on a server, then the [emails](emails.md) and [analytics](analytics.md) guides. To use other services than theirs, see [Connect another service](integrations.md). A store sends no email until `STORE_EMAIL_ADAPTER_KEY` is set: customers get no confirmation and cannot sign in.

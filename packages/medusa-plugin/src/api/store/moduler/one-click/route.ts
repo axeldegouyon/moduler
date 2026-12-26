@@ -14,7 +14,7 @@ const schema = z.strictObject({
 /** Prepare the summary shown before the order button; nothing is charged. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { items } = parseInput(schema, req.body);
-  const { oneClick, config } = getRuntime(req.scope);
+  const { oneClick, config } = await getRuntime(req.scope);
   if (!config.flags.oneClickBuy) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This store has no one-click purchase");
   }

@@ -25,16 +25,15 @@ IMAGE_PREFIX=
 EXTERNAL_DATABASE_URL=
 RESTIC_REPOSITORY=
 SMTP_PASSWORD=
-# STORE_IDENTITY_NAME=
 # STORE_EMAIL_SMTP_PORT=
 # COMPOSE_PROJECT_NAME=
 `;
 const ANSWERS = {
-  STORE_IDENTITY_NAME: "Harbour Lane",
-  STORE_IDENTITY_SUPPORT_EMAIL: "help@example.com",
-  STORE_IDENTITY_LEGAL_ENTITY_NAME: "Harbour SAS",
-  STORE_IDENTITY_LEGAL_ENTITY_ADDRESS: "1 Rue Haute, Lyon",
-  STORE_IDENTITY_LEGAL_ENTITY_COUNTRY: "fr",
+  MODULER_STORE_NAME: "Harbour Lane",
+  MODULER_SUPPORT_EMAIL: "help@example.com",
+  MODULER_COMPANY_NAME: "Harbour SAS",
+  MODULER_COMPANY_ADDRESS: "1 Rue Haute, Lyon",
+  MODULER_COMPANY_COUNTRY: "fr",
   STORE_ADDRESS: "shop.example.com",
   MODULER_OPERATOR_EMAIL: "operator@example.com",
   MODULER_OPERATOR_PASSWORD: "a long password",
@@ -111,7 +110,15 @@ describe("setup", () => {
 describe("a new store", () => {
   it("writes the answers, starts, then creates the operator without keeping the password", async () => {
     await storeWith({ ...ANSWERS, MODULER_SAMPLE_PRODUCTS: "yes" }).create();
-    expect(env()).toContain("STORE_IDENTITY_NAME='Harbour Lane'");
+    expect(env()).not.toContain("Harbour");
+    const { options } = server.commands.find(({ line }) => line.includes(" up "))!;
+    expect(JSON.parse(options.env!.SETUP_SETTINGS!)).toEqual({
+      "identity.name": "Harbour Lane",
+      "identity.supportEmail": "help@example.com",
+      "identity.legalEntity.name": "Harbour SAS",
+      "identity.legalEntity.address": "1 Rue Haute, Lyon",
+      "identity.legalEntity.country": "fr",
+    });
     expect(env()).toContain("ADMIN_ADDRESS=admin.shop.example.com");
     expect(env()).toContain("STORE_PAYMENTS_PROVIDERS=system");
     expect(env()).toContain(`RELEASE=${OLD}`);
@@ -140,24 +147,24 @@ describe("a new store", () => {
       setup(root);
       writeFileSync(
         join(root, ".env"),
-        env().replace("# STORE_IDENTITY_NAME=", "STORE_IDENTITY_NAME=Old"),
+        env().replace("STORE_ADDRESS=store.localhost", "STORE_ADDRESS=old.example.com"),
       );
       server.volumes = "store_postgres\nstore_uploads\nstore_caddy\nstore_backup";
     });
 
-    it("keeps everything until the name of the old store is given", async () => {
+    it("keeps everything until the address of the old store is given", async () => {
       const before = env();
       await expect(storeWith(ANSWERS).create()).rejects.toThrow("MODULER_REPLACE_STORE");
       await expect(
         storeWith({ ...ANSWERS, MODULER_REPLACE_STORE: "Other" }).create(),
-      ).rejects.toThrow('The name is "Old"');
+      ).rejects.toThrow('The address is "old.example.com"');
       expect(server.that(" down ", "volume rm")).toEqual([]);
       expect(env()).toBe(before);
     });
 
     it("saves its settings and data first, then deletes its data but not its certificates", async () => {
       const before = env();
-      await storeWith({ ...ANSWERS, MODULER_REPLACE_STORE: "Old" }).create();
+      await storeWith({ ...ANSWERS, MODULER_REPLACE_STORE: "old.example.com" }).create();
       const [name] = backups();
       expect(readFileSync(join(root, ".store/backups", name!, "env"), "utf8")).toBe(before);
       expect(server.that("export", "volume rm", " up ")).toEqual([
@@ -173,14 +180,18 @@ describe("a new store", () => {
       const EXTERNAL_DATABASE_URL = "postgres://db.example.com/store";
       const line = `EXTERNAL_DATABASE_URL=${EXTERNAL_DATABASE_URL}`;
       writeFileSync(join(root, ".env"), env().replace("EXTERNAL_DATABASE_URL=", line));
-      const answers = { ...ANSWERS, EXTERNAL_DATABASE_URL, MODULER_REPLACE_STORE: "Old" };
+      const answers = {
+        ...ANSWERS,
+        EXTERNAL_DATABASE_URL,
+        MODULER_REPLACE_STORE: "old.example.com",
+      };
       await expect(storeWith(answers).create()).rejects.toThrow("give an empty one");
       expect(server.that("export", " down ", "volume rm")).toEqual([]);
     });
 
     it("stops when the backup fails", async () => {
       server.failing = ["docker compose run --rm -T backup export"];
-      const creation = storeWith({ ...ANSWERS, MODULER_REPLACE_STORE: "Old" }).create();
+      const creation = storeWith({ ...ANSWERS, MODULER_REPLACE_STORE: "old.example.com" }).create();
       await expect(creation).rejects.toThrow("export");
       expect(server.that(" down ", "volume rm")).toEqual([]);
     });
@@ -209,11 +220,16 @@ describe("a deployment", () => {
     await storeWith({ STORE_ADDRESS: "shop.example.com" }).deploy();
     expect(env()).toContain("STORE_ADDRESS=shop.example.com");
     expect(server.that("operator.js", "import")).toEqual([]);
+    expect(server.commands.some(({ options }) => options.env?.SETUP_SETTINGS)).toBe(false);
   });
 
-  it("creates the operator of an empty database", async () => {
+  it("fills an empty database with the first settings and the operator", async () => {
     setup(root);
+    await expect(storeWith().deploy()).rejects.toThrow("MODULER_STORE_NAME");
+    expect(server.that(" up ")).toEqual([]);
     await storeWith(ANSWERS).deploy();
+    const { options } = server.commands.find(({ line }) => line.includes(" up "))!;
+    expect(options.env!.SETUP_SETTINGS).toContain("Harbour Lane");
     expect(server.that("operator.js")).toHaveLength(1);
   });
 
@@ -301,7 +317,7 @@ describe("an update", () => {
 });
 
 describe("a restoration", () => {
-  it("asks for the name of a store that has data, and saves it first", async () => {
+  it("asks for the address of a store that has data, and saves it first", async () => {
     setup(root);
     await storeWith().backup();
     const [name] = backups() as [string];

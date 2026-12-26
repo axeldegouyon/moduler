@@ -7,7 +7,7 @@ import {
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { RateLimiter } from "../lib/rate-limit";
-import { getRuntime } from "../runtime";
+import { getBaseConfig } from "../runtime";
 
 const limiter = new RateLimiter();
 
@@ -24,7 +24,7 @@ const OPEN_ADMIN_PATHS =
  */
 function rateLimit(group: string, factor = 1) {
   return (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
-    const { requestsPerMinute } = getRuntime(req.scope).config.security;
+    const { requestsPerMinute } = getBaseConfig(req.scope).security;
     if (limiter.accept(`${group}:${req.ip}`, requestsPerMinute * factor)) return next();
     res.setHeader("retry-after", "60");
     res.status(429).json({ type: "too_many_requests", message: "Try again in a minute" });
@@ -53,7 +53,7 @@ function requireSecondFactor(
 /** Refuse short passwords to operators, the only accounts that have one. */
 function strongPassword(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction): void {
   const { password } = (req.body ?? {}) as { password?: unknown };
-  const { adminPasswordLength } = getRuntime(req.scope).config.security;
+  const { adminPasswordLength } = getBaseConfig(req.scope).security;
   if (typeof password === "string" && password.length >= adminPasswordLength) return next();
   next(
     new MedusaError(

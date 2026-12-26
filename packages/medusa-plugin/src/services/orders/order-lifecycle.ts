@@ -1,7 +1,7 @@
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import type { EventProperties } from "@modulerjs/config";
+import type { EventProperties, StoreConfig } from "@modulerjs/config";
 import { scrubText } from "../../lib/logger";
 import { runEach } from "../../lib/run-each";
 import { stableUuid } from "../../lib/subject";
@@ -16,6 +16,7 @@ import type { OrderRouting } from "../supply/order-routing";
 
 interface Dependencies {
   container: MedusaContainer;
+  flags: Pick<StoreConfig["flags"], "affiliates">;
   orders: OrderReader;
   events: Pick<EventPublisher, "publish">;
   affiliates: AffiliatesModuleService;
@@ -215,7 +216,8 @@ export class OrderLifecycle {
   }
 
   /**
-   * Credit the affiliate behind an order; a code wins over a link.
+   * Mark the coupon of an order as used, and credit the affiliate behind it; a code wins over a
+   * link. A store that turned affiliates off credits nothing new, and still pays what is due.
    *
    * @param order The order.
    * @param cartId The cart it comes from.
@@ -239,6 +241,7 @@ export class OrderLifecycle {
         );
       }
     }
+    if (!this.deps.flags.affiliates) return;
     const [code] = promotionIds.length
       ? await affiliates.listAffiliatePromotions(
           { promotion_id: promotionIds },

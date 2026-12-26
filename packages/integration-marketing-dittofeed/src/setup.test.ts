@@ -27,8 +27,6 @@ const settings = {
   url: "http://dittofeed:3000",
   workspaceId: "ws",
   marketingGroupId: GROUP,
-  writeKeyEnv: "DITTOFEED_WRITE_KEY",
-  adminKeyEnv: "DITTOFEED_ADMIN_KEY",
 };
 const config = {
   identity: {

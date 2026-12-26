@@ -1,4 +1,4 @@
-import { defineIntegration, secretName, z } from "@modulerjs/config";
+import { defineIntegration, z } from "@modulerjs/config";
 
 /** Any SMTP server. The emails are written by Moduler, in the languages of `@modulerjs/languages`. */
 export const smtp = defineIntegration({
@@ -13,7 +13,6 @@ export const smtp = defineIntegration({
     implicitTls: z.boolean().default(false),
     /** Allows a server without encryption. Only for a test server on the same machine. */
     allowPlainText: z.boolean().default(false),
-    passwordEnv: secretName.default("SMTP_PASSWORD"),
   }),
-  secrets: ({ user, passwordEnv }) => (user ? [passwordEnv] : []),
+  secrets: ({ user }) => (user ? ["SMTP_PASSWORD"] : []),
 });

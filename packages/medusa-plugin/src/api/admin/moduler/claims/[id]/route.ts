@@ -10,12 +10,14 @@ const schema = z.strictObject({
 
 /** Edit a claim, which then needs a new approval. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  await getRuntime(req.scope).productInfo.editClaim(req.params.id, parseInput(schema, req.body));
+  await (
+    await getRuntime(req.scope)
+  ).productInfo.editClaim(req.params.id, parseInput(schema, req.body));
   res.sendStatus(204);
 }
 
 /** Delete a claim. */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  await getRuntime(req.scope).productInfo.deleteApprovedClaims(req.params.id);
+  await (await getRuntime(req.scope)).productInfo.deleteApprovedClaims(req.params.id);
   res.sendStatus(204);
 }

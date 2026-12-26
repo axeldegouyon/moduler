@@ -17,7 +17,9 @@ const schema = z.strictObject({
 /** Submit a withdrawal confirmed by the customer. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { token, name, email, items } = parseInput(schema, req.body);
-  const result = await getRuntime(req.scope).withdrawals.submit(token, {
+  const result = await (
+    await getRuntime(req.scope)
+  ).withdrawals.submit(token, {
     customerName: name,
     confirmationEmail: email,
     items,

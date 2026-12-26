@@ -4,7 +4,7 @@ import { getRuntime } from "../runtime";
 
 /** Send again the approved payouts that failed, and read the state of the others. */
 export default async function run(container: MedusaContainer): Promise<void> {
-  const { payouts } = getRuntime(container);
+  const { payouts } = await getRuntime(container);
   await runEach([() => payouts.sendApproved(), () => payouts.pollSent()]);
 }
 

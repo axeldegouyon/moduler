@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@modulerjs/config";
+import type { BaseConfig } from "@modulerjs/config";
 import { type NextRequest, NextResponse } from "next/server";
 import { LOCALE_COOKIE } from "./data/cookies.js";
 import { securityPolicy, type SecurityPolicyOptions } from "./security-policy.js";
@@ -12,7 +12,7 @@ import { securityPolicy, type SecurityPolicyOptions } from "./security-policy.js
  * @param options What the security policy allows besides the third parties of the config.
  * @returns The proxy.
  */
-export function storeProxy(config: StoreConfig, options: SecurityPolicyOptions = {}) {
+export function storeProxy(config: BaseConfig, options: SecurityPolicyOptions = {}) {
   const policy = securityPolicy(config, options);
   const isLocal = config.identity.domain.startsWith("localhost");
   return (request: NextRequest): NextResponse => {
@@ -26,7 +26,7 @@ export function storeProxy(config: StoreConfig, options: SecurityPolicyOptions =
 }
 
 /** @param config The locales. @param request A request. @returns The page, or the way to it. */
-function localeResponse(config: StoreConfig, request: NextRequest): NextResponse {
+function localeResponse(config: BaseConfig, request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
   if (config.locales.includes(pathname.split("/")[1]!)) return NextResponse.next();
   const url = request.nextUrl.clone();
@@ -46,7 +46,7 @@ function localeResponse(config: StoreConfig, request: NextRequest): NextResponse
  * @returns A locale of the store; the default one when none suits.
  */
 export function pickLocale(
-  config: Pick<StoreConfig, "locales" | "defaultLocale">,
+  config: Pick<BaseConfig, "locales" | "defaultLocale">,
   header: string | null,
 ): string {
   const { locales, defaultLocale } = config;

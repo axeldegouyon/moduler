@@ -6,7 +6,7 @@ STORE_ADDRESS=store.localhost
 EMPTY=
 QUOTED='a $b #c'
 PLAIN=value # a comment
-# STORE_IDENTITY_NAME="Sample Store"
+# LABEL="Sample Store"
 `;
 
 describe("EnvFile", () => {
@@ -18,17 +18,17 @@ describe("EnvFile", () => {
       "a $b #c",
       "value",
     ]);
-    expect(env.get("STORE_IDENTITY_NAME")).toBeUndefined();
-    expect(env.names()).toContain("STORE_IDENTITY_NAME");
-    expect(env.defined()).not.toContain("STORE_IDENTITY_NAME");
+    expect(env.get("LABEL")).toBeUndefined();
+    expect(env.names()).toContain("LABEL");
+    expect(env.defined()).not.toContain("LABEL");
   });
 
   it("sets a value where the file shows it, and keeps the rest", () => {
     const env = new EnvFile(TEXT);
-    env.set("STORE_IDENTITY_NAME", "Harbour & Co");
+    env.set("LABEL", "Harbour & Co");
     env.set("NEW", "1");
     expect(env.toString()).toBe(
-      `${TEXT.replace('# STORE_IDENTITY_NAME="Sample Store"', "STORE_IDENTITY_NAME='Harbour & Co'")}NEW=1\n`,
+      `${TEXT.replace('# LABEL="Sample Store"', "LABEL='Harbour & Co'")}NEW=1\n`,
     );
   });
 

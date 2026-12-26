@@ -16,9 +16,9 @@ npm run deploy
 
 | Choice | What happens |
 |---|---|
-| Deploy with the existing `.env` | The database is kept, or created. When it is empty, a backup can be restored, or the first operator is created |
-| Change the configuration | Changes `.env` one section at a time, then applies it. The data stays |
-| Create a new store | Asks for the company, domains, database, tools, emails, campaigns, analytics, payments, first operator and sample products. On a server that already has a store, it saves `.env` and all the data in `.store/backups`, asks for the name of that store, then replaces both |
+| Deploy with the existing `.env` | The database is kept, or created. When it is empty, a backup can be restored; without one, it asks for the store, its company and the first operator |
+| Change the configuration | Changes `.env` one section at a time, then applies it. The data stays. The [settings of the store](settings.md) are in its admin |
+| Create a new store | Asks for the company, domains, database, tools, emails, campaigns, analytics, payments, first operator and sample products. On a server that already has a store, it saves `.env` and all the data in `.store/backups`, asks for the address of that store, then replaces both |
 
 3. Sign in on the admin's address and set up a second factor in your profile. Keep the recovery codes.
 
@@ -33,10 +33,12 @@ Caddy gets the TLS certificates by itself. `.env` holds every secret of the stor
 | Variable | Value |
 |---|---|
 | `MODULER_ACTION` | `deploy` (default), `configure` or `create` |
+| `MODULER_STORE_NAME`, `MODULER_SUPPORT_EMAIL` | The name of a new store, and the email customers write to |
+| `MODULER_COMPANY_NAME`, `MODULER_COMPANY_ADDRESS`, `MODULER_COMPANY_COUNTRY` | Its company, which the legal pages show. The country has two letters, such as `fr` |
 | `MODULER_OPERATOR_EMAIL`, `MODULER_OPERATOR_PASSWORD` | The first operator |
 | `MODULER_SAMPLE_PRODUCTS` | `yes` or `no` (default) |
 | `MODULER_RESTORE` | For an empty database: `latest`, or a folder of `.store/backups` |
-| `MODULER_REPLACE_STORE` | The name of the store whose data is deleted |
+| `MODULER_REPLACE_STORE` | The address of the store whose data is deleted (`STORE_ADDRESS`) |
 
 ### With a database of your own
 
@@ -111,14 +113,9 @@ The history of emails and events in ClickHouse is not backed up. Dittofeed's tem
 
 ## How long data is kept
 
-A job deletes expired data every night. The periods are in `retention` in the store config, or in the variables `STORE_RETENTION_…`.
+A job deletes expired data every night. The periods are in the admin, under **Store settings**, **How long data is kept**.
 
-Orders are kept until you decide otherwise. To delete them at the end of their legal retention:
-
-```sh
-STORE_RETENTION_ORDERS_AUTOMATIC=true
-STORE_RETENTION_ORDERS_YEARS=10
-```
+Orders are kept until you decide otherwise. To delete them at the end of their legal retention, give the number of years there and tick **Delete old orders for good, every night**.
 
 An order goes that many full years after its last change, with its payments, returns, withdrawals, reviews and supplier orders. The guest customer behind it goes too when nothing else refers to them. Commissions stay. **A deleted order cannot be brought back, except from a backup**: check the period of your country with an accountant first. Ten years is the French rule for accounting records.
 
@@ -131,6 +128,6 @@ Without a bucket, uploaded pictures stay on the server and the storefront serves
 | Limit | What to do |
 |---|---|
 | The rate limiter counts in one process | Run one `backend`, or limit the requests in Caddy |
-| Visitors behind one address share a limit | Raise `STORE_SECURITY_REQUESTS_PER_MINUTE`. Two runs of `npm run e2e` within a minute also reach it |
+| Visitors behind one address share a limit | Raise `security.requestsPerMinute` in `store/store.config.ts`. Two runs of `npm run e2e` within a minute also reach it |
 | The sandbox supplier lives in the memory of one process | Use it in development only |
 | Several stores never share a stack | Run one server or one Compose project per store |

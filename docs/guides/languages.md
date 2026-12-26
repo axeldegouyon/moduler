@@ -4,7 +4,7 @@ English, French, Spanish and German are ready. Turn on only the languages in whi
 
 ## Choose the languages of a store
 
-In `store/store.config.ts`, or with `STORE_LOCALES`:
+In `store/store.config.ts`:
 
 ```ts
 locales: ["en", "fr", "es", "de"],

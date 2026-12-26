@@ -1,4 +1,4 @@
-import { defineIntegration, secretName, z } from "@modulerjs/config";
+import { defineIntegration, z } from "@modulerjs/config";
 
 /** What Meta's script receives. */
 export interface MetaBrowserSettings {
@@ -26,9 +26,8 @@ export const meta = defineIntegration({
       .default("v27.0"),
     /** Shows the server's events in Meta's test tool. Remove it once the test is over. */
     testEventCode: z.string().min(1).optional(),
-    accessTokenEnv: secretName.default("META_CAPI_ACCESS_TOKEN"),
   }),
-  secrets: ({ accessTokenEnv }) => [accessTokenEnv],
+  secrets: () => ["META_CAPI_ACCESS_TOKEN"],
   purposes: () => ["MARKETING"],
   receivesEvents: true,
   origins: () => ({

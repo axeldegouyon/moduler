@@ -3,7 +3,7 @@ import { getRuntime } from "../runtime";
 
 /** Read the progress of open orders at the supplier, every two hours. */
 export default async function run(container: MedusaContainer): Promise<void> {
-  await getRuntime(container).status.pollOpenOrders();
+  await (await getRuntime(container)).status.pollOpenOrders();
 }
 
 export const config = { name: "moduler-sync-order-status", schedule: "0 */2 * * *" };

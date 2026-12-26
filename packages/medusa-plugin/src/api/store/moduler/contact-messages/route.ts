@@ -15,7 +15,7 @@ const schema = z.strictObject({
 /** Forward the contact form to the store's support address. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { name, email, message, request_id } = parseInput(schema, req.body);
-  const { emails, config } = getRuntime(req.scope);
+  const { emails, config } = await getRuntime(req.scope);
   await emails.send({
     template: "contact_message",
     to: config.identity.supportEmail,

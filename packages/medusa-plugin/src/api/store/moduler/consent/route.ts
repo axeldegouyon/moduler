@@ -13,7 +13,9 @@ const schema = z.strictObject({
 /** Store a visitor's choice of trackers. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  await getRuntime(req.scope).eventStore.recordConsent({
+  await (
+    await getRuntime(req.scope)
+  ).eventStore.recordConsent({
     subjectId: body.subject_id,
     policyVersion: body.policy_version,
     purposes: body.purposes,

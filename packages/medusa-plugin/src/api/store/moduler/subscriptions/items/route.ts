@@ -13,7 +13,9 @@ const schema = z.strictObject({
 /** Add a product to the cart as a subscription. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  await getRuntime(req.scope).subscriptions.addToCart(actorId(req), {
+  await (
+    await getRuntime(req.scope)
+  ).subscriptions.addToCart(actorId(req), {
     cartId: body.cart_id,
     variantId: body.variant_id,
     quantity: body.quantity,

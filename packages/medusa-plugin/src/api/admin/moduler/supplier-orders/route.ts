@@ -13,7 +13,7 @@ const schema = z.object({
 /** List supplier orders; the queue holds those an operator must place by hand. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { order_id, queue, limit, offset } = parseInput(schema, req.query);
-  const { supply, orders } = getRuntime(req.scope);
+  const { supply, orders } = await getRuntime(req.scope);
   const [rows, count] = await supply.listAndCountSupplierOrders(
     { ...(order_id && { order_id }), ...(queue && { handoff_status: "IN_MANUAL_QUEUE" }) },
     {

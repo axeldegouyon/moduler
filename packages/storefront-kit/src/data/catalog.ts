@@ -1,5 +1,6 @@
-import { type StoreConfig, subscriptionIntervalsOf, translationFor } from "@modulerjs/config";
-import type { Backend } from "./backend.js";
+import { subscriptionIntervalsOf, translationFor } from "@modulerjs/config";
+import { type Backend, CATALOG_TAG } from "./backend.js";
+import type { LiveConfig } from "./live-config.js";
 import { regionOf } from "./public-config.js";
 import type {
   Category,
@@ -77,10 +78,10 @@ export interface ProductQuery {
 
 /** Reads the catalog for the pages of a store; answers are cached until the catalog changes. */
 export class Catalog {
-  /** @param backend The backend. @param config The store config. */
+  /** @param backend The backend. @param config The store config, with its live settings. */
   constructor(
     private readonly backend: Backend,
-    private readonly config: StoreConfig,
+    private readonly config: Pick<LiveConfig, "base" | "read">,
   ) {}
 
   /**
@@ -91,10 +92,10 @@ export class Catalog {
    * @throws {Error} If the store was not seeded with its config.
    */
   async regionId(locale: string): Promise<string> {
-    const [country] = regionOf(this.config, locale).countries;
+    const [country] = regionOf(this.config.base, locale).countries;
     const { regions } = await this.backend.call<{
       regions: { id: string; countries: { iso_2: string }[] }[];
-    }>("/store/regions", { query: { limit: PAGE }, cached: true });
+    }>("/store/regions", { query: { limit: PAGE }, cacheTag: CATALOG_TAG });
     const region = regions.find(({ countries }) =>
       countries.some(({ iso_2 }) => iso_2 === country),
     );
@@ -136,9 +137,10 @@ export class Catalog {
     const [raw] = products;
     if (!raw) return null;
     const extras = await this.backend.call<ProductExtras>(`/store/moduler/products/${raw.id}`, {
-      query: { locale, currency: regionOf(this.config, locale).currency },
-      cached: true,
+      query: { locale, currency: regionOf(this.config.base, locale).currency },
+      cacheTag: CATALOG_TAG,
     });
+    const { flags } = await this.config.read();
     const variants = (raw.variants ?? []).map((variant): Variant => {
       const price = priceOf(variant);
       return {
@@ -177,9 +179,7 @@ export class Catalog {
         ...raw.metadata?.attributes,
         ...translationFor(raw.metadata?.attribute_translations ?? {}, locale),
       },
-      subscriptionIntervals: this.config.flags.subscriptions
-        ? subscriptionIntervalsOf(raw.metadata)
-        : [],
+      subscriptionIntervals: flags.subscriptions ? subscriptionIntervalsOf(raw.metadata) : [],
       safety: extras.safety,
       claims: extras.claims,
       rating: extras.rating,
@@ -199,7 +199,7 @@ export class Catalog {
         count: number;
       }>("/store/products", {
         query: { fields: "handle,updated_at", limit: PAGE, offset },
-        cached: true,
+        cacheTag: CATALOG_TAG,
       });
       handles.push(
         ...products.map((product) => ({ handle: product.handle, updatedAt: product.updated_at })),
@@ -222,7 +222,7 @@ export class Catalog {
         count: number;
       }>("/store/product-categories", {
         query: { limit: PAGE, offset, locale, fields: CATEGORY_FIELDS },
-        cached: true,
+        cacheTag: CATALOG_TAG,
       });
       categories.push(
         ...product_categories.map((category) => ({
@@ -260,7 +260,7 @@ export class Catalog {
   listReviews(productId: string, limit = 10): Promise<ReviewPage> {
     return this.backend.call(`/store/moduler/products/${productId}/reviews`, {
       query: { limit },
-      cached: true,
+      cacheTag: CATALOG_TAG,
     });
   }
 
@@ -283,7 +283,7 @@ export class Catalog {
 
   /** @param locale The locale. @param query Medusa's filters. @returns The raw products. */
   private async read(locale: string, query: Record<string, unknown>) {
-    const [country_code] = regionOf(this.config, locale).countries;
+    const [country_code] = regionOf(this.config.base, locale).countries;
     return this.backend.call<{ products: RawProduct[]; count: number }>("/store/products", {
       query: {
         ...query,
@@ -292,7 +292,7 @@ export class Catalog {
         region_id: await this.regionId(locale),
         country_code,
       },
-      cached: true,
+      cacheTag: CATALOG_TAG,
     });
   }
 }

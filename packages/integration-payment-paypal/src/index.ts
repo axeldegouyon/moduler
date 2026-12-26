@@ -1,4 +1,4 @@
-import { defineIntegration, secretName, z } from "@modulerjs/config";
+import { defineIntegration, z } from "@modulerjs/config";
 
 /** What PayPal's button receives. */
 export interface PayPalBrowserSettings {
@@ -14,10 +14,8 @@ export const paypal = defineIntegration({
   settings: z.strictObject({
     clientId: z.string().min(1),
     environment: z.enum(["sandbox", "live"]),
-    secretEnv: secretName.default("PAYPAL_CLIENT_SECRET"),
-    webhookIdEnv: secretName.default("PAYPAL_WEBHOOK_ID"),
   }),
-  secrets: ({ secretEnv, webhookIdEnv }) => [secretEnv, webhookIdEnv],
+  secrets: () => ["PAYPAL_CLIENT_SECRET", "PAYPAL_WEBHOOK_ID"],
   origins: () => ({ script: HOSTS, style: HOSTS, connect: HOSTS, image: HOSTS, frame: HOSTS }),
   forBrowser: ({ clientId }) => ({ clientId }) satisfies PayPalBrowserSettings,
 });

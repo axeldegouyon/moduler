@@ -6,7 +6,7 @@ const GATHER_MS = 1_000;
 /** Header that carries the secret shared with the storefront. */
 export const REVALIDATE_HEADER = "x-moduler-revalidate";
 
-/** Tells the storefront that the catalog changed, so that its cached pages are rebuilt. */
+/** Tells the storefront what changed, so that its cached pages are rebuilt. */
 export class StorefrontCache {
   #next: Promise<void> | null = null;
 
@@ -31,15 +31,20 @@ export class StorefrontCache {
     this.#next ??= sleep(this.gatherMs).then(() => {
       // A change that comes from now on may be too late for this refresh: it starts another.
       this.#next = null;
-      return this.refresh(this.secret!);
+      return this.refresh(this.secret!, "catalog");
     });
     await this.#next;
   }
 
-  /** @param secret The secret shared with the storefront. */
-  private async refresh(secret: string): Promise<void> {
+  /** Expire every page, because each one shows a setting. The next visitor sees the new values. */
+  async expireSettings(): Promise<void> {
+    if (this.secret) await this.refresh(this.secret, "settings");
+  }
+
+  /** @param secret The secret shared with the storefront. @param what What changed. */
+  private async refresh(secret: string, what: "catalog" | "settings"): Promise<void> {
     try {
-      const response = await this.http(`${this.storefrontUrl}/api/store/revalidate`, {
+      const response = await this.http(`${this.storefrontUrl}/api/store/revalidate?what=${what}`, {
         method: "POST",
         headers: { [REVALIDATE_HEADER]: secret },
         signal: AbortSignal.timeout(TIMEOUT_MS),

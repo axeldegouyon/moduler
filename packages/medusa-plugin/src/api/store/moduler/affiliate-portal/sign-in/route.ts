@@ -9,6 +9,6 @@ const schema = z.strictObject({ email: emailText, locale: localeSchema });
 /** Email a sign-in link; the answer never tells whether the email is known. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { email, locale } = parseInput(schema, req.body);
-  await getRuntime(req.scope).signIn.request("affiliate", email, locale);
+  await (await getRuntime(req.scope)).signIn.request("affiliate", email, locale);
   res.sendStatus(202);
 }

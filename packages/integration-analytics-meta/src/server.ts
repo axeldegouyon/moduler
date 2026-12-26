@@ -34,7 +34,7 @@ export class MetaSink implements EventSink {
   async send(event: OutboundEvent): Promise<DeliveryResult> {
     const { config, env, contacts } = this.context;
     if (!isMetaEvent(event.name)) return { status: "SENT" };
-    const { pixelId, apiVersion, accessTokenEnv, testEventCode } = settingsOf(config, meta);
+    const { pixelId, apiVersion, testEventCode } = settingsOf(config, meta);
     const contact = await contacts.resolve(event);
     // Meta wants digits only, without the zeros before the country code.
     const phone = contact?.phone?.replace(/\D/g, "").replace(/^0+/, "");
@@ -45,7 +45,7 @@ export class MetaSink implements EventSink {
       items?: { product_id: string; quantity: number }[];
     };
     const body = {
-      access_token: env[accessTokenEnv],
+      access_token: env.META_CAPI_ACCESS_TOKEN,
       ...(testEventCode && { test_event_code: testEventCode }),
       data: [
         {

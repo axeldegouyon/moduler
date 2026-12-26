@@ -14,7 +14,7 @@ const schema = z.object({
 /** Tell when an order placed today would arrive, before checkout. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { country, variant_id, total } = parseInput(schema, req.query);
-  const { config, quotes } = getRuntime(req.scope);
+  const { config, quotes } = await getRuntime(req.scope);
   const region = config.regions.find((candidate) => candidate.countries.includes(country));
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "variant",

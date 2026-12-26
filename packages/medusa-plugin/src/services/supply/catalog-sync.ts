@@ -2,12 +2,14 @@ import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StoreConfig } from "@modulerjs/config";
+import type SupplyModuleService from "../../modules/supply/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import type { UnitEconomics } from "../reporting/unit-economics";
 import type { SupplierSync } from "./supplier-sync";
 
 interface Dependencies {
   container: MedusaContainer;
+  supply: Pick<SupplyModuleService, "listSupplierProducts">;
   sync: Pick<SupplierSync, "syncCatalog">;
   economics: Pick<UnitEconomics, "listVariants">;
   alerts: Pick<OperatorAlerts, "raise">;
@@ -20,12 +22,15 @@ export class CatalogSync {
   constructor(private readonly deps: Dependencies) {}
 
   /**
-   * Fetch costs and stock from the supplier.
+   * Fetch costs and stock from a supplier.
    *
+   * @param supplierId The supplier; the active one by default.
    * @returns How many variants were updated.
    */
-  async run(): Promise<number> {
-    const updates = await this.deps.sync.syncCatalog();
+  async run(supplierId?: string): Promise<number> {
+    const { isActive, updates } = await this.deps.sync.syncCatalog(supplierId);
+    // The store sells what the active supplier has.
+    if (!isActive) return updates.length;
     await this.setStock(
       new Map(
         updates.flatMap(({ variantId, stock }) => (stock === null ? [] : [[variantId, stock]])),
@@ -34,6 +39,21 @@ export class CatalogSync {
     const changed = updates.filter((update) => update.cost !== update.previousCost);
     if (changed.length > 0) await this.checkMargins(changed.map((update) => update.variantId));
     return updates.length;
+  }
+
+  /** Set the stock to what is known of the active supplier, once it has replaced another. */
+  async restoreStock(): Promise<void> {
+    const products = await this.deps.supply.listSupplierProducts(
+      { supplier: { is_active: true } } as never,
+      { take: null as never },
+    );
+    await this.setStock(
+      new Map(
+        products.flatMap(({ variant_id, stock_qty }) =>
+          stock_qty === null ? [] : [[variant_id, stock_qty]],
+        ),
+      ),
+    );
   }
 
   /**

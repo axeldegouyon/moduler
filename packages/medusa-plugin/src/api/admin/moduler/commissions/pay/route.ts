@@ -11,10 +11,8 @@ const schema = z.strictObject({
 /** Record commissions paid outside the store. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { entry_ids, reference } = parseInput(schema, req.body);
-  const payout = await getRuntime(req.scope).affiliates.recordManualPayout(
-    entry_ids,
-    reference,
-    actorId(req),
-  );
+  const payout = await (
+    await getRuntime(req.scope)
+  ).affiliates.recordManualPayout(entry_ids, reference, actorId(req));
   res.json({ payout });
 }

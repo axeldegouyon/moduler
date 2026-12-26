@@ -16,7 +16,7 @@ import { assertPublishable } from "../../services/store/publication-guard";
  */
 async function check(container: MedusaContainer, ids: (string | null | undefined)[]) {
   const productIds = [...new Set(ids.filter((id): id is string => Boolean(id)))];
-  await assertPublishable(container, productIds, getRuntime(container).config.locales);
+  await assertPublishable(container, productIds, (await getRuntime(container)).config.locales);
 }
 
 createProductsWorkflow.hooks.productsCreated(async ({ products }, { container }) => {

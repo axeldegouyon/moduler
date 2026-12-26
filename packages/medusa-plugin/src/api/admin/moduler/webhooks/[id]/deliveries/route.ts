@@ -11,7 +11,9 @@ const schema = z.object({
 /** Show the delivery log of an endpoint. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { limit, offset } = parseInput(schema, req.query);
-  const [deliveries, count] = await getRuntime(req.scope).eventStore.listAndCountEventDeliveries(
+  const [deliveries, count] = await (
+    await getRuntime(req.scope)
+  ).eventStore.listAndCountEventDeliveries(
     { endpoint_id: req.params.id },
     { relations: ["event"], order: { created_at: "DESC" }, take: limit, skip: offset },
   );

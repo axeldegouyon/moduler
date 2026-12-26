@@ -118,14 +118,25 @@ package "Product information" as PI #FFF8E1 {
   }
 }
 
+package "Settings" as SE #F1F8E9 {
+  entity "store_setting" as setting {
+    *key : text <<PK>>  ' e.g. returns.windowDays
+    --
+    value : json  ' checked by the schema of the code
+    updated_by : identifier
+    *updated_at : datetime
+  }
+}
+
 package "Supply   order data shared with suppliers" as SU #FFF3E0 {
   entity "supplier" as supplier {
     *id : identifier <<PK>>
     --
     *name : text
-    *adapter_key : text <<unique>>  ' name of the adapter, or manual
+    *adapter_key : text  ' name of the connector, or manual
     *ship_from_country : text
-    *is_active : boolean
+    *settings : json  ' the account, without its keys
+    *is_active : boolean  ' one supplier at most
   }
   entity "supplier_shipping_method" as smethod {
     *id : identifier <<PK>>
@@ -524,6 +535,7 @@ order |o--o| renewal : "created by"
 legend right
   <b>Color</b>
   <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa core: Medusa's own tables, referenced through module links; not owned by Moduler
+  <back:#F1F8E9><color:#F1F8E9>MMMM</color></back> Settings: contact and company of the store, staff ids
   <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Product information: staff ids, and manufacturer contacts when they are individuals
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Supply: data shared with suppliers (fulfilment fields only)
   <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Promotions and affiliates: personal data

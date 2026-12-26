@@ -36,9 +36,25 @@ export async function seedStore(container: MedusaContainer, catalog: unknown) {
   const { publishableKey } = await setupStore(container);
   return { publishableKey, ...(await imports().importCatalog(container, catalog)) };
 }
-export const setupStore = (container: MedusaContainer) =>
+
+/** The settings of the sample store, which has every feature on. */
+export const SETTINGS = {
+  "identity.legalEntity.address": "1 Example Street, Paris",
+  "shipping.price": { type: "markup", percent: 0, fixed: 1 },
+  "shipping.freeOver": { eur: 100 },
+  "shipping.packagingAllowanceG": 100,
+  "affiliates.payouts.minimumAmount": 1,
+  "subscriptions.discountPercent": 10,
+  "lifecycle.couponTemplates.cartAbandoned": "COMEBACK",
+  "retention.orders.automatic": true,
+  "flags.affiliates": true,
+  "flags.subscriptions": true,
+  "flags.oneClickBuy": true,
+};
+export const setupStore = (container: MedusaContainer, answers: object = SETTINGS) =>
   built<typeof import("../../src/services/store/setup")>("services/store/setup").setupStore(
     container,
+    answers as Record<string, unknown>,
   );
 export const importCatalogFile: typeof import("../../src/services/store/import").importCatalogFile =
   (...args) => imports().importCatalogFile(...args);
@@ -111,7 +127,7 @@ export async function signIn(
   email: string,
   actor: "customer" | "affiliate" = "customer",
 ): Promise<Shopper> {
-  const token = getRuntime(container).links.sign(`${actor}-sign-in`, email, 0.01);
+  const token = (await getRuntime(container)).links.sign(`${actor}-sign-in`, email, 0.01);
   const path = actor === "customer" ? "sign-in" : "affiliate-portal/sign-in";
   const { data } = await shopper.post(`/store/moduler/${path}/confirm`, { token });
   return shopper.as(data.token);

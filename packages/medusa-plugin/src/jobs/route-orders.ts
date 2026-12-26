@@ -4,7 +4,7 @@ import { getRuntime } from "../runtime";
 
 /** Retry failed hand-offs and recover interrupted orders, every five minutes. */
 export default async function run(container: MedusaContainer): Promise<void> {
-  const { lifecycle, routing } = getRuntime(container);
+  const { lifecycle, routing } = await getRuntime(container);
   await runEach([() => routing.retryPending(), () => lifecycle.recover()]);
 }
 

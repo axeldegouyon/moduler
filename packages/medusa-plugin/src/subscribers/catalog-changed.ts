@@ -13,7 +13,7 @@ export default async function onCatalogChanged({ container }: SubscriberArgs<{ i
   await cache?.clear({ tags: [PRODUCTS] });
   // Not awaited: it waits for other changes, and events are handled one at a time, so an import
   // would hold back the emails of the orders. It reports its own failures.
-  void getRuntime(container).storefrontCache.expireCatalog();
+  void (await getRuntime(container)).storefrontCache.expireCatalog();
 }
 
 export const config: SubscriberConfig = {

@@ -18,6 +18,8 @@ const schema = z.strictObject({
 
 /** Change an affiliate. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  await getRuntime(req.scope).affiliateDesk.update(req.params.id, parseInput(schema, req.body));
+  await (
+    await getRuntime(req.scope)
+  ).affiliateDesk.update(req.params.id, parseInput(schema, req.body));
   res.sendStatus(204);
 }

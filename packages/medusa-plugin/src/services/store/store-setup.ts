@@ -22,12 +22,33 @@ const LOCATION_NAME = "Supplier";
 /** Marks the sales channel of the storefront, which keeps it when the store is renamed. */
 const CHANNEL_MARK = { moduler: "storefront" };
 
+/**
+ * Write the name of the store where Medusa's admin shows it.
+ *
+ * @param container Medusa's container.
+ * @param name The name.
+ */
+export async function nameStore(container: MedusaContainer, name: string): Promise<void> {
+  const [store] = await container.resolve(Modules.STORE).listStores();
+  await updateStoresWorkflow(container).run({
+    input: { selector: { id: store.id }, update: { name } },
+  });
+  const channels = container.resolve(Modules.SALES_CHANNEL);
+  const [channel] = await channels.listSalesChannels({ metadata: CHANNEL_MARK } as never);
+  if (channel) await channels.updateSalesChannels(channel.id, { name });
+}
+
 /** Creates in Medusa what the store config describes. Running it again changes nothing. */
 export class StoreSetup {
-  /** @param container Medusa's container. @param config The store config. */
+  /**
+   * @param container Medusa's container.
+   * @param config The store config.
+   * @param shipFromCountry Where the parcels of the active supplier leave from.
+   */
   constructor(
     private readonly container: MedusaContainer,
     private readonly config: StoreConfig,
+    private readonly shipFromCountry: string,
   ) {}
 
   /**
@@ -121,14 +142,23 @@ export class StoreSetup {
    */
   private async ensureLocation(salesChannelId: string): Promise<string> {
     const service = this.container.resolve(Modules.STOCK_LOCATION);
-    const [existing] = await service.listStockLocations({ name: LOCATION_NAME });
-    if (existing) return existing.id;
+    const address = { address_1: "", country_code: this.shipFromCountry };
+    const [existing] = await service.listStockLocations(
+      { name: LOCATION_NAME },
+      { relations: ["address"] },
+    );
+    if (existing) {
+      if (existing.address?.country_code !== this.shipFromCountry) {
+        await service.updateStockLocations(existing.id, { address });
+      }
+      return existing.id;
+    }
     const { result } = await createStockLocationsWorkflow(this.container).run({
       input: {
         locations: [
           {
             name: LOCATION_NAME,
-            address: { address_1: "", country_code: this.config.supplier.shipFromCountry },
+            address,
           },
         ],
       },
@@ -215,7 +245,10 @@ export class StoreSetup {
     }
     const profileId = await this.ensureShippingProfile();
     const [methods, options] = await Promise.all([
-      supply.listSupplierShippingMethods({ is_active: true }),
+      supply.listSupplierShippingMethods({
+        is_active: true,
+        supplier: { is_active: true },
+      } as never),
       fulfillment.listShippingOptions({ provider_id: FULFILLMENT_PROVIDER } as never),
     ]);
     const offered = new Set(options.map((option) => option.data?.method_code));

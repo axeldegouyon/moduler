@@ -12,7 +12,7 @@ const schema = z.union([
 /** Show where an order is, from the link of an email or from its number and email. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  const { orderStatus } = getRuntime(req.scope);
+  const { orderStatus } = await getRuntime(req.scope);
   const order =
     "token" in body
       ? await orderStatus.findByToken(body.token)

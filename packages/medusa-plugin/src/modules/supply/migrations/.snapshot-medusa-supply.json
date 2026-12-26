@@ -70,6 +70,22 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "'{}'",
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "json"
+        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -81,7 +97,7 @@
           "length": null,
           "precision": null,
           "scale": null,
-          "default": "true",
+          "default": "false",
           "comment": null,
           "enumItems": [],
           "mappedType": "boolean"
@@ -139,15 +155,6 @@
       "schema": "public",
       "indexes": [
         {
-          "keyName": "IDX_supplier_adapter_key_unique",
-          "columnNames": [],
-          "composite": false,
-          "constraint": false,
-          "primary": false,
-          "unique": false,
-          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_supplier_adapter_key_unique\" ON \"supplier\" (\"adapter_key\") WHERE deleted_at IS NULL"
-        },
-        {
           "keyName": "IDX_supplier_deleted_at",
           "columnNames": [],
           "composite": false,
@@ -155,6 +162,15 @@
           "primary": false,
           "unique": false,
           "expression": "CREATE INDEX IF NOT EXISTS \"IDX_supplier_deleted_at\" ON \"supplier\" (\"deleted_at\") WHERE deleted_at IS NULL"
+        },
+        {
+          "keyName": "IDX_supplier_is_active_unique",
+          "columnNames": [],
+          "composite": false,
+          "constraint": false,
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_supplier_is_active_unique\" ON \"supplier\" (\"is_active\") WHERE is_active = true and deleted_at is null"
         },
         {
           "keyName": "supplier_pkey",

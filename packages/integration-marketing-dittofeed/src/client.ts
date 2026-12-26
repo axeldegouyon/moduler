@@ -45,8 +45,8 @@ export function createDittofeedClient(
   return new DittofeedClient({
     url: settings.url,
     workspaceId: settings.workspaceId,
-    writeKey: env[settings.writeKeyEnv]!,
-    adminKey: env[settings.adminKeyEnv]!,
+    writeKey: env.DITTOFEED_WRITE_KEY!,
+    adminKey: env.DITTOFEED_ADMIN_KEY!,
     signingSecret: env.MODULER_SIGNING_SECRET!,
   });
 }

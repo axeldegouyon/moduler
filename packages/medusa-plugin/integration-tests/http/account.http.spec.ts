@@ -21,11 +21,11 @@ medusaIntegrationTestRunner({
   env: TEST_ENV,
   testSuite: ({ api, getContainer }) => {
     let guest: Shopper;
-    let runtime: ReturnType<typeof getRuntime>;
+    let runtime: Awaited<ReturnType<typeof getRuntime>>;
     beforeEach(async () => {
       const { publishableKey } = await seedStore(getContainer(), catalog);
       guest = new Shopper(api, publishableKey);
-      runtime = getRuntime(getContainer());
+      runtime = await getRuntime(getContainer());
       fakeStripe().behaviour.clear();
     });
     const events = async (name: string) => runtime.eventStore.listEventOutboxes({ name });
@@ -143,7 +143,7 @@ medusaIntegrationTestRunner({
 
     it("detaches the cards of a person who is erased, and deletes old emails", async () => {
       const shopper = await customer();
-      const { privacy, retention } = getRuntime(getContainer());
+      const { privacy, retention } = await getRuntime(getContainer());
       await guest.post("/store/moduler/sign-in", { email: "other@example.com", locale: "en" });
       const emails = () => getContainer().resolve("notification").listNotifications({});
       const [card] = (await shopper.get("/store/moduler/cards")).data.cards;
@@ -318,6 +318,29 @@ medusaIntegrationTestRunner({
         const before = fakeStripe().intents.size;
         await runtime.renewals.run(on(day, 40));
         expect(fakeStripe().intents.size).toBe(before);
+      });
+
+      it("delivers once more, then ends, when the store turns subscriptions off", async () => {
+        const { shopper, subscription } = await subscribe();
+        const day = subscription.next_renewal_on;
+        await runtime.settings.change({ "flags.subscriptions": false }, "user_1");
+        runtime = await getRuntime(getContainer());
+        const read = async () =>
+          (await shopper.get("/store/moduler/subscriptions")).data.subscriptions[0];
+        expect(await read()).toMatchObject({ intervals_days: [], is_last_delivery: true });
+        await announce(day);
+        expect(await sentEmails("subscription_last_delivery")).toHaveLength(1);
+        await runtime.renewals.run(on(day));
+        expect(await renewals()).toMatchObject([{ status: "PAID" }]);
+        expect(await read()).toMatchObject({ status: "CANCELLED" });
+        const cart = await shopper.cart([]);
+        const refused = await shopper.post("/store/moduler/subscriptions/items", {
+          cart_id: cart.id,
+          variant_id: subscription.variant_id,
+          quantity: 1,
+          interval_days: 30,
+        });
+        expect(refused.data.message).toContain("no subscriptions");
       });
 
       it("continues when its customer chooses an interval still offered", async () => {

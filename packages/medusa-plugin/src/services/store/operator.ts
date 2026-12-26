@@ -16,7 +16,7 @@ export async function createOperator(
   container: MedusaContainer,
   { email = "", password = "" }: { email?: string; password?: string },
 ): Promise<boolean> {
-  const { adminPasswordLength } = getRuntime(container).config.security;
+  const { adminPasswordLength } = (await getRuntime(container)).config.security;
   if (!email.includes("@") || password.length < adminPasswordLength) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,

@@ -1,6 +1,6 @@
-import { type StoreConfig, storeVariables } from "@modulerjs/config";
+import { SETTINGS, type StorefrontConfig } from "@modulerjs/config";
 
-/** The parts of the store config that a page may show: what the store promises, and who it is. */
+/** The settings that a page may show: what the store promises, and who it is. */
 const SECTIONS = new Set([
   "identity",
   "returns",
@@ -10,19 +10,22 @@ const SECTIONS = new Set([
   "subscriptions",
   "consent",
   "retention",
-  "security",
 ]);
 
-/** The settings that are one text or one number, by their path. */
-const SETTINGS: ReadonlyMap<string, readonly string[]> = new Map(
-  storeVariables()
-    .filter(({ path, format }) => SECTIONS.has(path[0]!) && ["text", "number"].includes(format))
-    .map(({ path }) => [path.join("."), path]),
-);
+/** What a page also shows, although it is not a setting: how long a session lasts. */
+const SESSIONS = ["security.customerSessionDays", "security.affiliateSessionDays"];
+
+/** Those that are one text or one number, by their path. */
+const SHOWN: ReadonlySet<string> = new Set([
+  ...SETTINGS.filter(
+    ({ key, type }) => SECTIONS.has(key.split(".")[0]!) && ["text", "number"].includes(type),
+  ).map(({ key }) => key),
+  ...SESSIONS,
+]);
 
 /** @param name The path of a setting. @returns Whether a page may show it. */
 export function isPageSetting(name: string): boolean {
-  return SETTINGS.has(name);
+  return SHOWN.has(name);
 }
 
 /**
@@ -33,11 +36,11 @@ export function isPageSetting(name: string): boolean {
  * @param locale The language of the page.
  * @returns Its value, or a dash when the store has none.
  */
-export function settingText(config: StoreConfig, name: string, locale: string): string {
-  const value = SETTINGS.get(name)?.reduce<unknown>(
-    (part, key) => (part as Record<string, unknown> | undefined)?.[key],
-    config,
-  );
+export function settingText(config: StorefrontConfig, name: string, locale: string): string {
+  if (!isPageSetting(name)) return "–";
+  const value = name
+    .split(".")
+    .reduce<unknown>((part, key) => (part as Record<string, unknown> | undefined)?.[key], config);
   if (typeof value === "number") return new Intl.NumberFormat(locale).format(value);
   return typeof value === "string" ? value : "–";
 }

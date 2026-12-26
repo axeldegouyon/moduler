@@ -2,61 +2,41 @@ import type { StoreConfig } from "@modulerjs/config";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { SyncReport } from "../../modules/supply/types";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
-import type { SupplierGatewayRegistry } from "./gateway-registry";
+import type { Suppliers } from "./suppliers";
 
 /** Copies the supplier's rates, stock and costs, so that checkout never depends on it. */
 export class SupplierSync {
   /**
    * @param supply The local copy.
-   * @param gateways The adapters.
+   * @param suppliers The suppliers, with their adapters.
    * @param alerts The operator alerts.
-   * @param config The store config.
+   * @param shipping The store's shipping settings.
    */
   constructor(
     private readonly supply: SupplyModuleService,
-    private readonly gateways: Pick<SupplierGatewayRegistry, "forKey">,
+    private readonly suppliers: Pick<Suppliers, "find" | "gateway">,
     private readonly alerts: Pick<OperatorAlerts, "raise">,
-    private readonly config: Pick<StoreConfig, "supplier" | "shipping">,
+    private readonly shipping: Pick<StoreConfig["shipping"], "rateChangeAlertPercent">,
   ) {}
-
-  /**
-   * Get the store's supplier, created on first use.
-   *
-   * @returns The supplier's id.
-   */
-  async ensureSupplier(): Promise<string> {
-    const { adapterKey, name, shipFromCountry } = this.config.supplier;
-    const [existing] = await this.supply.listSuppliers({ adapter_key: adapterKey });
-    if (existing) return existing.id;
-    const others = await this.supply.listSuppliers({ is_active: true });
-    if (others.length > 0) {
-      await this.supply.updateSuppliers(others.map(({ id }) => ({ id, is_active: false })));
-    }
-    const created = await this.supply.createSuppliers({
-      name,
-      adapter_key: adapterKey,
-      ship_from_country: shipFromCountry,
-    });
-    return created.id;
-  }
 
   /**
    * Refresh the shipping methods and rates.
    *
+   * @param id The supplier; the active one by default.
    * @returns What was stored, and the changes above the alert threshold.
    * @throws {SupplierError} If the supplier cannot be read; the previous rates are kept.
    */
-  async syncRates(): Promise<SyncReport> {
-    const supplierId = await this.ensureSupplier();
-    const gateway = this.gateways.forKey(this.config.supplier.adapterKey);
+  async syncRates(id?: string): Promise<SyncReport> {
+    const supplier = await this.suppliers.find(id);
+    const gateway = this.suppliers.gateway(supplier);
     const [methods, rates] = await Promise.all([
       gateway.listShippingMethods(),
       gateway.fetchShippingRates(),
     ]);
     const report = await this.supply.replaceShippingRates(
-      supplierId,
+      supplier.id,
       { methods, rates },
-      this.config.shipping.rateChangeAlertPercent,
+      this.shipping.rateChangeAlertPercent,
     );
     if (report.alerts.length > 0) {
       await this.alerts.raise("ratesChanged", {
@@ -73,20 +53,22 @@ export class SupplierSync {
   }
 
   /**
-   * Refresh stock and costs of the mapped variants.
+   * Refresh stock and costs of the variants mapped to a supplier.
    *
-   * @returns The products updated, with their previous cost.
+   * @param id The supplier; the active one by default.
+   * @returns Whether it is the active supplier, and the products updated with their previous cost.
    * @throws {SupplierError} If the supplier cannot be read.
    */
-  async syncCatalog(): Promise<
-    { variantId: string; previousCost: number; cost: number; stock: number | null }[]
-  > {
-    const gateway = this.gateways.forKey(this.config.supplier.adapterKey);
-    if (!gateway.capabilities().catalog) return [];
-    const supplierId = await this.ensureSupplier();
+  async syncCatalog(id?: string): Promise<{
+    isActive: boolean;
+    updates: { variantId: string; previousCost: number; cost: number; stock: number | null }[];
+  }> {
+    const supplier = await this.suppliers.find(id);
+    const gateway = this.suppliers.gateway(supplier);
+    if (!gateway.capabilities().catalog) return { isActive: supplier.is_active, updates: [] };
     const [catalog, products] = await Promise.all([
       gateway.fetchCatalog(),
-      this.supply.listSupplierProducts({ supplier_id: supplierId }),
+      this.supply.listSupplierProducts({ supplier_id: supplier.id }),
     ]);
     const bySku = new Map(catalog.map((item) => [item.supplierSku, item]));
     const syncedAt = new Date();
@@ -111,6 +93,9 @@ export class SupplierSync {
     if (updates.length > 0) {
       await this.supply.updateSupplierProducts(updates.map((update) => update.values));
     }
-    return updates.map(({ values: _values, ...update }) => update);
+    return {
+      isActive: supplier.is_active,
+      updates: updates.map(({ values: _values, ...update }) => update),
+    };
   }
 }

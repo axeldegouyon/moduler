@@ -16,7 +16,9 @@ const schema = z.strictObject({
 /** Record an email given in a form of the storefront. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  await getRuntime(req.scope).profiles.capture({
+  await (
+    await getRuntime(req.scope)
+  ).profiles.capture({
     email: body.email,
     locale: body.locale,
     subjectId: body.subject_id,

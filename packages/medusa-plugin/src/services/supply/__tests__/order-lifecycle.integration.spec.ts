@@ -1,5 +1,7 @@
 import { moduleIntegrationTestRunner } from "@medusajs/test-utils";
+import type { SupplierConnector } from "@modulerjs/config";
 import { SandboxSupplierAdapter } from "@modulerjs/supplier-testkit";
+import { z } from "zod";
 import { SUPPLY_MODULE } from "../../../modules/supply";
 import * as models from "../../../modules/supply/models";
 import type SupplyModuleService from "../../../modules/supply/service";
@@ -8,7 +10,9 @@ import { OrderRouting } from "../order-routing";
 import { OrderStatusSync } from "../order-status-sync";
 import type { PaidOrder } from "../paid-order";
 import { ShippingQuoteService } from "../shipping-quotes";
+import { SupplierDesk } from "../supplier-desk";
 import { SupplierSync } from "../supplier-sync";
+import { Suppliers } from "../suppliers";
 
 jest.setTimeout(60_000);
 
@@ -18,15 +22,7 @@ const shipping = {
   packagingAllowanceG: 100,
   rateChangeAlertPercent: 10,
 };
-const supplier = {
-  adapterKey: "sandbox",
-  name: "Sandbox",
-  shipFromCountry: "fr",
-  credentialsEnv: [],
-  settings: {},
-  handoffAttempts: 3,
-  alertAfterHours: 12,
-};
+const handoff = { attempts: 3, alertAfterHours: 12 };
 const paidOrder: PaidOrder = {
   id: "order_1",
   number: 1001,
@@ -51,6 +47,8 @@ const paidOrder: PaidOrder = {
   ],
 };
 
+const ORDERS = new Set(["order_1", "order_2"]);
+
 moduleIntegrationTestRunner<SupplyModuleService>({
   moduleName: SUPPLY_MODULE,
   resolve: `${__dirname}/../../../modules/supply`,
@@ -62,13 +60,18 @@ moduleIntegrationTestRunner<SupplyModuleService>({
     const alerts: { name: string; values?: Record<string, unknown> }[] = [];
     const onStage = jest.fn(async (..._args: unknown[]) => undefined);
 
-    const build = (adapterKey = "sandbox") => {
-      const gateways = new SupplierGatewayRegistry({ sandbox: () => sandbox }, {} as never);
+    const build = (
+      others: Record<string, SupplierConnector> = {},
+      env: Record<string, string> = {},
+    ) => {
+      const connectors = { sandbox: { create: () => sandbox }, ...others };
+      const gateways = new SupplierGatewayRegistry(connectors, {} as never, env);
+      const suppliers = new Suppliers(service, gateways);
       const quotes = new ShippingQuoteService(service, shipping);
       const shared = {
         supply: service,
-        gateways,
-        orders: { read: async (id: string) => (id === paidOrder.id ? paidOrder : null) },
+        suppliers,
+        orders: { read: async (id: string) => (ORDERS.has(id) ? { ...paidOrder, id } : null) },
         events: {
           publish: async (event: unknown) => {
             published.push(event as (typeof published)[number]);
@@ -76,16 +79,17 @@ moduleIntegrationTestRunner<SupplyModuleService>({
           },
         },
         lock: { run: (_id: string, change: () => Promise<unknown>) => change() },
-        settings: { ...supplier, adapterKey },
+        settings: handoff,
         alerts: {
           raise: async (name: string, values?: Record<string, unknown>) =>
             void alerts.push({ name, values }),
         },
-        adapterKey,
       };
       return {
         quotes,
-        sync: new SupplierSync(service, gateways, shared.alerts, { supplier, shipping }),
+        gateways,
+        suppliers,
+        sync: new SupplierSync(service, suppliers, shared.alerts, shipping),
         routing: new OrderRouting({ ...shared, quotes } as never),
         status: new OrderStatusSync({ ...shared, onStage } as never),
       };
@@ -102,8 +106,8 @@ moduleIntegrationTestRunner<SupplyModuleService>({
         catalog: [{ supplierSku: "SKU-1", unitCost: { amount: 5, currencyCode: "eur" }, stock: 9 }],
         now: () => now,
       });
-      const { sync } = build();
-      const supplierId = await sync.ensureSupplier();
+      const { suppliers, sync } = build();
+      const { id: supplierId } = await suppliers.ensureActive();
       await service.createSupplierProducts({
         supplier_id: supplierId,
         variant_id: "variant_1",
@@ -269,13 +273,15 @@ moduleIntegrationTestRunner<SupplyModuleService>({
       });
 
       it("alerts once on a hold, and ignores an unknown reference", async () => {
-        const { routing, status } = build();
+        const { routing, status, suppliers } = build();
         const { supplier_ref } = await routing.route("order_1");
+        const { id } = await suppliers.active();
         sandbox.setStatus(supplier_ref!, "address_check");
-        await status.onSupplierUpdate(supplier_ref!);
-        await status.onSupplierUpdate(supplier_ref!);
+        await status.onSupplierUpdate(id, supplier_ref!);
+        await status.onSupplierUpdate(id, supplier_ref!);
         expect(alerts).toHaveLength(1);
-        expect(await status.onSupplierUpdate("unknown")).toBe(false);
+        expect(await status.onSupplierUpdate(id, "unknown")).toBe(false);
+        expect(await status.onSupplierUpdate("sup_other", supplier_ref!)).toBe(false);
       });
 
       it("keeps polling the other orders when one cannot be read", async () => {
@@ -286,14 +292,122 @@ moduleIntegrationTestRunner<SupplyModuleService>({
       });
     });
 
+    describe("another supplier", () => {
+      const catalog = { restoreStock: jest.fn(), checkMargins: jest.fn() };
+      const offerShipping = jest.fn();
+      let second: SandboxSupplierAdapter;
+
+      /** The services of a store with a second connector, which needs a key and an account. */
+      const buildTwo = (env: Record<string, string> = { SECOND_KEY: "key" }) => {
+        const built = build(
+          {
+            second: {
+              secrets: ["SECOND_KEY"],
+              settings: z.strictObject({ account: z.string() }),
+              create: () => second,
+            },
+          },
+          env,
+        );
+        const { gateways, sync } = built;
+        return {
+          ...built,
+          desk: new SupplierDesk({ supply: service, gateways, sync, catalog, offerShipping }),
+        };
+      };
+      const input = { name: "Second", ship_from_country: "de", settings: { account: "42" } };
+      const map = (supplierId: string) =>
+        service.createSupplierProducts({
+          supplier_id: supplierId,
+          variant_id: "variant_1",
+          supplier_sku: "SKU-2",
+          unit_cost: 3,
+          currency_code: "eur",
+        });
+
+      beforeEach(() => {
+        jest.clearAllMocks();
+        second = new SandboxSupplierAdapter({
+          callbackSecret: "other",
+          catalog: [
+            { supplierSku: "SKU-2", unitCost: { amount: 3, currencyCode: "eur" }, stock: 7 },
+          ],
+          now: () => now,
+        });
+      });
+
+      it("gets the next orders, while the sent ones stay where they are", async () => {
+        const { desk, routing, status, suppliers } = buildTwo();
+        const first = await routing.route("order_1");
+        const { id } = await desk.create({ ...input, adapter_key: "second" });
+        expect((await suppliers.active()).adapter_key).toBe("sandbox");
+        await map(id);
+        await desk.activate(id);
+        expect((await suppliers.active()).id).toBe(id);
+        expect(await service.listSuppliers({ is_active: true })).toHaveLength(1);
+        expect(offerShipping).toHaveBeenCalledTimes(1);
+        expect(catalog.restoreStock).toHaveBeenCalledTimes(1);
+
+        const next = await routing.route("order_2");
+        expect(second.orderCount).toBe(1);
+        expect(sandbox.orderCount).toBe(1);
+        expect((await suppliers.ofOrder(first.id)).adapter_key).toBe("sandbox");
+        expect((await suppliers.ofOrder(next.id)).adapter_key).toBe("second");
+        after(3);
+        expect(await status.pollOpenOrders()).toEqual({ polled: 2, failed: 0 });
+      });
+
+      it("is refused while a key or a product is missing", async () => {
+        const { desk, suppliers } = buildTwo({});
+        const { id } = await desk.create({ ...input, adapter_key: "second" });
+        await expect(desk.activate(id)).rejects.toThrow("SECOND_KEY");
+        await expect(buildTwo().desk.activate(id)).rejects.toThrow("SKU-1");
+        expect((await suppliers.active()).adapter_key).toBe("sandbox");
+        const { suppliers: views, connectors } = await desk.list();
+        expect(views.map(({ missing_secrets }) => missing_secrets)).toEqual([[], ["SECOND_KEY"]]);
+        expect(connectors.find(({ key }) => key === "second")).toEqual({
+          key: "second",
+          fields: [{ key: "account", type: "text", isOptional: false }],
+          secrets: [{ name: "SECOND_KEY", is_set: false }],
+        });
+      });
+
+      it("has the account its connector asks for", async () => {
+        const { desk } = buildTwo();
+        const adapter_key = "second";
+        await expect(desk.create({ ...input, settings: {}, adapter_key })).rejects.toThrow(
+          "account",
+        );
+        await expect(desk.create({ ...input, adapter_key: "unknown" })).rejects.toThrow(
+          'No connector "unknown" is installed',
+        );
+        const { id } = await desk.create({ ...input, adapter_key });
+        const changed = await desk.update(id, { ...input, name: "Renamed" });
+        expect(changed).toMatchObject({ name: "Renamed", adapter_key, is_active: false });
+      });
+
+      it("without a key leaves its orders to an operator", async () => {
+        const { desk, routing } = buildTwo();
+        const { id } = await desk.create({ ...input, adapter_key: "second" });
+        await map(id);
+        await desk.activate(id);
+        const order = await buildTwo({}).routing.route("order_1");
+        expect(order).toMatchObject({ handoff_status: "PENDING", attempts: 1 });
+        expect(order.last_error).toContain("SECOND_KEY is not set");
+        await routing.retryPending();
+        expect(second.orderCount).toBe(1);
+      });
+    });
+
     describe("catalog", () => {
       it("copies cost and stock, and marks an unlisted product out of stock", async () => {
         const { sync } = build();
-        expect(await sync.syncCatalog()).toEqual([
-          { variantId: "variant_1", previousCost: 4, cost: 5, stock: 9 },
-        ]);
+        expect(await sync.syncCatalog()).toEqual({
+          isActive: true,
+          updates: [{ variantId: "variant_1", previousCost: 4, cost: 5, stock: 9 }],
+        });
         jest.spyOn(sandbox, "fetchCatalog").mockResolvedValue([]);
-        expect((await sync.syncCatalog())[0]).toMatchObject({ cost: 5, stock: 0 });
+        expect((await sync.syncCatalog()).updates[0]).toMatchObject({ cost: 5, stock: 0 });
       });
     });
   },

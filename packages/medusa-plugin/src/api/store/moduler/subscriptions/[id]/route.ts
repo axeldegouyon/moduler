@@ -13,7 +13,7 @@ const schema = z.strictObject({
 /** Change the interval, quantity, address or card of a subscription. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  const { subscriptions } = getRuntime(req.scope);
+  const { subscriptions } = await getRuntime(req.scope);
   const subscription = await subscriptions.own(req.params.id, actorId(req));
   await subscriptions.update(subscription, {
     intervalDays: body.interval_days,

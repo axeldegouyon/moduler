@@ -14,7 +14,7 @@ const startsWith = (prefix: string) => (text: string) =>
 
 type Field = Omit<TextQuestion, "name" | "current"> & { fallback?: string };
 
-/** Asks for the settings of a store, and writes them in its `.env`. */
+/** Asks about a store, and writes in its `.env` what belongs to the server. */
 export class Questions {
   /** @param env The file to fill in. @param prompter Who answers. */
   constructor(
@@ -22,19 +22,33 @@ export class Questions {
     private readonly prompter: Prompter,
   ) {}
 
-  /** The name, the contact and the company, which the legal pages show. */
-  async identity(): Promise<void> {
-    await this.#text("STORE_IDENTITY_NAME", { label: "Name of the store" });
-    await this.#text("STORE_IDENTITY_SUPPORT_EMAIL", {
-      label: "Email customers write to",
-      check: isEmail,
-    });
-    await this.#text("STORE_IDENTITY_LEGAL_ENTITY_NAME", { label: "Company" });
-    await this.#text("STORE_IDENTITY_LEGAL_ENTITY_ADDRESS", { label: "Address of the company" });
-    await this.#text("STORE_IDENTITY_LEGAL_ENTITY_COUNTRY", {
-      label: "Country of the company",
-      check: isCountry,
-    });
+  /**
+   * Ask for the name, the contact and the company, which the legal pages show. They are settings
+   * of the database, so they are asked once, before it is filled: the admin changes them after.
+   *
+   * @returns The answers, by setting.
+   */
+  async identity(): Promise<Record<string, string>> {
+    const ask = (name: string, label: string, check?: TextQuestion["check"]) =>
+      this.prompter.text({ name, label, ...(check && { check }) });
+    return {
+      "identity.name": await ask("MODULER_STORE_NAME", "Name of the store"),
+      "identity.supportEmail": await ask(
+        "MODULER_SUPPORT_EMAIL",
+        "Email customers write to",
+        isEmail,
+      ),
+      "identity.legalEntity.name": await ask("MODULER_COMPANY_NAME", "Company"),
+      "identity.legalEntity.address": await ask(
+        "MODULER_COMPANY_ADDRESS",
+        "Address of the company",
+      ),
+      "identity.legalEntity.country": await ask(
+        "MODULER_COMPANY_COUNTRY",
+        "Country of the company",
+        isCountry,
+      ),
+    };
   }
 
   /** The host names, for which Caddy gets the certificates. */

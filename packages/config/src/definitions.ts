@@ -23,9 +23,9 @@ export interface IntegrationDefinition<
   Settings extends z.ZodObject = z.ZodObject,
 > {
   family: Family;
-  /** How the store config names it. Its settings are under `<family>.<name>`. */
+  /** Its name in the variables of the store, such as `smtp` in `STORE_EMAIL_SMTP_HOST`. */
   name: Name;
-  /** Its settings. A key that ends with `Env` holds the name of a variable, never a secret. */
+  /** Its settings. Each one comes from a variable; none of them is a secret. */
   settings: Settings;
   /** The environment variables that hold its secrets. */
   secrets?(settings: z.output<Settings>): string[];
@@ -60,7 +60,7 @@ const RESERVED = new Set(["email", "marketing", "webhook"]);
  *
  * @param definition The integration.
  * @returns The same definition, with its exact type.
- * @throws {Error} If its name cannot be a key of the config, or is one of Moduler's.
+ * @throws {Error} If its name cannot be part of the name of a variable, or is one of Moduler's.
  */
 export function defineIntegration<
   const Family extends IntegrationFamily,

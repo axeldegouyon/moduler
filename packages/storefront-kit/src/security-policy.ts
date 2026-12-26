@@ -1,4 +1,4 @@
-import type { Origins, StoreConfig } from "@modulerjs/config";
+import type { Origins, BaseConfig } from "@modulerjs/config";
 
 export interface SecurityPolicyOptions {
   /** Whether this is the development server, which needs `eval`. */
@@ -14,7 +14,7 @@ export interface SecurityPolicyOptions {
  * @param options Whether this is the development server, and where pictures come from.
  * @returns The value of `Content-Security-Policy`.
  */
-export function securityPolicy(config: StoreConfig, options: SecurityPolicyOptions = {}): string {
+export function securityPolicy(config: BaseConfig, options: SecurityPolicyOptions = {}): string {
   const from = (kind: keyof Origins) =>
     config.integrations.flatMap(({ origins }) => origins[kind] ?? []);
   const stripe = config.payments.stripe ? ["https://js.stripe.com", "https://*.js.stripe.com"] : [];

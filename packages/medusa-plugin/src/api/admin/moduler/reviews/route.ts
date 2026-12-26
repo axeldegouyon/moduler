@@ -12,7 +12,9 @@ const schema = z.object({
 /** List reviews to moderate. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { status, limit, offset } = parseInput(schema, req.query);
-  const [reviews, count] = await getRuntime(req.scope).reviews.listAndCountReviews(
+  const [reviews, count] = await (
+    await getRuntime(req.scope)
+  ).reviews.listAndCountReviews(
     { status },
     { relations: ["photos"], order: { created_at: "ASC" }, take: limit, skip: offset },
   );

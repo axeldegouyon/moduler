@@ -12,10 +12,9 @@ const schema = z.strictObject({
 
 /** List the outgoing webhook endpoints, without their secrets. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const endpoints = await getRuntime(req.scope).eventStore.listWebhookEndpoints(
-    {},
-    { order: { created_at: "ASC" } },
-  );
+  const endpoints = await (
+    await getRuntime(req.scope)
+  ).eventStore.listWebhookEndpoints({}, { order: { created_at: "ASC" } });
   res.json({
     endpoints: endpoints.map(({ secret_encrypted: _secret, ...endpoint }) => endpoint),
     event_names: EVENT_NAMES,
@@ -25,9 +24,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
 /** Add an endpoint; its secret is shown only in this answer. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { url, event_types, purpose } = parseInput(schema, req.body);
-  const created = await getRuntime(req.scope).webhookEndpoints.create(
-    { url, eventTypes: event_types, purpose },
-    actorId(req),
-  );
+  const created = await (
+    await getRuntime(req.scope)
+  ).webhookEndpoints.create({ url, eventTypes: event_types, purpose }, actorId(req));
   res.status(201).json(created);
 }

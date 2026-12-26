@@ -1,4 +1,4 @@
-import { type StoreConfig, storeUrl } from "@modulerjs/config";
+import { type BaseConfig, type StorefrontConfig, storeUrl } from "@modulerjs/config";
 import type { Metadata, MetadataRoute } from "next";
 import type { Catalog } from "../data/catalog.js";
 import type { Product } from "../data/types.js";
@@ -27,7 +27,7 @@ const PRIVATE_PATHS = [
  * @returns Next's metadata.
  */
 export function pageMetadata(
-  config: StoreConfig,
+  config: StorefrontConfig,
   page: {
     locale: string;
     path: string;
@@ -86,7 +86,7 @@ interface SitemapEntry {
  * @returns The sitemap, with the language versions of each page.
  */
 export async function buildSitemap(options: {
-  config: StoreConfig;
+  config: BaseConfig;
   catalog: Pick<Catalog, "listCategories" | "listHandles">;
   pages: Pick<PageList, "list">;
 }): Promise<MetadataRoute.Sitemap> {
@@ -127,7 +127,7 @@ export async function buildSitemap(options: {
 }
 
 /** @param config The store config. @returns What search engines may read. */
-export function buildRobots(config: StoreConfig): MetadataRoute.Robots {
+export function buildRobots(config: BaseConfig): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
@@ -146,7 +146,7 @@ export function buildRobots(config: StoreConfig): MetadataRoute.Robots {
  * @param locale The page's locale.
  * @returns The data of a `JsonLd`.
  */
-export function productData(config: StoreConfig, product: Product, locale: string): object {
+export function productData(config: StorefrontConfig, product: Product, locale: string): object {
   const url = `${storeUrl(config)}/${locale}/products/${product.handle}`;
   const { count, average } = product.rating;
   return {
@@ -187,7 +187,7 @@ export function productData(config: StoreConfig, product: Product, locale: strin
  * @returns The data of a `JsonLd`.
  */
 export function breadcrumbsData(
-  config: StoreConfig,
+  config: BaseConfig,
   locale: string,
   items: readonly { name: string; path: string }[],
 ): object {

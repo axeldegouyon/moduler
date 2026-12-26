@@ -24,12 +24,12 @@ const { orderCreated } = completeCartWorkflow.hooks as unknown as {
 
 orderCreated(
   async ({ order_id, cart_id }, { container }) => {
-    await getRuntime(container).lifecycle.onCreated(order_id, cart_id);
+    await (await getRuntime(container)).lifecycle.onCreated(order_id, cart_id);
     return new StepResponse(undefined, { order_id, cart_id });
   },
   async (created, { container }) => {
     if (!created) return;
-    const { eventStore, affiliates, supply } = getRuntime(container);
+    const { eventStore, affiliates, supply } = await getRuntime(container);
     await eventStore.deleteEventOutboxes(orderPlacedEventId(created.cart_id));
     await affiliates.deleteCommissionEntries({ order_id: created.order_id });
     await affiliates.deleteOrderAttributions(created.order_id);

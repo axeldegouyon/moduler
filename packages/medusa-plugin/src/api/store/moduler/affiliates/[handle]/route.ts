@@ -4,7 +4,7 @@ import { getRuntime } from "../../../../../runtime";
 
 /** Give the public code of an affiliate, shown to visitors who refuse trackers. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { affiliates, config } = getRuntime(req.scope);
+  const { affiliates, config } = await getRuntime(req.scope);
   const [affiliate] = config.flags.affiliates
     ? await affiliates.listAffiliates(
         { handle: req.params.handle.toLowerCase(), status: "ACTIVE" },

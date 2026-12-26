@@ -14,21 +14,22 @@ medusaIntegrationTestRunner({
     });
 
     const buyRouted = async (items = [{ sku: "MUG", quantity: 2 }], options?: object) => {
-      const { lifecycle, supply } = getRuntime(getContainer());
+      const { lifecycle, supply } = await getRuntime(getContainer());
       const order = await shopper.buy(items, options);
       await lifecycle.captureAndRoute(order.id);
       const [supplierOrder] = await supply.listSupplierOrders({ order_id: order.id });
       return { order, ref: supplierOrder.supplier_ref!, supplierOrderId: supplierOrder.id };
     };
-    const reach = async (ref: string, status: string) => {
+    const reach = async (ref: string, supplierStatus: string) => {
       const { sandbox } = globalThis as unknown as {
         sandbox: import("@modulerjs/supplier-testkit").SandboxSupplierAdapter;
       };
-      sandbox.setStatus(ref, status);
-      await getRuntime(getContainer()).status.onSupplierUpdate(ref);
+      sandbox.setStatus(ref, supplierStatus);
+      const { status, suppliers } = await getRuntime(getContainer());
+      await status.onSupplierUpdate((await suppliers.active()).id, ref);
     };
     const refunded = async (orderId: string) =>
-      (await getRuntime(getContainer()).orders.read(orderId))!.payments
+      (await (await getRuntime(getContainer())).orders.read(orderId))!.payments
         .flatMap((payment) => payment.refunds)
         .reduce((sum, refund) => sum + refund.amount, 0);
     const openWithdrawal = async (order_number: number) =>
@@ -41,7 +42,7 @@ medusaIntegrationTestRunner({
 
     it("cancels and refunds an order withdrawn before dispatch", async () => {
       const { order, supplierOrderId } = await buyRouted();
-      const { supply, eventStore, customerOrders, orders } = getRuntime(getContainer());
+      const { supply, eventStore, customerOrders, orders } = await getRuntime(getContainer());
       const { token, open, items } = await openWithdrawal(order.display_id);
       expect(open).toBe(true);
       expect(items).toHaveLength(1);
@@ -95,7 +96,7 @@ medusaIntegrationTestRunner({
       const { order, supplierOrderId } = await buyRouted();
       const { config } = await adminHeaders(getContainer());
       expect((await api.post(`/admin/orders/${order.id}/cancel`, {}, config)).status).toBe(200);
-      const { supply } = getRuntime(getContainer());
+      const { supply } = await getRuntime(getContainer());
       await eventually(
         async () => (await supply.retrieveSupplierOrder(supplierOrderId)).stage === "CANCELLED",
       );

@@ -5,7 +5,7 @@
 | Guide | Content |
 | --- | --- |
 | [Open a store](guides/open-a-store.md) | From the starter to a store of your brand that takes payments |
-| [Change the settings](guides/settings.md) | Environment variables, several stores with the same images |
+| [Change the settings](guides/settings.md) | The settings of the admin, of the config file and of `.env`, and where each one is |
 | [Languages](guides/languages.md) | Choose, change and add languages |
 | [Connect a supplier](guides/supplier-adapter.md) | Write, test and install a supplier adapter |
 | [Emails and campaigns](guides/emails.md) | SMTP, Dittofeed; texts and campaigns |

@@ -12,7 +12,7 @@ const schema = z.union([
 /** Open the withdrawal form of an order. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  const { orderStatus, withdrawals } = getRuntime(req.scope);
+  const { orderStatus, withdrawals } = await getRuntime(req.scope);
   const token =
     "token" in body
       ? body.token

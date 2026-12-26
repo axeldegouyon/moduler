@@ -20,6 +20,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
     throw new MedusaError(MedusaError.Types.FORBIDDEN, "Sign in again to change how you are paid");
   }
   res.json(
-    await getRuntime(req.scope).payouts.chooseMethod(actorId(req), { provider, email }, locale),
+    await (
+      await getRuntime(req.scope)
+    ).payouts.chooseMethod(actorId(req), { provider, email }, locale),
   );
 }

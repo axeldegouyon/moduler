@@ -13,6 +13,6 @@ const schema = z.strictObject({
 /** Ask for an export or an erasure; the person confirms it from an email. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { email, kind, locale } = parseInput(schema, req.body);
-  await getRuntime(req.scope).privacy.request(email, kind, locale);
+  await (await getRuntime(req.scope)).privacy.request(email, kind, locale);
   res.sendStatus(202);
 }

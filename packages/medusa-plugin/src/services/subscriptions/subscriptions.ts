@@ -173,6 +173,7 @@ export class Subscriptions {
     const refuse = (message: string) => {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, message);
     };
+    if (!this.deps.config.flags.subscriptions) refuse("This store has no subscriptions any more");
     if (!cart.customer?.has_account) refuse("Sign in to subscribe");
     if (!cart.metadata?.[MANDATE_KEY]) refuse("Agree to the automatic charges to subscribe");
     const saved = cart.payment_collection?.payment_sessions?.some(
@@ -550,9 +551,13 @@ export class Subscriptions {
     });
   }
 
-  /** @param variantIds Variants. @returns The intervals offered for the product of each one. */
+  /**
+   * @param variantIds Variants.
+   * @returns The intervals offered for the product of each one; none once the store turned
+   *   subscriptions off, so that each one ends after a last delivery.
+   */
   private async intervalsOfAll(variantIds: string[]): Promise<ReadonlyMap<string, number[]>> {
-    if (variantIds.length === 0) return new Map();
+    if (variantIds.length === 0 || !this.deps.config.flags.subscriptions) return new Map();
     const { data } = await this.deps.container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "variant",
       fields: ["id", "product.id", "product.metadata"],

@@ -2,12 +2,12 @@
 
 An integration connects a store to an email, marketing, analytics or payment service. Each one is a package, and a store installs only those it wants.
 
-| Family | Packages of Moduler | Setting that chooses |
+| Family | Packages of Moduler | Variable that chooses |
 |---|---|---|
-| Email | `integration-email-smtp`, `integration-email-dittofeed` | `email.adapterKey` |
-| Marketing | `integration-marketing-dittofeed` | `marketing.adapterKey` |
-| Analytics and advertising | `integration-analytics-umami`, `integration-analytics-meta`, `integration-analytics-google-tag` | `analytics.adapterKeys`, one or several |
-| Payment | `integration-payment-paypal`. Stripe is built in | `paymentProviders` of each region |
+| Email | `integration-email-smtp`, `integration-email-dittofeed` | `STORE_EMAIL_ADAPTER_KEY` |
+| Marketing | `integration-marketing-dittofeed` | `STORE_MARKETING_ADAPTER_KEY` |
+| Analytics and advertising | `integration-analytics-umami`, `integration-analytics-meta`, `integration-analytics-google-tag` | `STORE_ANALYTICS_ADAPTER_KEYS`, one or several |
+| Payment | `integration-payment-paypal`. Stripe is built in | `STORE_PAYMENTS_PROVIDERS`, in the order customers see |
 
 Suppliers have [their own guide](supplier-adapter.md).
 
@@ -31,8 +31,8 @@ import { defineIntegration, z } from "@modulerjs/config";
 export const sample = defineIntegration({
   family: "analytics",
   name: "sample",
-  settings: z.strictObject({ site: z.string(), apiKeyEnv: z.string().default("SAMPLE_KEY") }),
-  secrets: ({ apiKeyEnv }) => [apiKeyEnv],
+  settings: z.strictObject({ site: z.string() }),
+  secrets: () => ["SAMPLE_KEY"],
   purposes: () => ["ANALYTICS"],
   receivesEvents: true,
   origins: () => ({
@@ -45,17 +45,18 @@ export const sample = defineIntegration({
 
 | Key | Use |
 |---|---|
-| `settings` | What the store fills in at `analytics.sample`. Each setting also gets a variable, such as `STORE_ANALYTICS_SAMPLE_SITE` |
+| `settings` | What the store says about its account. Each one is a variable of `.env`, such as `STORE_ANALYTICS_SAMPLE_SITE` |
 | `secrets` | The names of the variables that hold its secrets. The backend does not start without them |
 | `purposes` | The consent it needs. Visitors are asked only for what the tools in use need, and see no banner when they need nothing |
 | `receivesEvents` | The tool has a server side that receives the store's events |
 | `origins` | The addresses its script uses. The browser blocks every other one |
 | `forBrowser` | The settings that the browser may see. Put no secret there |
 
-Add it to the list of `store/integrations.ts`, then name it in the config:
+Add it to the list of `store/integrations.ts`, then name it in `.env`:
 
-```ts
-analytics: { adapterKeys: ["umami", "sample"], sample: { site: "abc" } },
+```sh
+STORE_ANALYTICS_ADAPTER_KEYS=umami,sample
+STORE_ANALYTICS_SAMPLE_SITE=abc
 ```
 
 Add its variables to `.env.example` and `infra/settings.yaml`: `npm test` names those that are missing. Add its secrets to `.env`, to `.env.example` without their value, and to `x-backend` in `compose.yaml`.

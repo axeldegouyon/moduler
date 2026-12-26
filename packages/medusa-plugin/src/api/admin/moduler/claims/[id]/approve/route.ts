@@ -4,6 +4,6 @@ import { getRuntime } from "../../../../../../runtime";
 
 /** Approve a claim that has evidence. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  await getRuntime(req.scope).productInfo.approveClaim(req.params.id, actorId(req));
+  await (await getRuntime(req.scope)).productInfo.approveClaim(req.params.id, actorId(req));
   res.sendStatus(204);
 }

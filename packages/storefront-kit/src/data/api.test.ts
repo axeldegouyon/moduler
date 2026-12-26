@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { storeConfig } from "../testing/fixtures.js";
+import { liveConfig } from "../testing/fixtures.js";
 import { StoreApi } from "./api.js";
 import { type Backend, BackendError, type BackendRequest } from "./backend.js";
 
@@ -41,7 +41,7 @@ const backend = {
   },
 } as Backend;
 const api = new StoreApi({
-  config: storeConfig(),
+  config: liveConfig(),
   backend,
   catalog: { regionId: async (locale) => `reg_${locale}` },
   revalidateSecret: "a-secret",
@@ -319,15 +319,18 @@ describe("events", () => {
 
 describe("revalidation", () => {
   it("needs the secret", async () => {
-    const attempt = (secret?: string) =>
-      send("POST revalidate", {
+    const attempt = (secret?: string, query = "") =>
+      send(`POST revalidate${query}`, {
         headers: { origin: "", ...(secret && { "x-moduler-revalidate": secret }) },
       });
     expect((await attempt()).status).toBe(401);
     expect((await attempt("a-guess!")).status).toBe(401);
     expect(revalidateTag).not.toHaveBeenCalled();
     expect((await attempt("a-secret")).status).toBe(204);
-    expect(revalidateTag).toHaveBeenCalledWith("catalog", "max");
+    expect(revalidateTag).toHaveBeenLastCalledWith("catalog", "max");
+    expect((await attempt("a-secret", "?what=settings")).status).toBe(204);
+    expect(revalidateTag).toHaveBeenCalledWith("settings", { expire: 0 });
+    expect(revalidateTag).toHaveBeenLastCalledWith("catalog", { expire: 0 });
   });
 });
 

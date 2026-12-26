@@ -14,7 +14,9 @@ const schema = z.strictObject({
 /** Change an endpoint, or turn it on or off. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { url, event_types, purpose, is_active } = parseInput(schema, req.body);
-  await getRuntime(req.scope).webhookEndpoints.update(
+  await (
+    await getRuntime(req.scope)
+  ).webhookEndpoints.update(
     req.params.id,
     { url, eventTypes: event_types, purpose, isActive: is_active },
     actorId(req),
@@ -24,7 +26,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<voi
 
 /** Delete an endpoint and its delivery log. */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { eventStore } = getRuntime(req.scope);
+  const { eventStore } = await getRuntime(req.scope);
   await eventStore.deleteEventDeliveries({ endpoint_id: req.params.id });
   await eventStore.deleteWebhookEndpoints(req.params.id);
   res.sendStatus(204);

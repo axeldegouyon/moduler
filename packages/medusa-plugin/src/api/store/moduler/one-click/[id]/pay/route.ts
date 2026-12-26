@@ -9,7 +9,9 @@ const schema = z.strictObject({ card_id: idText });
 /** Pay a prepared order; calling it again never charges twice. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { card_id } = parseInput(schema, req.body);
-  const result = await getRuntime(req.scope).oneClick.pay(actorId(req), req.params.id, card_id);
+  const result = await (
+    await getRuntime(req.scope)
+  ).oneClick.pay(actorId(req), req.params.id, card_id);
   res.json(
     result.status === "PAID"
       ? { status: "PAID", order: await describeOrder(req.scope, result.orderId) }

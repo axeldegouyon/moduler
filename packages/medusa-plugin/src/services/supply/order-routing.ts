@@ -7,19 +7,19 @@ import { runEach } from "../../lib/run-each";
 import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
 import type { OrderLock } from "../orders/order-lock";
-import type { SupplierGatewayRegistry } from "./gateway-registry";
 import type { PaidOrder, PaidOrderReader } from "./paid-order";
 import type { ShippingQuoteService } from "./shipping-quotes";
+import type { Suppliers } from "./suppliers";
 
 interface Dependencies {
   supply: SupplyModuleService;
-  gateways: Pick<SupplierGatewayRegistry, "forKey">;
+  suppliers: Pick<Suppliers, "active" | "ofOrder" | "gateway">;
   quotes: Pick<ShippingQuoteService, "quote">;
   orders: PaidOrderReader;
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
   lock: Pick<OrderLock, "run">;
-  settings: Pick<StoreConfig["supplier"], "adapterKey" | "handoffAttempts" | "alertAfterHours">;
+  settings: StoreConfig["handoff"];
 }
 
 /** Sends paid orders to the supplier, or to the operator's queue when that fails. */
@@ -120,11 +120,12 @@ export class OrderRouting {
    * @param order The paid order.
    */
   private async handOff(supplierOrder: SupplierOrderRecord, order: PaidOrder): Promise<void> {
-    const { supply, gateways, alerts, settings } = this.deps;
+    const { supply, suppliers, alerts, settings } = this.deps;
     let ref: string;
     try {
       const request = await this.toRequest(supplierOrder, order);
-      ({ ref } = await gateways.forKey(settings.adapterKey).placeOrder(request));
+      const supplier = await suppliers.ofOrder(supplierOrder.id);
+      ({ ref } = await suppliers.gateway(supplier).placeOrder(request));
     } catch (error) {
       const known = error instanceof SupplierError;
       const status = await supply.recordHandoffFailure(
@@ -134,7 +135,7 @@ export class OrderRouting {
           message: known ? error.message : `Unexpected ${(error as Error).name}`,
           retryable: known ? error.retryable : true,
         },
-        settings.handoffAttempts,
+        settings.attempts,
       );
       if (status === "IN_MANUAL_QUEUE") {
         await alerts.raise("orderByHand", { number: order.number });
@@ -153,10 +154,10 @@ export class OrderRouting {
    * @throws {MedusaError} If the method or a variant is not mapped to the supplier.
    */
   private async createSupplierOrder(order: PaidOrder): Promise<SupplierOrderRecord> {
-    const { supply, quotes, settings } = this.deps;
-    const [supplier] = await supply.listSuppliers({ adapter_key: settings.adapterKey });
+    const { supply, quotes, suppliers } = this.deps;
+    const supplier = await suppliers.active();
     const products = await supply.listSupplierProducts({
-      supplier_id: supplier?.id,
+      supplier_id: supplier.id,
       variant_id: order.items.map((item) => item.variantId),
     });
     const byVariant = new Map(products.map((product) => [product.variant_id, product]));

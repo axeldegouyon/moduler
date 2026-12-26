@@ -10,7 +10,7 @@ export default async function handle({
 }: SubscriberArgs<{ entity_id: string; token: string; actor_type: string }>) {
   const { entity_id: email, token, actor_type } = event.data;
   if (actor_type !== "user") return;
-  const { emails, config } = getRuntime(container);
+  const { emails, config } = await getRuntime(container);
   const [operator] = await container.resolve(Modules.USER).listUsers({ email });
   if (!operator) return;
   const url = new URL("/app/reset-password", process.env.ADMIN_URL ?? "http://localhost:9000");

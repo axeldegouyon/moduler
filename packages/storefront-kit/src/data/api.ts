@@ -1,14 +1,21 @@
 import { serverPurposesOf } from "./public-config.js";
-import { paymentProviderId, type StoreConfig } from "@modulerjs/config";
+import { paymentProviderId } from "@modulerjs/config";
 import { revalidateTag } from "next/cache";
 import { timingSafeEqual } from "node:crypto";
 import { parseHandle, REFERRAL_COOKIE } from "../affiliates/referral.js";
 import { TRAP_FIELD } from "../client/trap.js";
 import { CONSENT_COOKIE, parseChoice } from "../consent/choice.js";
-import { type Backend, BackendError, type BackendRequest, CATALOG_TAG } from "./backend.js";
+import {
+  type Backend,
+  BackendError,
+  type BackendRequest,
+  CATALOG_TAG,
+  SETTINGS_TAG,
+} from "./backend.js";
 import { CART_FIELDS, type RawCart, toCart } from "./cart.js";
 import type { Catalog } from "./catalog.js";
 import { CookieJar } from "./cookies.js";
+import type { LiveConfig } from "./live-config.js";
 import { FORWARDED_ROUTES, matchRoute } from "./routes.js";
 import type { Account, Address, Cart, SavedAddress, SavedCard, Subscription } from "./types.js";
 
@@ -31,10 +38,10 @@ interface Call {
 type Handler = (call: Call) => Promise<unknown>;
 
 export interface StoreApiOptions {
-  config: StoreConfig;
+  config: Pick<LiveConfig, "base" | "read">;
   backend: Backend;
   catalog: Pick<Catalog, "regionId">;
-  /** The secret the backend sends when the catalog changes. */
+  /** The secret the backend sends when the catalog or a setting changes. */
   revalidateSecret?: string;
 }
 
@@ -84,8 +91,8 @@ export class StoreApi {
   readonly handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const path = url.pathname.replace(/^.*?\/api\/store\/?/, "").replace(/\/$/, "");
-    if (request.method === "POST" && path === "revalidate") return this.revalidate(request);
-    const { identity, locales, defaultLocale } = this.options.config;
+    if (request.method === "POST" && path === "revalidate") return this.revalidate(request, url);
+    const { identity, locales, defaultLocale } = this.options.config.base;
     const cookies = new CookieJar(
       request.headers.get("cookie"),
       !identity.domain.startsWith("localhost"),
@@ -151,7 +158,7 @@ export class StoreApi {
     const raw = await this.currentCart(call);
     if (!raw) return { cart: null };
     const regionId = await this.options.catalog.regionId(call.locale);
-    if (raw.region_id === regionId) return { cart: this.view(raw) };
+    if (raw.region_id === regionId) return { cart: await this.view(raw) };
     return { cart: await this.updateCart(call, raw.id, { region_id: regionId }) };
   }
 
@@ -176,7 +183,7 @@ export class StoreApi {
     }
     await this.attribute(call, cart.id);
     await this.applyWaitingCode(call, cart.id);
-    return { cart: this.view((await this.fetchCart(call, cart.id))!) };
+    return { cart: await this.view((await this.fetchCart(call, cart.id))!) };
   }
 
   /** Change the quantity of an item; zero removes it. */
@@ -186,7 +193,7 @@ export class StoreApi {
     const path = `/store/carts/${id}/line-items/${call.params.id}`;
     if (quantity > 0) await call.backend(path, { method: "POST", body: { quantity } });
     else await call.backend(path, { method: "DELETE" });
-    return { cart: this.view((await this.fetchCart(call, id))!) };
+    return { cart: await this.view((await this.fetchCart(call, id))!) };
   }
 
   /** Apply a code, or remove it when it is empty; without a product yet, it waits for one. */
@@ -195,11 +202,11 @@ export class StoreApi {
     const current = await this.currentCart(call);
     if (!current?.items?.length) {
       call.cookies.set("code", typeof code === "string" && code ? code.slice(0, 64) : null);
-      return { cart: current && this.view(current), reason: null };
+      return { cart: current && (await this.view(current)), reason: null };
     }
     call.cookies.set("code", null);
     const reason = await this.sendCode(call, current.id, code);
-    return { cart: this.view((await this.fetchCart(call, current.id))!), reason };
+    return { cart: await this.view((await this.fetchCart(call, current.id))!), reason };
   }
 
   /** Apply the code that waited for a first product; one that does not suit it keeps waiting. */
@@ -233,7 +240,7 @@ export class StoreApi {
   private async saveDetails(call: Call): Promise<{ cart: Cart }> {
     const id = this.cartId(call);
     const { email, address } = call.body as { email: string; address: Address };
-    const choice = this.choiceOf(call.cookies);
+    const choice = await this.choiceOf(call.cookies);
     const raw = await this.currentCart(call);
     const cart = await this.updateCart(call, id, {
       email,
@@ -261,7 +268,7 @@ export class StoreApi {
       method: "POST",
       body: { option_id: call.body.option_id },
     });
-    return { cart: this.view((await this.fetchCart(call, id))!) };
+    return { cart: await this.view((await this.fetchCart(call, id))!) };
   }
 
   /** Open a payment with a provider, for the current total of the cart. */
@@ -343,7 +350,7 @@ export class StoreApi {
   private async readAccount(call: Call): Promise<{ account: Account | null }> {
     const token = call.cookies.get("customer");
     if (!token) return { account: null };
-    const { flags, payments } = this.options.config;
+    const { flags, payments } = await this.options.config.read();
     try {
       const [{ customer }, { orders }, cards, subscriptions] = await Promise.all([
         call.backend<{
@@ -421,13 +428,15 @@ export class StoreApi {
         missing += 1;
       }
     }
-    return { cart: this.view((await this.fetchCart(call, cart.id))!), missing };
+    return { cart: await this.view((await this.fetchCart(call, cart.id))!), missing };
   }
 
   /** Record a browsing event, only if the visitor accepted a tool that uses it. */
   private async recordEvent({ body, cookies, backend, userAgent }: Call): Promise<unknown> {
-    const choice = this.choiceOf(cookies);
-    const isUsed = serverPurposesOf(this.options.config).some((purpose) => choice?.[purpose]);
+    const choice = await this.choiceOf(cookies);
+    const isUsed = serverPurposesOf(await this.options.config.read()).some(
+      (purpose) => choice?.[purpose],
+    );
     if (!choice || !isUsed) return undefined;
     await backend("/store/moduler/events", {
       method: "POST",
@@ -442,21 +451,28 @@ export class StoreApi {
     return undefined;
   }
 
-  /** Expire the catalog pages, at the request of the backend. */
-  private revalidate(request: Request): Response {
+  /** Expire the pages that show the catalog or the settings, at the request of the backend. */
+  private revalidate(request: Request, url: URL): Response {
     const expected = Buffer.from(this.options.revalidateSecret ?? "");
     const given = Buffer.from(request.headers.get(REVALIDATE_HEADER) ?? "");
     if (!expected.length || expected.length !== given.length || !timingSafeEqual(expected, given)) {
       return answer(401, { message: "Refused" });
     }
-    revalidateTag(CATALOG_TAG, "max");
+    if (url.searchParams.get("what") === "settings") {
+      // A setting is a promise to the customer, or a feature that stops: nobody may read the old
+      // one again. What the backend says about a product also depends on it.
+      for (const tag of [SETTINGS_TAG, CATALOG_TAG]) revalidateTag(tag, { expire: 0 });
+    } else {
+      // The catalog is refreshed behind the next visit.
+      revalidateTag(CATALOG_TAG, "max");
+    }
     return answer(204);
   }
 
   /** Credit the cart to the affiliate whose link was followed; the backend checks the consent. */
   private async attribute({ cookies, backend }: Call, cartId: string): Promise<void> {
     const handle = parseHandle(cookies.read(REFERRAL_COOKIE));
-    const choice = this.choiceOf(cookies);
+    const choice = await this.choiceOf(cookies);
     if (!handle || !choice?.marketing) return;
     await backend("/store/moduler/attribution", {
       method: "POST",
@@ -465,8 +481,9 @@ export class StoreApi {
   }
 
   /** @returns The visitor's privacy choice, if they made one. */
-  private choiceOf(cookies: CookieJar) {
-    return parseChoice(cookies.read(CONSENT_COOKIE), this.options.config.consent.validDays);
+  private async choiceOf(cookies: CookieJar) {
+    const { consent } = await this.options.config.read();
+    return parseChoice(cookies.read(CONSENT_COOKIE), consent.validDays);
   }
 
   /** @returns The id of the current cart. @throws {BackendError} If there is none. */
@@ -499,7 +516,7 @@ export class StoreApi {
 
   /** Create a cart in the market of the page. */
   private async createCart(call: Call): Promise<RawCart> {
-    const choice = this.choiceOf(call.cookies);
+    const choice = await this.choiceOf(call.cookies);
     const { cart } = await call.backend<{ cart: RawCart }>("/store/carts", {
       method: "POST",
       token: call.cookies.get("customer"),
@@ -525,8 +542,9 @@ export class StoreApi {
   }
 
   /** @param cart A raw cart. @returns What the pages show. */
-  private view(cart: RawCart): Cart {
-    return toCart(cart, this.options.config.shipping.freeOver as Record<string, number>);
+  private async view(cart: RawCart): Promise<Cart> {
+    const { shipping } = await this.options.config.read();
+    return toCart(cart, shipping.freeOver as Record<string, number>);
   }
 
   /** @returns The session's token. @throws {BackendError} If nobody is signed in. */

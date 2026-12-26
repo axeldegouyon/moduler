@@ -18,18 +18,17 @@ import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
 import type { OrderLock } from "./order-lock";
 import type { OrderReader, StoreOrder } from "../store/order-reader";
-import type { SupplierGatewayRegistry } from "../supply/gateway-registry";
+import type { Suppliers } from "../supply/suppliers";
 
 interface Dependencies {
   container: MedusaContainer;
   supply: SupplyModuleService;
   affiliates: AffiliatesModuleService;
-  gateways: Pick<SupplierGatewayRegistry, "forKey">;
+  suppliers: Pick<Suppliers, "ofOrder" | "gateway">;
   orders: OrderReader;
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
   lock: Pick<OrderLock, "run">;
-  adapterKey: string;
 }
 
 export interface ReturnItem {
@@ -80,7 +79,11 @@ export class OrderChanges {
       }
       const order = await orders.read(orderId);
       if (supplierOrder.supplier_ref) {
-        await this.askSupplierToCancel(supplierOrder.supplier_ref, order?.number ?? 0);
+        await this.askSupplierToCancel(
+          supplierOrder.id,
+          supplierOrder.supplier_ref,
+          order?.number ?? 0,
+        );
       }
       await supply.cancelSupplierOrder(supplierOrder.id, {
         source: "operator",
@@ -212,24 +215,29 @@ export class OrderChanges {
   /**
    * Cancel at the supplier, falling back to an operator when it cannot be done by API.
    *
+   * @param supplierOrderId The supplier order.
    * @param supplierRef The supplier's reference.
    * @param orderNumber The order, for the alert.
    * @throws {MedusaError} If the supplier answers that it is too late.
    */
-  private async askSupplierToCancel(supplierRef: string, orderNumber: number): Promise<void> {
-    const { gateways, alerts, adapterKey } = this.deps;
-    const gateway = gateways.forKey(adapterKey);
-    if (gateway.capabilities().cancel) {
-      try {
+  private async askSupplierToCancel(
+    supplierOrderId: string,
+    supplierRef: string,
+    orderNumber: number,
+  ): Promise<void> {
+    const { suppliers, alerts } = this.deps;
+    try {
+      const gateway = suppliers.gateway(await suppliers.ofOrder(supplierOrderId));
+      if (gateway.capabilities().cancel) {
         await gateway.cancelOrder(supplierRef);
         return;
-      } catch (error) {
-        if (error instanceof SupplierError && !error.retryable) {
-          throw new MedusaError(
-            MedusaError.Types.NOT_ALLOWED,
-            "The supplier can no longer cancel this order",
-          );
-        }
+      }
+    } catch (error) {
+      if (error instanceof SupplierError && !error.retryable) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "The supplier can no longer cancel this order",
+        );
       }
     }
     await alerts.raise("cancelAtSupplier", { number: orderNumber, reference: supplierRef });
@@ -243,13 +251,12 @@ export class OrderChanges {
    * @returns The supplier's instructions for the customer, if any.
    */
   private async returnAtSupplier(order: StoreOrder, items: ReturnItem[]): Promise<string | null> {
-    const { supply, gateways, alerts, adapterKey } = this.deps;
+    const { supply, suppliers, alerts } = this.deps;
     const [supplierOrder] = await supply.listSupplierOrders(
       { order_id: order.id },
       { relations: ["lines", "lines.supplier_product"] },
     );
-    const gateway = gateways.forKey(adapterKey);
-    if (supplierOrder?.supplier_ref && gateway.capabilities().returns) {
+    if (supplierOrder?.supplier_ref) {
       const returned = new Map(items.map((item) => [item.id, item.quantity]));
       const ordered = new Map(order.lines.map((line) => [line.id, line.quantity]));
       const lines = supplierOrder.lines.flatMap((line) => {
@@ -261,8 +268,11 @@ export class OrderChanges {
           : [];
       });
       try {
-        const created = await gateway.createReturn(supplierOrder.supplier_ref, lines);
-        return created.instructions ?? null;
+        const gateway = suppliers.gateway(await suppliers.ofOrder(supplierOrder.id));
+        if (gateway.capabilities().returns) {
+          const created = await gateway.createReturn(supplierOrder.supplier_ref, lines);
+          return created.instructions ?? null;
+        }
       } catch (error) {
         if (!(error instanceof SupplierError)) throw error;
       }

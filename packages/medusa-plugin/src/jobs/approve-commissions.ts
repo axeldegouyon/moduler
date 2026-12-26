@@ -3,7 +3,7 @@ import { getRuntime } from "../runtime";
 
 /** Approve the commissions whose return window has passed, every night. */
 export default async function run(container: MedusaContainer): Promise<void> {
-  await getRuntime(container).affiliates.approveDueCommissions();
+  await (await getRuntime(container)).affiliates.approveDueCommissions();
 }
 
 export const config = { name: "moduler-approve-commissions", schedule: "0 4 * * *" };

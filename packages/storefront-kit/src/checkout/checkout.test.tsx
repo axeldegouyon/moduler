@@ -181,17 +181,7 @@ describe("a subscription", () => {
         <Store
           paymentRenderers={{ stripe: Renderer }}
           overrides={{
-            regions: [
-              {
-                id: "eu",
-                name: "Europe",
-                currency: "eur",
-                countries: ["fr"],
-                vatRates: { fr: 20 },
-                defaultLocale: "en",
-                paymentProviders: ["stripe", "system"],
-              },
-            ],
+            env: { STORE_PAYMENTS_PROVIDERS: "stripe,system" },
           }}
         >
           <Checkout paymentMethods={["Visa"]} termsPath="/terms" />

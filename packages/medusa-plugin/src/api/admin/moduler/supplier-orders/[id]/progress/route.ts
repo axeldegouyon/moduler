@@ -14,7 +14,9 @@ const schema = z.strictObject({
 /** Enter the progress read in the supplier's portal. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  await getRuntime(req.scope).status.onOperatorUpdate(
+  await (
+    await getRuntime(req.scope)
+  ).status.onOperatorUpdate(
     req.params.id,
     {
       supplierStatus: "operator",

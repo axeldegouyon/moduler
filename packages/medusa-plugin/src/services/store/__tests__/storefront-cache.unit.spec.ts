@@ -13,11 +13,20 @@ describe("StorefrontCache", () => {
     await Promise.all([cache.expireCatalog(), cache.expireCatalog(), cache.expireCatalog()]);
     expect(http).toHaveBeenCalledTimes(1);
     expect(http).toHaveBeenCalledWith(
-      "http://storefront/api/store/revalidate",
+      "http://storefront/api/store/revalidate?what=catalog",
       expect.objectContaining({ headers: { [REVALIDATE_HEADER]: "secret" } }),
     );
     await cache.expireCatalog();
     expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it("says at once that a setting changed", async () => {
+    const http = jest.fn(async () => new Response());
+    await cacheWith(http).expireSettings();
+    expect(http).toHaveBeenCalledWith(
+      "http://storefront/api/store/revalidate?what=settings",
+      expect.anything(),
+    );
   });
 
   it("only reports a storefront that is down or refuses", async () => {

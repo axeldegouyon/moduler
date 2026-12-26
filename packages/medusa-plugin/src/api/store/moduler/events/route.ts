@@ -22,7 +22,9 @@ const schema = z.strictObject({
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
   try {
-    await getRuntime(req.scope).events.publish({
+    await (
+      await getRuntime(req.scope)
+    ).events.publish({
       name: body.name,
       eventId: body.event_id,
       subjectId: body.subject_id,

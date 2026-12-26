@@ -1,16 +1,23 @@
 import type { EmailTemplate } from "./emails.js";
 import type { ConsentPurpose, EventName } from "./events.js";
-import type { StoreConfig } from "./store-config.js";
+import type { StoreConfig } from "./settings.js";
+import type { BaseConfig } from "./store-config.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** What an adapter is built from: the store config, and the environment that holds its secrets. */
+/** What an adapter is built from: the store, and the environment that holds its secrets. */
 export interface AdapterContext {
   config: StoreConfig;
   env: Env;
 }
 
-/** Builds an adapter. It runs once, when the application first needs the adapter. */
+/** What a payment provider is built from, before the database can be read. */
+export interface PaymentContext {
+  config: BaseConfig;
+  env: Env;
+}
+
+/** Builds an adapter. It runs again after a change of the store's settings. */
 export type AdapterFactory<T> = (context: AdapterContext) => T;
 
 /** The person an event is about, when the store knows their email. */
@@ -117,12 +124,12 @@ export interface PaymentProviderModule {
 
 /** The adapters a store installs on its server, by family and by name. */
 export interface IntegrationAdapters {
-  /** Chosen by `email.adapterKey`. */
+  /** Chosen by `STORE_EMAIL_ADAPTER_KEY`. */
   email?: Readonly<Record<string, AdapterFactory<TransactionalMailer>>>;
-  /** Chosen by `marketing.adapterKey`. */
+  /** Chosen by `STORE_MARKETING_ADAPTER_KEY`. */
   marketing?: Readonly<Record<string, AdapterFactory<MarketingGateway>>>;
-  /** Those of `analytics.adapterKeys` that receive events on the server. */
+  /** Those of `STORE_ANALYTICS_ADAPTER_KEYS` that receive events on the server. */
   analytics?: Readonly<Record<string, EventSinkFactory>>;
   /** Named by the payment providers of the regions. */
-  payments?: Readonly<Record<string, AdapterFactory<PaymentProviderModule>>>;
+  payments?: Readonly<Record<string, (context: PaymentContext) => PaymentProviderModule>>;
 }

@@ -3,5 +3,5 @@ import { getRuntime } from "../../../../../../runtime";
 
 /** Send a signed test event. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  res.json(await getRuntime(req.scope).webhookEndpoints.sendTest(req.params.id));
+  res.json(await (await getRuntime(req.scope)).webhookEndpoints.sendTest(req.params.id));
 }

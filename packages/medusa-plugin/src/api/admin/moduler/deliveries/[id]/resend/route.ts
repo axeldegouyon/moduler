@@ -3,6 +3,6 @@ import { getRuntime } from "../../../../../../runtime";
 
 /** Send a delivery again. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  await getRuntime(req.scope).eventStore.resendDelivery(req.params.id);
+  await (await getRuntime(req.scope)).eventStore.resendDelivery(req.params.id);
   res.sendStatus(204);
 }

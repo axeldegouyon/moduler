@@ -6,6 +6,12 @@ PostgreSQL, the database Medusa runs on.
 
 ![Data model](../images/logical-data-model.png)
 
+### Settings
+
+| Entity | Content |
+|---|---|
+| `store_setting` | The value of one setting of the store. There is a row for each one, even at its default |
+
 ### Product information
 
 | Entity | Content |
@@ -18,7 +24,7 @@ PostgreSQL, the database Medusa runs on.
 
 | Entity | Content |
 |---|---|
-| `supplier` | A supplier that fulfills orders |
+| `supplier` | A supplier that fulfills orders, with its connector and its account; one is active |
 | `supplier_product` | A variant as offered by one supplier |
 | `supplier_shipping_method` | A shipping method offered by a supplier |
 | `shipping_rate` | The price of a shipping method for one country and weight range, copied daily from the supplier |
@@ -84,7 +90,7 @@ The intervals a product offers are in the metadata of Medusa's product, `subscri
 
 ## Personal Data
 
-The periods are the defaults of `retention` in the store config; each store can change them.
+The periods are the defaults of the `retention` settings; each store can change them in the admin.
 
 | Data | Where | Why we keep it | Deleted when | Deleted by |
 |---|---|---|---|---|
@@ -106,7 +112,9 @@ The periods are the defaults of `retention` in the store config; each store can 
 | Error and hold reason, free text that may quote customer data | `supplier_order` | Resolving failed and held orders | With the supplier order | Operator |
 | Tracking number and link | `shipment` | Tracking the parcel | With the supplier order | Operator |
 | Manufacturer's and responsible person's name and address, when they are individuals | `product_safety_info` | Showing the product's safety information | With the product | Operator |
-| Identity of the staff member | `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - | - |
+| Support email, and name and address of the company | `store_setting` | Showing the legal notice and contacting the store | When the operator replaces them | Operator |
+| Account at a supplier, without its keys | `supplier` | Sending the orders | When the operator replaces it | Operator |
+| Identity of the staff member | `store_setting`, `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - | - |
 | Cause of a day's result, free text that may name a person | `pnl_day_note` | Explaining a day's result | - | - |
 
 An erasure also anonymizes the customer in Medusa, deletes their open carts, detaches their saved cards at Stripe and deletes their profile in the marketing tool. Orders stay as invoices.
@@ -123,7 +131,7 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 
 | Who | Can do | Cannot do |
 |---|---|---|
-| Operator | Access every entity through the admin, including `affiliate`, `commission_entry`, `ad_spend_day` and the raw `supplier_status` | See a webhook secret after its creation |
+| Operator | Access every entity through the admin, including `affiliate`, `commission_entry`, `ad_spend_day` and the raw `supplier_status` | See a webhook secret after its creation, or the value of a key of the server |
 | Customer | See their own `withdrawal_statement` and `subscription` | See `supplier_status` or operator-only data |
 | Affiliate | See their own codes, `commission_entry` and `affiliate_payout` | See another affiliate's data or a customer's data |
 | Supplier | Receive the customer's name, address and phone, and the items | Receive any other customer data |
@@ -136,7 +144,7 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 | Each store has its own database | One store's data never mixes with another's |
 | Tables are in third normal form, except `review.product_id`, copied from the order line, which never changes | The same fact is never stored twice and left to diverge |
 | Costs, rates, amounts and payees are copied at the time of the order in `supplier_order`, `supplier_order_line`, `commission_entry` and `affiliate_payout` | A later change of cost or rate does not rewrite past margins and commissions |
-| Keys are surrogate identifiers, except `day` in `pnl_day_note`, and the promotion, cart or order that keys `affiliate_promotion`, `issued_coupon`, `cart_attribution` and `order_attribution` | Keys stay stable when business data changes |
+| Keys are surrogate identifiers, except `key` in `store_setting`, `day` in `pnl_day_note`, and the promotion, cart or order that keys `affiliate_promotion`, `issued_coupon`, `cart_attribution` and `order_attribution` | Keys stay stable when business data changes |
 | Medusa adds `created_at`, `updated_at` and `deleted_at` to every table; the diagram shows them only where Moduler reads them | Every row says when it changed |
 | Days are stored as `YYYY-MM-DD` text | A day has no time zone, so it never shifts by one |
 | An email or phone is never a key | Personal data does not spread through references, and can change or be erased |
@@ -147,7 +155,8 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 | Weights end in `_g`; Medusa's own `product_variant.weight` is in grams | Grams are never confused with another unit |
 | `product_safety_info.product_id` is unique | A product has one set of safety information |
 | `price_day` is unique per variant, currency and day | The lowest prior price is read from one amount per day |
-| `supplier.adapter_key` is unique | Orders placed with a former supplier keep pointing to it |
+| One row of `supplier` at most has `is_active`, and its `adapter_key` never changes | New orders have one destination, and orders placed with a former supplier can still be followed |
+| `store_setting` is keyed by the path of the setting, and `value` is checked by the schema of the code | A setting has one value; one that a new version refuses is replaced by its default when it is read, and reported |
 | `unrouted_order` is written with the order | A paid order is never forgotten, even after a crash |
 | `supplier_order.idempotency_key` is unique | A retry never creates a second supplier order |
 | `supplier_order_line` is unique per supplier order, order line and supplier product, and `withdrawal_statement_line` per statement and order line | A line is never sent or withdrawn twice |

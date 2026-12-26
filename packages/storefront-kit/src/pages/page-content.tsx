@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@modulerjs/config";
+import type { StorefrontConfig } from "@modulerjs/config";
 import Link from "next/link";
 import { MDXRemote } from "next-mdx-remote/rsc";
 import type { ComponentProps, ComponentType } from "react";
@@ -17,7 +17,7 @@ import { settingText } from "./setting-text.js";
  *
  * @param props The page, the catalog its products come from, and the config its settings come from.
  */
-export function PageContent(props: { page: Page; catalog: Catalog; config: StoreConfig }) {
+export function PageContent(props: { page: Page; catalog: Catalog; config: StorefrontConfig }) {
   const { page, catalog, config } = props;
   return (
     <MDXRemote
@@ -29,7 +29,7 @@ export function PageContent(props: { page: Page; catalog: Catalog; config: Store
 }
 
 /** @param catalog The catalog. @param config The store config. @param locale The page's locale. @returns What a page may use. */
-function componentsOf(catalog: Catalog, config: StoreConfig, locale: string) {
+function componentsOf(catalog: Catalog, config: StorefrontConfig, locale: string) {
   const components = {
     ProductGrid: async (props: { products?: string; category?: string; limit?: string }) => {
       const limit = Math.min(Number(props.limit) || 12, 48);

@@ -5,16 +5,15 @@ import type { OperatorAlerts } from "../alerts/operator-alerts";
 import { stableUuid } from "../../lib/subject";
 import { stageEventId } from "../events/event-ids";
 import type { EventPublisher } from "../events/event-publisher";
-import type { SupplierGatewayRegistry } from "./gateway-registry";
 import type { PaidOrderReader } from "./paid-order";
+import type { Suppliers } from "./suppliers";
 
 interface Dependencies {
   supply: SupplyModuleService;
-  gateways: Pick<SupplierGatewayRegistry, "forKey">;
+  suppliers: Pick<Suppliers, "ofOrder" | "gateway">;
   orders: PaidOrderReader;
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
-  adapterKey: string;
   /** Runs before a stage is saved, and again if saving fails, so it must be safe to repeat. */
   onStage?: (orderId: string, stage: FulfilmentStage, occurredAt: Date) => Promise<void>;
   /** Runs after a stage is saved. A failure raises an alert and changes nothing else. */
@@ -30,39 +29,44 @@ export class OrderStatusSync {
    * Refresh an order after a supplier callback. The callback is only a signal: the state
    * is read back from the supplier.
    *
-   * @param supplierRef The supplier's reference.
-   * @returns False when no order has this reference.
+   * @param supplierId The supplier who calls.
+   * @param supplierRef Their reference.
+   * @returns False when they have no order with this reference.
    */
-  async onSupplierUpdate(supplierRef: string): Promise<boolean> {
-    const [order] = await this.deps.supply.listSupplierOrders({ supplier_ref: supplierRef });
+  async onSupplierUpdate(supplierId: string, supplierRef: string): Promise<boolean> {
+    const [order] = await this.deps.supply.listSupplierOrders({
+      supplier_ref: supplierRef,
+      shipping_method: { supplier_id: supplierId },
+    } as never);
     if (!order) return false;
     await this.refresh(order.id, supplierRef, "callback");
     return true;
   }
 
   /**
-   * Refresh every order that is not delivered yet.
+   * Refresh every order that is not delivered yet, at the supplier who has it.
    *
    * @returns How many orders were read, and how many could not be.
    */
   async pollOpenOrders(): Promise<{ polled: number; failed: number }> {
-    const { supply, gateways, alerts, adapterKey } = this.deps;
-    if (!gateways.forKey(adapterKey).capabilities().tracking) return { polled: 0, failed: 0 };
+    const { supply, alerts } = this.deps;
     const open = await supply.listSupplierOrders({
       handoff_status: "SUBMITTED",
       stage: ["RECEIVED", "PREPARING", "SHIPPED"],
     });
+    let polled = 0;
     let failed = 0;
     for (const { id, supplier_ref } of open) {
       try {
-        await this.refresh(id, supplier_ref!, "poll");
+        if (await this.refresh(id, supplier_ref!, "poll")) polled += 1;
       } catch (error) {
+        polled += 1;
         failed += 1;
         if (error instanceof SupplierError) continue;
         await alerts.raise("progressNotSaved", { id, error: (error as Error).message });
       }
     }
-    return { polled: open.length, failed };
+    return { polled, failed };
   }
 
   /**
@@ -86,15 +90,19 @@ export class OrderStatusSync {
    * @param supplierOrderId The supplier order.
    * @param supplierRef The supplier's reference.
    * @param source What triggered the reading.
+   * @returns False when the supplier cannot tell, so that an operator enters the progress.
    * @throws {SupplierError} If the supplier cannot be read.
    */
   private async refresh(
     supplierOrderId: string,
     supplierRef: string,
     source: StageSource,
-  ): Promise<void> {
-    const gateway = this.deps.gateways.forKey(this.deps.adapterKey);
+  ): Promise<boolean> {
+    const { suppliers } = this.deps;
+    const gateway = suppliers.gateway(await suppliers.ofOrder(supplierOrderId));
+    if (!gateway.capabilities().tracking) return false;
     await this.apply(supplierOrderId, await gateway.getOrderSnapshot(supplierRef), source);
+    return true;
   }
 
   /**

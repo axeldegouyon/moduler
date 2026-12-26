@@ -44,35 +44,62 @@ describe("supplier contract", () => {
 
 `createHarness` returns the adapter, an order it accepts, and functions that change a status, count the orders and sign a callback. `SupplierHarness` describes them.
 
-## 3. Install it
+## 3. Install its connector
 
-In `apps/backend/src/suppliers.ts`:
+A connector says how to create the adapter, and what it needs. In `apps/backend/src/suppliers.ts`:
 
 ```ts
-export const supplierAdapters = {
-  sample: ({ config, env }) =>
-    new SampleSupplier({ account: config.supplier.settings.account, apiKey: env.SAMPLE_API_KEY! }),
+import { defineSupplierConnector, z } from "@modulerjs/config";
+
+export const supplierConnectors = {
+  sample: defineSupplierConnector({
+    secrets: ["SAMPLE_API_KEY"],
+    settings: z.strictObject({ account: z.string() }),
+    create: ({ env, settings }) =>
+      new SampleSupplier({ account: settings.account, apiKey: env.SAMPLE_API_KEY! }),
+  }),
 };
 ```
 
-In `store/store.config.ts`:
+| Key | Use |
+|---|---|
+| `secrets` | The variables of `.env` that hold its keys. The admin says which ones are missing, never their values |
+| `settings` | What the admin asks about the account. It is saved in the database: put no secret there |
+| `create` | Builds the adapter of one supplier |
 
-```ts
-supplier: {
-  adapterKey: "sample",
-  name: "Sample supplier",
-  shipFromCountry: "fr",
-  settings: { account: "12345" },
-  credentialsEnv: ["SAMPLE_API_KEY"],
-},
-```
-
-`settings` holds what the adapter needs and is not secret; `STORE_SUPPLIER_SETTINGS` replaces it, as JSON.
-
-Add the secret to `.env`, to `.env.example` without its value, and to `x-backend` in `compose.yaml`. The backend does not start without it.
+Add the keys to `.env`, to `.env.example` without their value, and to `x-backend` in `compose.yaml`, then deploy.
 
 Callbacks of the supplier go to `https://<admin address>/hooks/moduler/supplier`. Without callbacks, orders are read every two hours.
 
-## 4. Map the products
+## 4. Add the supplier
 
-Each variant needs the supplier's SKU and cost, in the catalog file or in the admin under **Store operations**, by hand or from a CSV. Then start **Sync shipping rates** there: a delivery method without a rate for a country and a weight is not offered.
+In the admin, under **Store operations**:
+
+1. In **Suppliers**, add the supplier: its connector, its name, the country it ships from and its account. It gets no order yet.
+2. In **Store operations**, choose it in the list, then map the products: each variant needs the supplier's SKU and cost, by hand or from a CSV. A catalog file maps them to the active supplier.
+3. Back in **Suppliers**, activate it. The store reads its shipping rates and its stock first. Nothing changes when a key, a rate or a product of the current supplier is missing.
+
+A delivery method without a rate for a country and a weight is not offered.
+
+### Change supplier
+
+One supplier is active at a time, and it gets every new order. Orders already sent stay with the supplier that has them, and are followed until they are delivered: keep its connector and its keys until then.
+
+Activate the new one at a quiet moment. A customer who is paying may have chosen a shipping method that the new supplier does not have: that order then waits for an operator, who gets an alert.
+
+The connector of a supplier never changes. To use another one, add another supplier.
+
+### Place orders by hand
+
+With the connector `manual`, every order waits in the admin for an operator. Give it the shipping rates you agreed with the supplier, or it cannot be activated:
+
+```ts
+import { ManualSupplierAdapter } from "@modulerjs/medusa-plugin/adapters/manual-supplier";
+
+// in supplierConnectors
+manual: defineSupplierConnector({
+  create: () => new ManualSupplierAdapter({ methods: [/* … */], rates: [/* … */] }),
+}),
+```
+
+The methods and the rates have the format of `listShippingMethods` and `fetchShippingRates`.

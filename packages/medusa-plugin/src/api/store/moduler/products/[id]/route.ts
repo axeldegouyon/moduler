@@ -7,7 +7,7 @@ import { readOffers } from "../../../../../services/store/product-offers";
 
 /** Give what Moduler adds to a product: safety, approved claims and its rating. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { productInfo, reviews, config } = getRuntime(req.scope);
+  const { productInfo, reviews, config } = await getRuntime(req.scope);
   const locale = localeOf(req) ?? config.defaultLocale;
   const { id } = req.params;
   const currency = config.regions.some((region) => region.currency === req.query.currency)

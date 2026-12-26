@@ -12,7 +12,7 @@ const schema = z.object({
 /** List the subscriptions and their renewals. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { status, limit, offset } = parseInput(schema, req.query);
-  const { subscriptionStore, subscriptions } = getRuntime(req.scope);
+  const { subscriptionStore, subscriptions } = await getRuntime(req.scope);
   const [rows, count] = await subscriptionStore.listAndCountSubscriptions(
     status ? { status } : {},
     {

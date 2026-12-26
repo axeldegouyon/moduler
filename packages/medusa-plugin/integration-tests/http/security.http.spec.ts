@@ -116,7 +116,7 @@ medusaIntegrationTestRunner({
     });
 
     it("accepts only listed events and properties from a browser", async () => {
-      const { eventStore } = getRuntime(getContainer());
+      const { eventStore } = await getRuntime(getContainer());
       const event = {
         event_id: randomUUID(),
         name: "product.viewed",
@@ -135,12 +135,12 @@ medusaIntegrationTestRunner({
     });
 
     it("checks the signature of a supplier callback, then processes it once", async () => {
-      const { supply, eventStore } = getRuntime(getContainer());
+      const { supply, eventStore } = await getRuntime(getContainer());
       const { sandbox } = globalThis as unknown as {
         sandbox: import("@modulerjs/supplier-testkit").SandboxSupplierAdapter;
       };
       const order = await shopper.buy([{ sku: "MUG", quantity: 1 }]);
-      await getRuntime(getContainer()).lifecycle.captureAndRoute(order.id);
+      await (await getRuntime(getContainer())).lifecycle.captureAndRoute(order.id);
       const [{ supplier_ref }] = await supply.listSupplierOrders({ order_id: order.id });
       sandbox.setStatus(supplier_ref!, "packing");
       const { rawBody, headers } = sandbox.signCallback(supplier_ref!, "callback-1");

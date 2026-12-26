@@ -22,9 +22,9 @@
 |---|---|---|
 | Shopper | Visitor who buys as a guest | Browse, buy, follow an order, withdraw, leave a review, manage privacy choices |
 | Customer | Shopper with an account | Everything a shopper can do, plus see past orders, reorder, save cards, manage subscriptions |
-| Operator | Person who runs the store from the admin | Manage catalog, orders, supplier queue, claims, reviews, subscriptions, affiliates, webhooks and reports. In the supplier queue, sees customer addresses only for orders in that queue |
+| Operator | Person who runs the store from the admin | Manage catalog, orders, supplier queue, claims, reviews, subscriptions, affiliates, webhooks, reports, suppliers and the settings of the store. In the supplier queue, sees customer addresses only for orders in that queue |
 | Affiliate | Partner who promotes the store | Share a code or a link, earn commissions, follow payouts |
-| Store developer | Developer who opens a store from the starter | Set the config, catalog, pages, views and supplier adapter |
+| Store developer | Developer who opens a store from the starter | Set the config, catalog, pages, views and supplier connector |
 
 ## Interactions
 
@@ -35,9 +35,9 @@
 | Actor | Kind | Direction | Communication |
 |---|---|---|---|
 | Browser: cart, checkout, account, forms, events, consent | Internal | Calls the storefront | `/api/store/*`, the only API a browser uses: listed routes, same-origin requests, session and cart in `HttpOnly` cookies |
-| Storefront: catalog and pages | Internal | Calls us | Medusa store API and Moduler API routes from Next.js server components, cached until the catalog changes; publishable key |
+| Storefront: catalog and pages | Internal | Calls us | Medusa store API and Moduler API routes from Next.js server components, cached until the catalog or a setting changes; publishable key |
 | Storefront: `/api/store/*` | Internal | Calls us | The same APIs from its route handler; publishable key + cart id, customer or affiliate session where an account is needed, signed tokens for email links |
-| Backend: catalog changed | Internal | Calls the storefront | `POST /api/store/revalidate`; shared secret |
+| Backend: catalog or setting changed | Internal | Calls the storefront | `POST /api/store/revalidate?what=catalog` or `settings`; shared secret |
 | Admin | Internal | Calls us | Medusa and Moduler admin API routes from the operator's browser; admin session with strong password and second factor (TOTP) |
 | Stripe | Third party | Both | Payment Element in the browser (publishable key); Stripe API from the backend (secret key), including Connect for affiliate payouts; signed webhooks |
 | PayPal | Third party | Both | JS SDK buttons in the browser (client id); REST Orders API and Payouts from the backend (secret); verified webhooks |
@@ -63,7 +63,8 @@
 | Customers and affiliates have no password: a signed link in an email signs them in, once | Nothing to guess, leak or reset, and the email is verified |
 | Only operators have a password: 12 characters at least, and no admin screen opens without a second factor | The admin reaches every customer's data |
 | Consent is checked by Moduler, not by the adapters | A new tool cannot forget it |
-| No setting is a secret, and the config names the variable that holds each secret | The browser may receive a setting; a leaked config opens nothing |
+| No setting is a secret: secrets are environment variables, and the admin shows only whether one is set | The browser may receive a setting; a leaked config, database or admin session gives no key |
+| The storefront receives the settings of a list, without costs, margins or promotion names | A new setting stays private until someone adds it to the list |
 | Every change made through Moduler's admin routes is logged with the operator's id, without its content | We can tell who changed what |
 | The rate limiter counts in the memory of one process | A store runs one web process; a store with several puts the limit in its proxy |
 | Logs hold no email, phone, address or payment data; the logger removes them | Logs are read and kept more widely than the database |
@@ -74,8 +75,9 @@
 
 | Module | Role | Main classes |
 |---|---|---|
+| Settings | What the operators choose about their store, and its features | `SettingsModuleService`, `SettingsDesk` |
 | Product information | Safety information, approved claims, daily prices and translations | `ProductInfoModuleService`, `CatalogImport`, `CatalogTranslations`, `PriceHistory` |
-| Supply | Supplier orders, stages, shipments, shipping rates, supplier catalog | `SupplyModuleService`, `OrderRouting`, `OrderStatusSync`, `OrderStatusService`, `ShippingQuoteService`, `SupplierSync`, `CatalogSync`, `SupplierProducts`, `SupplierGateway`, `SupplierGatewayRegistry`, `StatusMap`, `ShippingPricePolicy`, `SupplierFulfillmentProvider` |
+| Supply | Supplier orders, stages, shipments, shipping rates, supplier catalog | `SupplyModuleService`, `OrderRouting`, `OrderStatusSync`, `OrderStatusService`, `ShippingQuoteService`, `SupplierSync`, `CatalogSync`, `SupplierProducts`, `Suppliers`, `SupplierDesk`, `SupplierGateway`, `SupplierGatewayRegistry`, `StatusMap`, `ShippingPricePolicy`, `SupplierFulfillmentProvider` |
 | Orders | Capture and routing, withdrawal, cancellation, returns and one-click buy | `CustomerOrdersModuleService`, `OrderLifecycle`, `Withdrawals`, `OrderChanges`, `SavedCards`, `CardPayments`, `AccountCarts`, `OneClickBuy` |
 | Subscriptions | Intervals of a product, subscriptions, renewals and their notices | `SubscriptionsModuleService`, `Subscriptions`, `SubscriptionRenewals`, `SubscriptionNotices` |
 | Promotions and affiliates | Single-use coupons, creator codes, attribution, commissions, payouts | `AffiliatesModuleService`, `CouponIssuer`, `CartCodes`, `AffiliateDesk`, `AffiliatePortal`, `AffiliatePayouts`, `AffiliatePayoutGateway` |
@@ -83,7 +85,18 @@
 | Reviews | Invites, reviews, photos, moderation | `ReviewsModuleService`, `ReviewDesk` |
 | Reporting | Unit economics and daily P&L | `ReportingModuleService`, `UnitEconomics` |
 
-A module service holds the tables of its module and the rules on them. The classes in `services/` use them together with Medusa's modules. `runtime.ts` builds them all once from the store config.
+A module service holds the tables of its module and the rules on them. The classes in `services/` use them together with Medusa's modules. `runtime.ts` builds them all from the store config, and again once a setting changes.
+
+#### Where a setting is
+
+| Place | Content | Read by |
+|---|---|---|
+| Table `store_setting` | Everything an operator decides. `packages/config/src/settings.ts` has the schema, the defaults, and the checks between settings | Backend: `SettingsModuleService`, at most 5 seconds late in another process. Storefront: `LiveConfig`, through `/store/moduler/settings` |
+| Table `supplier` | The suppliers and their accounts | `Suppliers` |
+| `store/store.config.ts` | What goes with the code: languages, regions, limits | Both, at start |
+| Environment | Secrets, addresses, services in use and their accounts | Both, at start |
+
+`BaseConfig` is what is known at start, `StoreSettings` what the database holds, and `StoreConfig` both together. A setting has one place only. To add one to the database, add it to the schema with a default, and its label to `@modulerjs/languages`: the admin page, the validation and the row in each store follow.
 
 #### One name per feature
 
@@ -96,7 +109,7 @@ A feature that a store can have or not, such as subscriptions, affiliates or rev
 | `src/api/admin/moduler/<name>/`, `src/api/store/moduler/<name>/` | Its routes. A route about one product is under `products/[id]/`, and the signed-in space of affiliates is `affiliate-portal/` | `api/store/moduler/subscriptions/` |
 | `src/admin/routes/supplier/<name>/` | Its page in the admin | `admin/routes/supplier/subscriptions/` |
 | `packages/storefront-kit/src/<name>/` | Its pages in the storefront | `subscriptions/` |
-| `flags.<name>` and `<name>` in the store config | Its switch and its settings | `flags.subscriptions`, `subscriptions` |
+| `flags.<name>` and `<name>` in the settings | Its switch and its settings | `flags.subscriptions`, `subscriptions` |
 
 What serves several features keeps its own folder: `services/payouts/` sends money, and the affiliates use it.
 
@@ -112,7 +125,7 @@ What serves several features keeps its own folder: `services/payouts/` sends mon
 | Medusa Auth Module | Multi-factor authentication for admin users |
 | Next.js, React | Storefront kit and store views |
 | next-mdx-remote | Store pages in MDX, limited to the approved components |
-| Zod | Validates the store config at boot and incoming requests; its schema also gives the names of the `STORE_…` variables |
+| Zod | Validates the store config at boot and incoming requests; its schemas also give the names of the `STORE_…` variables and the forms of the settings page |
 | Nodemailer | Sends the emails by SMTP, in `integration-email-smtp` |
 | sharp | Re-encodes review photos, which removes their metadata |
 | PostgreSQL | Store data |
@@ -124,9 +137,10 @@ What serves several features keeps its own folder: `services/payouts/` sends mon
 
 | Pattern | Where | Why |
 |---|---|---|
-| Port + Strategy | `SupplierGateway`, `TransactionalMailer`, `MarketingGateway`, `EventSink`, `Tracker`, `AffiliatePayoutGateway` | A store changes its supplier, email, marketing, analytics or payment service with one package and one setting, without a Moduler release |
+| Port + Strategy | `SupplierGateway`, `TransactionalMailer`, `MarketingGateway`, `EventSink`, `Tracker`, `AffiliatePayoutGateway` | A store changes its supplier, email, marketing, analytics or payment service with one package and one choice, without a Moduler release |
 | Descriptor | `defineIntegration` | One definition gives the settings, the variables, the secrets, the consent and the security policy of a service, so that neither the plugin nor the kit knows any service |
-| Factory | `SupplierGatewayRegistry`, `createMailer`, `createMarketing`, `createEventSinks`, `SinkRegistry` | Picks each adapter by the key in the config, among those the store installs; `SinkRegistry` also builds the webhook endpoints created in the admin |
+| Descriptor + Factory | `SupplierConnector`, `SupplierGatewayRegistry` | A connector states its keys and what it asks about an account; the registry builds one adapter for each supplier of the database |
+| Factory | `createMailer`, `createMarketing`, `createEventSinks`, `SinkRegistry` | Picks each adapter by its key, among those the store installs; `SinkRegistry` also builds the webhook endpoints created in the admin |
 | Anti-corruption layer | `SupplierOrderSnapshot`, `StatusMap` | Translates supplier status codes to Moduler's stages, so no service or customer page depends on a supplier string; the raw status is kept for operators only |
 | Strategy + Decorator | `ShippingPricePolicy`, `FreeOverThresholdPolicy` | Lets each store price shipping its own way and keeps supplier cost separate from the customer price |
 | Cache (read model) | `ShippingQuoteService`, `SupplierSync` | Checkout reads only local rates, so a supplier outage never stops a payment |
@@ -139,7 +153,8 @@ What serves several features keeps its own folder: `services/payouts/` sends mon
 | Backend for frontend | `StoreApi` | The browser never holds a key or a session token, and the backend is not on the public internet except for webhooks and the admin |
 | Port + fakes | `Prompter`, `Runner` in `@modulerjs/cli` | The same deployment asks a person or reads variables, and its tests need neither a terminal nor Docker |
 | Allow-list decorator | `catalogOnly` | Medusa has one switch to cache all its queries, customers and rights included; this keeps the catalog and refuses the rest, even what Medusa adds later |
-| Composition root | `runtime.ts`, `StoreConfig` | Single entry point for brand identity, adapter choices and `STORE_…` variables; validated at boot, fails fast |
+| Composition root | `runtime.ts`, `StoreConfig` | Single entry point for the config, the settings and the adapters. What is known at start is checked at start, and a changed setting is checked before it is saved |
+| Last known good copy | `Backend` of the storefront kit | It keeps the last 200 answers about the settings and the catalog, so that pages still open while the backend restarts |
 
 ## Structure
 
@@ -148,7 +163,7 @@ moduler/
   .github/workflows/       CI: lint, types, tests, brand check, audit, docs, release
   .changeset/              pending version bumps and changelogs
   packages/
-    config/                @modulerjs/config: StoreConfig, its variables and event schemas (Zod), the definition of an integration, ports for suppliers, emails, marketing, events, trackers and payments, status map
+    config/                @modulerjs/config: StoreConfig, its variables, settings and event schemas (Zod), the definition of an integration, ports for suppliers, emails, marketing, events, trackers and payments, status map
     languages/             @modulerjs/languages: texts of the interface, emails and admin, one folder per language
     medusa-plugin/         @modulerjs/medusa-plugin
       src/
@@ -168,11 +183,12 @@ moduler/
       integration-tests/   the plugin in a Medusa application, over HTTP
     storefront-kit/        @modulerjs/storefront-kit
       src/
-        data/              backend client, catalog, and StoreApi, the handler of /api/store
+        data/              backend client, live settings, catalog, and StoreApi, the handler of /api/store
         client/            store and cart context, forms
         checkout/          checkout, payment renderers
         components/        unstyled components
-        orders/            order status, withdrawal and review pages
+        orders/            order status and withdrawal pages
+        reviews/           reviews of a product, and the form of the email
         account/           account, sign-in, one-click buy
         subscriptions/     a subscription in the account, and from an email
         affiliates/        affiliate links and portal
@@ -203,9 +219,9 @@ moduler-web-template/      the starter, in its own repository, copied to open a 
     backend/               Medusa app: plugin, suppliers, integrations, scripts to configure and import
     storefront/            Next.js app: default theme, tokens, pages, trackers, payment components
   e2e/                     test purchase, accessibility and performance budgets
-  infra/                   settings passed to the apps, Caddy, Postgres, backup and uptime checks
+  infra/                   services passed to the apps, Caddy, Postgres, backup and uptime checks
   compose.yaml             one stack per store
-  .env.example             names of the secrets, without values, and of every setting
+  .env.example             names of the secrets, without values, and of the services
 ```
 
 ### Dependencies

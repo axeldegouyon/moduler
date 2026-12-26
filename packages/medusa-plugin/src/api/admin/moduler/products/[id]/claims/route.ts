@@ -13,7 +13,9 @@ const schema = z.strictObject({
 /** Add a claim, shown once it is approved. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const body = parseInput(schema, req.body);
-  const claim = await getRuntime(req.scope).productInfo.createApprovedClaims({
+  const claim = await (
+    await getRuntime(req.scope)
+  ).productInfo.createApprovedClaims({
     product_id: req.params.id,
     ...body,
   });

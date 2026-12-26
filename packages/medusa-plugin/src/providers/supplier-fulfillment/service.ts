@@ -5,7 +5,8 @@ import type {
   FulfillmentOption,
 } from "@medusajs/framework/types";
 import { AbstractFulfillmentProviderService, MedusaError } from "@medusajs/framework/utils";
-import type { StoreConfig } from "@modulerjs/config";
+import { SETTINGS_MODULE } from "../../modules/settings";
+import type SettingsModuleService from "../../modules/settings/service";
 import { SUPPLY_MODULE } from "../../modules/supply";
 import type SupplyModuleService from "../../modules/supply/service";
 import { type Parcel, ShippingQuoteService } from "../../services/supply/shipping-quotes";
@@ -16,21 +17,27 @@ type PriceContext = CartPropsForFulfillment;
 export default class SupplierFulfillmentProvider extends AbstractFulfillmentProviderService {
   static override identifier = "supplier";
   readonly #supply: SupplyModuleService;
-  readonly #quotes: ShippingQuoteService;
+  readonly #settings: SettingsModuleService;
 
   /**
-   * @param cradle The fulfillment module's container, with access to the supply module.
-   * @param options The store config.
+   * @param cradle The fulfillment module's container, with access to the supplier's rates and
+   *   to the settings of the store.
    */
-  constructor(cradle: { [SUPPLY_MODULE]: SupplyModuleService }, options: { config: StoreConfig }) {
+  constructor(cradle: {
+    [SUPPLY_MODULE]: SupplyModuleService;
+    [SETTINGS_MODULE]: SettingsModuleService;
+  }) {
     super();
     this.#supply = cradle[SUPPLY_MODULE];
-    this.#quotes = new ShippingQuoteService(this.#supply, options.config.shipping);
+    this.#settings = cradle[SETTINGS_MODULE];
   }
 
   /** @inheritdoc */
   override async getFulfillmentOptions(): Promise<FulfillmentOption[]> {
-    const methods = await this.#supply.listSupplierShippingMethods({ is_active: true });
+    const methods = await this.#supply.listSupplierShippingMethods({
+      is_active: true,
+      supplier: { is_active: true },
+    } as never);
     return methods.map((method) => ({
       id: method.supplier_code,
       name: method.name,
@@ -95,7 +102,9 @@ export default class SupplierFulfillmentProvider extends AbstractFulfillmentProv
    */
   async #quote(optionData: Record<string, unknown>, context: PriceContext) {
     const parcel = parcelOf(context);
-    const quote = parcel && (await this.#quotes.quote(parcel, String(optionData.method_code)));
+    const { shipping } = await this.#settings.current();
+    const quotes = new ShippingQuoteService(this.#supply, shipping);
+    const quote = parcel && (await quotes.quote(parcel, String(optionData.method_code)));
     if (!quote) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,

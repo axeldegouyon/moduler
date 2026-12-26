@@ -38,18 +38,14 @@ package "Clients  (outside the server)" as CL #FFF3E0 {
 
 package "Store repo  (per brand: the only place a brand appears)" as S #F3E5F5 {
   class StoreConfig <<store/store.config.ts>> {
-    +identity / regions / locales
-    +payments / supplier / shipping / returns
-    +promotions / affiliates / lifecycle
-    +subscriptions / economics / consent
-    +email / marketing / analytics
-    +links / retention
-    +flags / security
+    +id / regions / locales
+    +security / cache
   }
   class StoreViews <<Next.js pages, theme>>
   class MdxPages <<store/content>>
   class CatalogFile <<store/catalog.json>>
-  class SupplierAdapters <<apps/backend/src/suppliers.ts>>
+  class Environment <<.env: secrets, services, addresses>>
+  class SupplierConnectors <<apps/backend/src/suppliers.ts>>
   class IntegrationAdapters <<apps/backend/src/integrations.ts>>
   class StoreTrackers <<apps/storefront/src/lib/trackers.ts>>
 }
@@ -101,7 +97,10 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
       +listProducts(locale, query) / getProduct(handle, locale)
       +listCategories() / listReviews(productId)
     }
-    class Backend <<HTTP client, publishable key>> {
+    class LiveConfig <<config and settings of now>> {
+      +read(): StorefrontConfig
+    }
+    class Backend <<HTTP client, publishable key, last answers>> {
       +call(path, request)
     }
     class PageList {
@@ -109,8 +108,8 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
     }
   }
   package "Admin extensions  (operators)" as AD #F5FAFF {
-    class SupplierPages <<queue, claims, rates, catalog>>
-    class BusinessPages <<affiliates, coupons, subscriptions, reviews, economics, webhooks>>
+    class SupplierPages <<queue, claims, rates, catalog, suppliers>>
+    class BusinessPages <<affiliates, coupons, subscriptions, reviews, economics, webhooks, settings>>
     class Widgets <<order: supplier, withdrawals; product: safety, claims, subscription>>
   }
   class MedusaApi <<Medusa routes>>
@@ -161,6 +160,14 @@ package "Application  (@modulerjs/medusa-plugin: services, called by routes, job
     }
     class SupplierSync {
       +syncRates() / syncCatalog() <<job>>
+    }
+    class Suppliers {
+      +active() / ofOrder(supplierOrderId)
+      +gateway(supplier): SupplierGateway
+    }
+    class SupplierDesk {
+      +list() / create(input) / update(id, input)
+      +activate(id)
     }
     class CatalogSync {
       +run() / checkMargins() <<job>>
@@ -266,6 +273,9 @@ package "Application  (@modulerjs/medusa-plugin: services, called by routes, job
     class UnitEconomics {
       +listVariants() / listDays(from, to)
     }
+    class SettingsDesk {
+      +list() / change(values, operatorId)
+    }
     class StoreSetup {
       +run()
     }
@@ -333,6 +343,10 @@ package "Domain" as D #FFF8E1 {
       +recordDelivery(id, result) / resendDelivery(id)
       +recordConsent(choice) / allows(subject, purpose): bool
       +processWebhookOnce(source, eventId, process)
+    }
+    class SettingsModuleService {
+      +current() / latest(): StoreSettings
+      +fill(base, answers) / change(base, changes, operatorId)
     }
     class ProductInfoModuleService {
       +saveSafetyInfo(productId, info, operatorId)
@@ -462,7 +476,8 @@ StoreViews ..> PageList
 MdxPages <.. PageList
 CatalogFile <.. CatalogImport
 StoreConfig <.. StoreSetup
-SupplierAdapters <.. SupplierGatewayRegistry
+Environment <.. StoreConfig
+SupplierConnectors <.. SupplierGatewayRegistry
 IntegrationAdapters <.. Integrations
 StoreTrackers <.. Tracking
 
@@ -485,6 +500,9 @@ AccountPages ..> ConsentManager : referral
 StoreApi --> CookieJar
 StoreApi --> Backend
 Catalog --> Backend
+Catalog --> LiveConfig
+StoreApi --> LiveConfig
+LiveConfig --> Backend : settings
 Backend ..> MedusaApi
 Backend ..> StoreRoutes
 AD ..> AdminRoutes
@@ -520,6 +538,14 @@ SubscriptionRenewals --> AccountCarts
 SubscriptionRenewals --> SubscriptionNotices
 SubscriptionNotices --> Emails
 CatalogSync --> SupplierSync
+SupplierDesk --> SupplierSync
+SupplierDesk --> CatalogSync
+Suppliers --> SupplyModuleService
+Suppliers --> SupplierGatewayRegistry
+SupplierSync --> Suppliers
+OrderRouting --> Suppliers
+OrderStatusSync --> Suppliers
+SettingsDesk --> SettingsModuleService
 CatalogSync --> UnitEconomics
 SupplierProducts --> CatalogSync
 LifecycleScheduler --> CouponIssuer

@@ -3,8 +3,7 @@ import { getRuntime } from "../runtime";
 
 /** Open the subscriptions bought with a new order, and warn an operator when one cannot be. */
 export default async function handle({ event, container }: SubscriberArgs<{ id: string }>) {
-  const { subscriptions, alerts, config } = getRuntime(container);
-  if (!config.flags.subscriptions) return;
+  const { subscriptions, alerts } = await getRuntime(container);
   try {
     await subscriptions.startFromOrder(event.data.id);
   } catch (error) {

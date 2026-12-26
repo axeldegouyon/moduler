@@ -61,14 +61,15 @@ describe("parsePage", () => {
 
 describe("settingText", () => {
   it("shows a setting in the language of the page", () => {
-    const config = storeConfig({ retention: { consentDays: 1825 } });
+    const config = storeConfig();
     expect(settingText(config, "identity.name", "en")).toBe(config.identity.name);
     expect(settingText(config, "retention.consentDays", "en")).toBe("1,825");
+    expect(settingText(config, "security.customerSessionDays", "en")).toBe("30");
   });
 
   it("shows a dash for what the store did not fill in, and nothing internal", () => {
     expect(settingText(storeConfig(), "identity.legalEntity.vatNumber", "en")).toBe("–");
-    expect(settingText(storeConfig(), "supplier.name", "en")).toBe("–");
+    expect(settingText(storeConfig(), "economics.marginFloorPercent", "en")).toBe("–");
   });
 });
 
@@ -91,7 +92,7 @@ describe("onlyApprovedComponents", () => {
     ["raw HTML", '<iframe src="https://evil.test" />'],
     ["an inherited name", "<constructor />"],
     ["a fragment", "<>text</>"],
-    ["a setting that is not public", '<Setting name="supplier.name" />'],
+    ["a setting that is not public", '<Setting name="economics.marginFloorPercent" />'],
     ["a setting without a name", "<Setting />"],
     ["an expression", "{process.env.SECRET}"],
     ["an expression in a line", "Text {1 + 1}"],

@@ -3,7 +3,7 @@ import { getRuntime } from "../runtime";
 
 /** Cancel at the supplier an order that an operator cancelled in the admin. */
 export default async function handle({ event, container }: SubscriberArgs<{ id: string }>) {
-  const { changes } = getRuntime(container);
+  const { changes } = await getRuntime(container);
   await changes.cancelAtSupplier(event.data.id);
   // Medusa refunds a cancelled order without a refund event.
   await changes.onRefunded(event.data.id);

@@ -12,7 +12,7 @@ const schema = z.strictObject({
 /** Apply a code to a cart, or say why it is refused. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { cart_id, code } = parseInput(schema, req.body);
-  const { cartCodes } = getRuntime(req.scope);
+  const { cartCodes } = await getRuntime(req.scope);
   if (!code) {
     await cartCodes.clear(cart_id);
     res.json({ applied: false, reason: null });

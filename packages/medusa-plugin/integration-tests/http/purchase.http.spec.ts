@@ -49,7 +49,7 @@ medusaIntegrationTestRunner({
       const products = getContainer().resolve(Modules.PRODUCT);
       const [mug] = await products.listProducts({ handle: "sample-mug" });
       await products.updateProducts(mug.id, { title: "Edited in the admin" });
-      const { supplierSync } = getRuntime(getContainer());
+      const { supplierSync } = await getRuntime(getContainer());
       const rates = jest.spyOn(supplierSync, "syncRates").mockRejectedValue(new Error("down"));
       await setupStore(getContainer());
       rates.mockRestore();
@@ -165,7 +165,7 @@ medusaIntegrationTestRunner({
     });
 
     it("turns a paid cart into one order, one event and one supplier order", async () => {
-      const { eventStore, supply } = getRuntime(getContainer());
+      const { eventStore, supply } = await getRuntime(getContainer());
       const cart = await shopper.cart([{ sku: "SET", quantity: 1 }]);
       await shopper.ship(cart.id);
       const paid = await shopper.pay(cart.id);
@@ -193,7 +193,7 @@ medusaIntegrationTestRunner({
     });
 
     it("never drops a paid order that cannot be routed, and alerts once a day", async () => {
-      const { supply, lifecycle, alerts } = getRuntime(getContainer());
+      const { supply, lifecycle, alerts } = await getRuntime(getContainer());
       const raise = jest.spyOn(alerts, "raise");
       const [mapping] = await supply.listSupplierProducts({
         variant_id: await shopper.variantId("MUG"),
@@ -225,7 +225,7 @@ medusaIntegrationTestRunner({
     });
 
     it("follows the supplier until delivery", async () => {
-      const { supply, status, orders, eventStore } = getRuntime(getContainer());
+      const { supply, suppliers, status, orders, eventStore } = await getRuntime(getContainer());
       const order = await shopper.buy([{ sku: "MUG", quantity: 1 }]);
       const { id, supplier_ref } = await eventually(async () => {
         const [found] = await supply.listSupplierOrders({ order_id: order.id });
@@ -235,7 +235,7 @@ medusaIntegrationTestRunner({
         globalThis as unknown as { sandbox: { setStatus: (...a: string[]) => void } }
       ).sandbox;
       sandbox.setStatus(supplier_ref!, "delivered");
-      await status.onSupplierUpdate(supplier_ref!);
+      await status.onSupplierUpdate((await suppliers.active()).id, supplier_ref!);
       expect((await supply.retrieveSupplierOrder(id)).stage).toBe("DELIVERED");
       expect((await orders.read(order.id))!.payments[0].captured).toBe(true);
       const names = (await eventStore.listEventOutboxes({})).map((event) => event.name);

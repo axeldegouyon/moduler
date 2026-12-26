@@ -27,7 +27,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
     listShippingOptionsForCartWithPricingWorkflow(req.scope).run({
       input: { cart_id: req.params.id },
     }),
-    getRuntime(req.scope).quotes.availableMethods({
+    (await getRuntime(req.scope)).quotes.availableMethods({
       countryCode: cart.shipping_address?.country_code ?? "",
       currencyCode: cart.currency_code,
       weightG: cart.items.reduce(

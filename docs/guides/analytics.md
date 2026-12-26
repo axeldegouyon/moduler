@@ -8,7 +8,7 @@
 | Google Ads: conversions and remarketing | No | No | Yes |
 | Your own tool | Only if it stores nothing and follows nobody | As it declares | As it declares |
 
-`analytics.adapterKeys` names the tools the store uses, such as `umami,meta,googleTag`. Visitors are asked only for the consent these tools need, and see no banner when they need none.
+`STORE_ANALYTICS_ADAPTER_KEYS` names the tools the store uses, such as `umami,meta,googleTag`. Visitors are asked only for the consent these tools need, and see no banner when they need none.
 
 ## Umami
 
@@ -55,7 +55,7 @@ The tag loads only after marketing consent, and tells Google that consent (basic
 
 [Connect another service](integrations.md) explains how to add a tool in the browser, on the server or both.
 
-Without any code, **Outgoing webhooks** in the admin sends chosen events to any HTTPS address. The purpose `MARKETING` limits them to people who agreed. When no other tool asks for that consent, set `STORE_CONSENT_PURPOSES=MARKETING`, or nobody can give it. The `x-moduler-signature` header is `t=<timestamp>,v1=<HMAC-SHA256 of "<timestamp>.<body>">`: verify it, and drop an `event_id` you already have. List each recipient in the store's privacy policy.
+Without any code, **Outgoing webhooks** in the admin sends chosen events to any HTTPS address. The purpose `MARKETING` limits them to people who agreed. When no other tool asks for that consent, tick **Marketing** in the admin, under **Store settings**, **Consent**, or nobody can give it. The `x-moduler-signature` header is `t=<timestamp>,v1=<HMAC-SHA256 of "<timestamp>.<body>">`: verify it, and drop an `event_id` you already have. List each recipient in the store's privacy policy.
 
 ## After each change of theme or app
 

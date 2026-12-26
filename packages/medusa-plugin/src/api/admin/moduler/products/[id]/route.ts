@@ -16,7 +16,7 @@ const schema = z.strictObject({
 
 /** Read the safety information and the claims of a product. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { productInfo, config } = getRuntime(req.scope);
+  const { productInfo, config } = await getRuntime(req.scope);
   const product_id = req.params.id;
   const [[safety], claims] = await Promise.all([
     productInfo.listProductSafetyInfos({ product_id }),
@@ -27,7 +27,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
 
 /** Save the safety information of a product. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { productInfo, config } = getRuntime(req.scope);
+  const { productInfo, config } = await getRuntime(req.scope);
   await productInfo.saveSafetyInfo(
     req.params.id,
     parseInput(schema, req.body) as never,

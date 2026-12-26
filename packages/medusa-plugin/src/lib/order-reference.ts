@@ -11,7 +11,7 @@ import { orderPlacedEventId } from "../services/events/event-ids";
  * @returns Its number, total, products and status link.
  */
 export async function describeOrder(container: MedusaContainer, orderId: string, cartId?: string) {
-  const { orders, links, config } = getRuntime(container);
+  const { orders, links, config } = await getRuntime(container);
   const order = (await orders.read(orderId))!;
   return {
     id: order.id,

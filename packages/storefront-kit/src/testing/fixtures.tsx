@@ -1,6 +1,17 @@
-import { defineIntegration, defineStoreConfig, type StoreConfigInput, z } from "@modulerjs/config";
+import {
+  type BaseConfig,
+  defineIntegration,
+  defineStoreConfig,
+  readSettings,
+  type SettingValues,
+  type StoreConfig,
+  type StoreConfigInput,
+  withSettings,
+  z,
+} from "@modulerjs/config";
 import type { ReactNode } from "react";
 import { type PaymentRenderers, StoreProvider } from "../client/store.js";
+import type { LiveConfig } from "../data/live-config.js";
 import { toPublicConfig } from "../data/public-config.js";
 import type { Account, Cart, Product, ReviewPage } from "../data/types.js";
 import { createMessages } from "@modulerjs/languages/interface";
@@ -34,51 +45,70 @@ export const wallet = defineIntegration({
   forBrowser: (settings) => settings,
 });
 const integrations = [ads, stats, wallet] as const;
-export type Overrides = Partial<StoreConfigInput<typeof integrations>>;
+
+/** What differs from the sample store. */
+export interface Overrides {
+  file?: Partial<StoreConfigInput>;
+  /** Variables of the environment; an empty one removes that of the sample store. */
+  env?: Record<string, string>;
+  /** Settings by their path. */
+  settings?: SettingValues;
+}
+
+const FILE: StoreConfigInput = {
+  id: "example",
+  regions: [
+    {
+      id: "eu",
+      name: "Europe",
+      currency: "eur",
+      countries: ["fr", "de"],
+      vatRates: { fr: 20, de: 19 },
+      defaultLocale: "en",
+    },
+    {
+      id: "be",
+      name: "Belgium",
+      currency: "eur",
+      countries: ["be"],
+      vatRates: { be: 21 },
+      defaultLocale: "fr-BE",
+    },
+  ],
+  defaultRegion: "eu",
+  locales: ["en", "fr", "fr-BE"],
+  defaultLocale: "en",
+};
+const ENV = {
+  STORE_DOMAIN: "localhost:3000",
+  STORE_PAYMENTS_STRIPE_PUBLISHABLE_KEY: "pk_test_example",
+};
+const SETTINGS: SettingValues = {
+  "identity.name": "Example",
+  "identity.supportEmail": "help@example.test",
+  "identity.legalEntity.name": "Example SAS",
+  "identity.legalEntity.address": "1 Rue Haute, Lyon",
+  "shipping.freeOver": { eur: 50 },
+  "subscriptions.discountPercent": 10,
+  "flags.affiliates": true,
+  "flags.subscriptions": true,
+  "flags.oneClickBuy": true,
+};
+
+/** @param overrides What differs. @returns What the code and the server say about a store. */
+export function baseConfig({ file, env }: Overrides = {}): BaseConfig {
+  return defineStoreConfig({ ...FILE, ...file }, integrations, { ...ENV, ...env });
+}
 
 /** @param overrides What differs. @returns The config of a store with every feature on. */
-export function storeConfig(overrides: Overrides = {}) {
-  return defineStoreConfig(
-    {
-      identity: {
-        id: "example",
-        name: "Example",
-        domain: "localhost:3000",
-        supportEmail: "help@example.test",
-        legalEntity: { name: "Example SAS", address: "1 Rue Haute, Lyon", country: "fr" },
-      },
-      regions: [
-        {
-          id: "eu",
-          name: "Europe",
-          currency: "eur",
-          countries: ["fr", "de"],
-          vatRates: { fr: 20, de: 19 },
-          defaultLocale: "en",
-          paymentProviders: ["system"],
-        },
-        {
-          id: "be",
-          name: "Belgium",
-          currency: "eur",
-          countries: ["be"],
-          vatRates: { be: 21 },
-          defaultLocale: "fr-BE",
-          paymentProviders: ["system"],
-        },
-      ],
-      defaultRegion: "eu",
-      locales: ["en", "fr", "fr-BE"],
-      defaultLocale: "en",
-      supplier: { adapterKey: "manual", name: "Example supplier", shipFromCountry: "fr" },
-      shipping: { price: { type: "pass_through" }, freeOver: { eur: 50 } },
-      payments: { stripe: { publishableKey: "pk_test_example" } },
-      subscriptions: { discountPercent: 10 },
-      flags: { affiliates: true, subscriptions: true, oneClickBuy: true },
-      ...overrides,
-    },
-    integrations,
-  );
+export function storeConfig(overrides: Overrides = {}): StoreConfig {
+  const { settings } = readSettings({ ...SETTINGS, ...overrides.settings });
+  return withSettings(baseConfig(overrides), settings);
+}
+
+/** @param overrides What differs. @returns The config as the server side of the storefront has it. */
+export function liveConfig(overrides: Overrides = {}): Pick<LiveConfig, "base" | "read"> {
+  return { base: baseConfig(overrides), read: async () => storeConfig(overrides) };
 }
 
 /** Wraps a component with the store it needs. */

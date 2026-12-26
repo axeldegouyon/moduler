@@ -1,5 +1,6 @@
+import type { z } from "zod";
 import type { FulfilmentStage } from "./events.js";
-import type { AdapterFactory } from "./integrations.js";
+import type { BaseConfig } from "./store-config.js";
 
 export interface Money {
   amount: number;
@@ -122,8 +123,39 @@ export interface SupplierGateway {
   ): SupplierCallback | null;
 }
 
-/** Builds an adapter from the store config and the secrets it names. */
-export type SupplierGatewayFactory = AdapterFactory<SupplierGateway>;
+/**
+ * How to reach one kind of supplier. A store installs its connectors in its code; an operator
+ * chooses among them in the admin, once per supplier.
+ */
+export interface SupplierConnector<Settings extends z.ZodObject = z.ZodObject> {
+  /** The environment variables that hold its keys. The admin shows which ones are missing. */
+  secrets?: readonly string[];
+  /** What it needs to know about the account, such as its number. Never a secret. */
+  settings?: Settings;
+  /**
+   * Build the adapter. It runs once per supplier, and again when its settings change.
+   *
+   * @param context The store, the environment that holds the keys, and the supplier's settings.
+   */
+  create(context: {
+    config: BaseConfig;
+    env: Readonly<Record<string, string | undefined>>;
+    settings: z.output<Settings>;
+  }): SupplierGateway;
+}
+
+/**
+ * Describe a connector, so that the type of its settings is known.
+ *
+ * @param connector The connector.
+ * @returns The same connector.
+ */
+export function defineSupplierConnector<Settings extends z.ZodObject>(
+  connector: SupplierConnector<Settings>,
+): SupplierConnector {
+  // The registry checks the settings with the same schema before it calls `create`.
+  return connector as unknown as SupplierConnector;
+}
 
 /** Failure of a supplier call. */
 export class SupplierError extends Error {

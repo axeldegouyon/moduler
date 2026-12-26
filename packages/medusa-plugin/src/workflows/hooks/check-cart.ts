@@ -23,7 +23,7 @@ updateCartPromotionsWorkflow.hooks.validate(async ({ input, cart }) => {
 completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const { id } = cart as { id: string };
   await assertOwnCodes(container, id);
-  await getRuntime(container).subscriptions.assertCartReady(id);
+  await (await getRuntime(container)).subscriptions.assertCartReady(id);
 });
 
 /**
@@ -44,7 +44,7 @@ async function assertOwnCodes(container: MedusaContainer, cartId: string): Promi
     promotions?: ({ id: string } | null)[];
   }[];
   const ids = (cart?.promotions ?? []).flatMap((promotion) => (promotion ? [promotion.id] : []));
-  if (!(await getRuntime(container).cartCodes.isAllowedFor(ids, cart?.email ?? null))) {
+  if (!(await (await getRuntime(container)).cartCodes.isAllowedFor(ids, cart?.email ?? null))) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This code was issued to another email");
   }
 }

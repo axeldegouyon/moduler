@@ -1,11 +1,11 @@
 # Emails and campaigns
 
-Two settings choose who sends the emails. They are independent.
+Two variables of `.env` choose who sends the emails. They are independent.
 
 | Setting | Sends | Services |
 |---|---|---|
-| `email.adapterKey` | What customers wait for: orders, sign-in, privacy, subscriptions, and the alerts of operators | `none`, `smtp`, `dittofeed` |
-| `marketing.adapterKey` | Campaigns: abandoned carts, review requests, offers | `none`, `dittofeed` |
+| `STORE_EMAIL_ADAPTER_KEY` | What customers wait for: orders, sign-in, privacy, subscriptions, and the alerts of operators | `none`, `smtp`, `dittofeed` |
+| `STORE_MARKETING_ADAPTER_KEY` | Campaigns: abandoned carts, review requests, offers | `none`, `dittofeed` |
 
 With `smtp` and `none`, the store sends every order email and no campaign. Another service needs an [integration](integrations.md).
 
@@ -80,6 +80,6 @@ Review the campaigns, then start each journey in Dittofeed. They go only to peop
 
 - Keep the withdrawal link in every email about an order: EU law requires it.
 - Keep marketing content out of the emails about orders and accounts: they are sent whether or not the person agreed to it.
-- The delays of the campaigns are in `lifecycle` in the store config. For a code in the third cart email and in the last inactivity email, create a promotion in the admin and name it in `lifecycle.couponTemplates`: each person gets their own single-use copy.
+- The delays of the campaigns are in the admin, under **Store settings**, **Reminders and follow-up emails**. For a code in the third cart email and in the last inactivity email, create a promotion and give its code there: each person gets their own single-use copy.
 
 To use another service, see [Connect another service](integrations.md).

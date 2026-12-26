@@ -9,7 +9,7 @@ import { AffiliatePortal } from "../affiliates/affiliates.js";
 import { ContactForm, EmailCapture, PrivacyRequestPage } from "../components/forms.js";
 import { account, fakeStoreApi, IMAGE, Store } from "../testing/fixtures.js";
 import { OrderStatusPage } from "./order-status.js";
-import { ReviewFormPage } from "./review-form.js";
+import { ReviewFormPage } from "../reviews/review-form.js";
 import { WithdrawalPage } from "./withdrawal.js";
 
 const handleNextAction = vi.hoisted(() => vi.fn());

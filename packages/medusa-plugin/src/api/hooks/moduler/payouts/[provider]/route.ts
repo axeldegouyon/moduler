@@ -4,7 +4,7 @@ import { getRuntime } from "../../../../../runtime";
 
 /** Receive a payout provider's webhook; it is verified, then processed once. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { payoutGateways, payouts, eventStore } = getRuntime(req.scope);
+  const { payoutGateways, payouts, eventStore } = await getRuntime(req.scope);
   const provider = req.params.provider.toUpperCase() as PayoutProvider;
   const rawBody = (req as MedusaRequest & { rawBody?: Buffer }).rawBody?.toString("utf8") ?? "";
   const webhook = await payoutGateways.get(provider)?.verifyWebhook(rawBody, req.headers);

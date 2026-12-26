@@ -15,11 +15,11 @@ const schema = z.strictObject({
 
 /** List the affiliates with their codes and what they are owed. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  res.json({ affiliates: await getRuntime(req.scope).affiliateDesk.list() });
+  res.json({ affiliates: await (await getRuntime(req.scope)).affiliateDesk.list() });
 }
 
 /** Register an affiliate. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const id = await getRuntime(req.scope).affiliateDesk.create(parseInput(schema, req.body));
+  const id = await (await getRuntime(req.scope)).affiliateDesk.create(parseInput(schema, req.body));
   res.status(201).json({ id });
 }

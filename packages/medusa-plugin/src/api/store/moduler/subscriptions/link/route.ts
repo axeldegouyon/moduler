@@ -13,7 +13,7 @@ const schema = z.strictObject({
 /** Act on a subscription from the signed link of an email, after the customer confirms. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { token, action } = parseInput(schema, req.body);
-  const { subscriptions, renewals, links, subscriptionStore } = getRuntime(req.scope);
+  const { subscriptions, renewals, links, subscriptionStore } = await getRuntime(req.scope);
   const id = links.verify("subscription", token);
   const [subscription] = id ? await subscriptionStore.listSubscriptions({ id }) : [];
   if (!subscription) {

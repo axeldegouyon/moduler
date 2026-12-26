@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { CatalogSync } from "./catalog-sync";
-import type { SupplierSync } from "./supplier-sync";
+import type { Suppliers } from "./suppliers";
 
 export interface SupplierProductInput {
   sku: string;
@@ -14,11 +14,11 @@ export interface SupplierProductInput {
 
 /** Maps variants to supplier products by hand, for suppliers without a catalog API. */
 export class SupplierProducts {
-  /** @param container Medusa's container. @param supply The mapping. @param sync Finds the supplier. @param stock Updates what can be sold. */
+  /** @param container Medusa's container. @param supply The mapping. @param suppliers Finds the supplier. @param stock Updates what can be sold. */
   constructor(
     private readonly container: MedusaContainer,
     private readonly supply: SupplyModuleService,
-    private readonly sync: Pick<SupplierSync, "ensureSupplier">,
+    private readonly suppliers: Pick<Suppliers, "find">,
     private readonly stock: Pick<CatalogSync, "setStock" | "checkMargins">,
   ) {}
 
@@ -26,10 +26,11 @@ export class SupplierProducts {
    * Create or replace the mapping of variants.
    *
    * @param rows The variants, by SKU.
+   * @param supplierId Who delivers them; the active supplier by default.
    * @returns How many were saved.
    * @throws {MedusaError} If a SKU is unknown; the message lists them and nothing is saved.
    */
-  async save(rows: SupplierProductInput[]): Promise<number> {
+  async save(rows: SupplierProductInput[], supplierId?: string): Promise<number> {
     const { data } = await this.container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "variant",
       fields: ["id", "sku"],
@@ -40,9 +41,9 @@ export class SupplierProducts {
     if (unknown.length > 0) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, `Unknown SKUs: ${unknown.join(", ")}`);
     }
-    const supplierId = await this.sync.ensureSupplier();
+    const supplier = await this.suppliers.find(supplierId);
     const known = await this.supply.listSupplierProducts({
-      supplier_id: supplierId,
+      supplier_id: supplier.id,
       variant_id: [...ids.values()],
     });
     for (const row of rows) {
@@ -58,12 +59,14 @@ export class SupplierProducts {
       if (mapped) await this.supply.updateSupplierProducts({ id: mapped.id, ...values });
       else {
         await this.supply.createSupplierProducts({
-          supplier_id: supplierId,
+          supplier_id: supplier.id,
           variant_id: variantId,
           ...values,
         });
       }
     }
+    // The store sells what the active supplier has.
+    if (!supplier.is_active) return rows.length;
     await this.stock.setStock(
       new Map(rows.flatMap((row) => (row.stock === null ? [] : [[ids.get(row.sku)!, row.stock]]))),
     );

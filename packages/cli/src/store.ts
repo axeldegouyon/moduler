@@ -41,7 +41,7 @@ export class Store {
 
   /**
    * Start the store with the `.env` it has. The database is kept, or created; an empty one can
-   * receive a backup or a first operator.
+   * receive a backup, or its first settings and operator.
    *
    * @throws {CommandError} If there is no `.env`, or a step fails.
    */
@@ -57,13 +57,17 @@ export class Store {
     const { products, operators } = await stack.state();
     const isEmpty = products === 0 && operators === 0;
     if (isEmpty && (await this.#restoreInstead(env))) return;
-    await this.#start(stack);
-    if (isEmpty) await this.#addOperator(stack);
+    if (isEmpty) {
+      const settings = await new Questions(env, this.prompter).identity();
+      const { email, password } = await this.#askOperator();
+      await this.#start(stack, settings);
+      await stack.createOperator(email, password);
+    } else await this.#start(stack);
     this.#tellAddresses(env);
   }
 
   /**
-   * Change the settings and keep the data.
+   * Change what `.env` says and keep the data. The settings of the store itself are in its admin.
    *
    * @throws {CommandError} If there is no `.env`, or the store refuses a setting.
    */
@@ -73,7 +77,6 @@ export class Store {
     const questions = new Questions(env, this.prompter);
     const sections: Record<string, [label: string, ask: () => Promise<void>]> = {
       apply: ["Nothing more: apply the changes", async () => undefined],
-      identity: ["Name, contact and company", () => questions.identity()],
       addresses: ["Domains", () => questions.addresses()],
       tools: ["Tools next to the store, backups", () => questions.tools()],
       email: ["Emails", () => questions.email()],
@@ -102,9 +105,9 @@ export class Store {
 
   /**
    * Open a new store. One that exists on this server is saved, then replaced, only once the
-   * operator typed its name.
+   * operator typed its address.
    *
-   * @throws {CommandError} If the name is not the right one, or a step fails.
+   * @throws {CommandError} If the address is not the right one, or a step fails.
    */
   async create(): Promise<void> {
     const old = readEnv(this.root);
@@ -122,7 +125,7 @@ export class Store {
     }
 
     const questions = new Questions(env, this.prompter);
-    await questions.identity();
+    const settings = await questions.identity();
     await questions.addresses();
     await questions.database();
     await questions.tools();
@@ -154,7 +157,7 @@ export class Store {
     if (products + operators > 0) {
       throw new CommandError("The database at this address holds a store: give an empty one.");
     }
-    await this.#start(stack);
+    await this.#start(stack, settings);
     await stack.createOperator(operator.email, operator.password);
     if (wantsSamples === "yes") await stack.addSamples();
     this.#tellAddresses(env);
@@ -214,7 +217,7 @@ export class Store {
    * Replace the data of the store with a backup.
    *
    * @param name A folder of `.store/backups`, or `latest` for the last nightly backup.
-   * @throws {CommandError} If there is no such backup, or the name typed is not the store's.
+   * @throws {CommandError} If there is no such backup, or the address typed is not the store's.
    */
   async restore(name: string): Promise<void> {
     const env = this.#env();
@@ -262,9 +265,10 @@ export class Store {
     await this.#stack(env).prepare();
   }
 
-  async #start(stack: Stack): Promise<void> {
+  /** @param stack The store. @param settings The first settings of a new one, by their name. */
+  async #start(stack: Stack, settings?: Readonly<Record<string, string>>): Promise<void> {
     this.log("Updating the database and starting the store");
-    await stack.start();
+    await stack.start(settings);
   }
 
   /** @returns Whether a backup filled the empty database. */
@@ -348,13 +352,13 @@ export class Store {
     }
   }
 
-  /** @throws {CommandError} If the name typed is not the store's. */
+  /** @throws {CommandError} If the address typed is not the store's. */
   async #confirmReplacement(env: EnvFile): Promise<void> {
-    const name = env.get("STORE_IDENTITY_NAME") ?? env.get("STORE_ADDRESS")!;
+    const name = env.get("STORE_ADDRESS")!;
     const answer = await this.prompter.text({
       name: "MODULER_REPLACE_STORE",
-      label: `This deletes the data of "${name}" from this server. Type its name to go on`,
-      check: (text) => (text === name ? undefined : `The name is "${name}".`),
+      label: `This deletes the data of "${name}" from this server. Type its address to go on`,
+      check: (text) => (text === name ? undefined : `The address is "${name}".`),
     });
     if (answer !== name) throw new CommandError("Stopped: the store was not changed.");
   }
@@ -374,11 +378,6 @@ export class Store {
         text.length >= PASSWORD_LENGTH ? undefined : `${PASSWORD_LENGTH} characters at least.`,
     });
     return { email, password };
-  }
-
-  async #addOperator(stack: Stack): Promise<void> {
-    const { email, password } = await this.#askOperator();
-    await stack.createOperator(email, password);
   }
 
   #tellAddresses(env: EnvFile): void {

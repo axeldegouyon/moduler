@@ -1,4 +1,4 @@
-import type { StoreConfig } from "@modulerjs/config";
+import type { BaseConfig } from "@modulerjs/config";
 import { serialize } from "next-mdx-remote/serialize";
 import remarkGfm from "remark-gfm";
 import { onlyApprovedComponents } from "./pages/approved-components.js";
@@ -38,7 +38,7 @@ export function securityHeaders(): {
  * @param contentDirectory Where the MDX files are.
  * @throws {Error} If the content is not complete.
  */
-export async function checkContent(config: StoreConfig, contentDirectory: string): Promise<void> {
+export async function checkContent(config: BaseConfig, contentDirectory: string): Promise<void> {
   const pages = new PageList(contentDirectory, config.locales, true);
   for (const warning of pages.check()) process.emitWarning(warning);
   for (const { locale, slug, source } of config.locales.flatMap((locale) => pages.list(locale))) {

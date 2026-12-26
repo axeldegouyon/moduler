@@ -98,15 +98,38 @@ function Orders() {
 /** The supplier's products and shipping methods, with the ways to refresh them. */
 function Catalog() {
   const { t, dateTime, money } = useText();
-  const supplier = useApi<SupplierAnswer>("supplier");
+  const suppliers = useApi<{ suppliers: { id: string; name: string }[] }>("suppliers");
+  const [chosen, setChosen] = useState<string>();
+  // The active supplier comes first.
+  const supplierId = chosen ?? suppliers.data?.suppliers[0]?.id;
+  const supplier = useApi<SupplierAnswer>(
+    supplierId ? `supplier?supplier_id=${supplierId}` : "supplier",
+  );
   const { isRunning, run } = useAction(supplier.reload);
   const sync = (what: "rates" | "catalog") => () =>
-    run(() => api("supplier/sync", { method: "POST", body: { what } }), t("supplierPage.synced"));
+    run(
+      () => api("supplier/sync", { method: "POST", body: { what, supplier_id: supplierId } }),
+      t("supplierPage.synced"),
+    );
   return (
     <Panel
       title={supplier.data?.supplier?.name ?? t("orderPage.supplier")}
       actions={
         <>
+          {suppliers.data && suppliers.data.suppliers.length > 1 && (
+            <select
+              aria-label={t("orderPage.supplier")}
+              value={supplierId}
+              onChange={(event) => setChosen(event.target.value)}
+              className="rounded-md border bg-ui-bg-field px-2 py-1 text-sm"
+            >
+              {suppliers.data.suppliers.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <Button size="small" variant="secondary" disabled={isRunning} onClick={sync("rates")}>
             {t("supplierPage.syncRates")}
           </Button>
@@ -140,7 +163,10 @@ function Catalog() {
                 () =>
                   api("supplier/products", {
                     method: "POST",
-                    body: { products: [{ ...values, stock: values.stock ?? null }] },
+                    body: {
+                      supplier_id: supplierId,
+                      products: [{ ...values, stock: values.stock ?? null }],
+                    },
                   }),
                 t("supplierPage.mapped"),
               )
@@ -156,7 +182,7 @@ function Catalog() {
                 const file = new FormData(form).get("file") as File;
                 await api("supplier/products", {
                   method: "POST",
-                  body: { csv: await file.text() },
+                  body: { supplier_id: supplierId, csv: await file.text() },
                 });
               }, t("supplierPage.imported"))
             }

@@ -8,12 +8,12 @@ const schema = z.strictObject({ decision: z.enum(["PUBLISHED", "REJECTED"]) });
 /** Publish or reject a review. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { decision } = parseInput(schema, req.body);
-  await getRuntime(req.scope).reviews.moderate(req.params.id, decision, actorId(req));
+  await (await getRuntime(req.scope)).reviews.moderate(req.params.id, decision, actorId(req));
   res.sendStatus(204);
 }
 
 /** Delete a review and its photos. */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  await getRuntime(req.scope).reviewDesk.remove([req.params.id]);
+  await (await getRuntime(req.scope)).reviewDesk.remove([req.params.id]);
   res.sendStatus(204);
 }

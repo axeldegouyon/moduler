@@ -66,7 +66,7 @@ function createSmtpTransport({ config, env }: AdapterContext): MailTransport {
     port: server.port,
     secure: server.implicitTls,
     requireTLS: !server.implicitTls && !server.allowPlainText,
-    ...(server.user && { auth: { user: server.user, pass: env[server.passwordEnv] } }),
+    ...(server.user && { auth: { user: server.user, pass: env.SMTP_PASSWORD } }),
     connectionTimeout: TIMEOUT_MS,
     greetingTimeout: TIMEOUT_MS,
     socketTimeout: TIMEOUT_MS,

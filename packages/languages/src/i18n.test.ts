@@ -1,4 +1,4 @@
-import { EMAIL_MODELS } from "@modulerjs/config";
+import { EMAIL_MODELS, SETTINGS } from "@modulerjs/config";
 import { describe, expect, it } from "vitest";
 import { ADMIN_TEXTS, adminTextsFor } from "./admin.js";
 import { copiesFor, type EmailCopies, type EmailCopy, EMAILS, PLACEHOLDER } from "./emails.js";
@@ -41,6 +41,14 @@ describe.each(Object.keys(INTERFACES))("the language %s", (language) => {
       for (const form of forms) expect(form.trim(), key).toBe(form);
       expect(forms.every(Boolean), key).toBe(true);
     }
+  });
+
+  it("names every setting of the admin, and its group", () => {
+    const named = Object.keys(ADMIN_TEXTS[language]!);
+    const keys = SETTINGS.map(({ key }) => `setting.${key}`);
+    const groups = SETTINGS.map(({ key }) => `settingGroup.${key.split(".")[0]}`);
+    expect(named.filter((key) => key.startsWith("setting."))).toEqual(keys);
+    expect(named.filter((key) => key.startsWith("settingGroup."))).toEqual([...new Set(groups)]);
   });
 
   it("has a form for every small number of its plurals", () => {

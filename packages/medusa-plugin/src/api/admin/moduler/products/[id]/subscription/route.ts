@@ -9,7 +9,7 @@ const schema = z.strictObject({ intervals_days: subscriptionIntervalsSchema });
 
 /** Read how often a product can be delivered by subscription. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { config } = getRuntime(req.scope);
+  const { config } = await getRuntime(req.scope);
   const { metadata } = await req.scope.resolve(Modules.PRODUCT).retrieveProduct(req.params.id);
   res.json({
     intervals_days: subscriptionIntervalsOf(metadata),
@@ -21,6 +21,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
 /** Choose the intervals of a product; an empty list stops its subscriptions. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { intervals_days } = parseInput(schema, req.body);
-  await getRuntime(req.scope).subscriptions.offer(req.params.id, intervals_days);
+  await (await getRuntime(req.scope)).subscriptions.offer(req.params.id, intervals_days);
   res.sendStatus(204);
 }

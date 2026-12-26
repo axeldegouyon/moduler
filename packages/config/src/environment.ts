@@ -1,15 +1,7 @@
 import type { z } from "zod";
+import { definitionOf, listLeaves, type SchemaDefinition, setAt } from "./schema.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
-
-/** The parts of a Zod schema that say how to read a text. */
-interface SchemaDefinition {
-  type: string;
-  innerType?: z.ZodType;
-  shape?: Record<string, z.ZodType>;
-  element?: z.ZodType;
-  items?: z.ZodType[];
-}
 
 /** How the text of a variable becomes a value. */
 type Format = "text" | "number" | "boolean" | "list" | "json";
@@ -21,14 +13,6 @@ export interface EnvironmentVariable {
   format: Format;
   /** The format of each entry of a list. */
   entries?: Format;
-}
-
-const WRAPPERS = new Set(["optional", "default", "prefault", "nullable", "readonly"]);
-
-/** @param schema A schema. @returns Its definition, without what makes it optional. */
-function definitionOf(schema: z.ZodType): SchemaDefinition {
-  const definition = (schema as unknown as { def: SchemaDefinition }).def;
-  return WRAPPERS.has(definition.type) ? definitionOf(definition.innerType!) : definition;
 }
 
 /** @param definition What a value must be. @returns How to read it from a text. */
@@ -55,34 +39,23 @@ function entriesOf({ element, items }: SchemaDefinition): Format {
 
 /**
  * List the variables that can set the values of a schema: a prefix, then the path of the value
- * in capitals. Keys that end with `Env` are left out, because they name a variable themselves.
+ * in capitals.
  *
  * @param schema The schema of an object.
  * @param prefix The start of every name.
- * @param path Where the object is.
  * @returns The variables, in the order of the schema.
  */
-export function listVariables(
-  schema: z.ZodType,
-  prefix: string,
-  path: readonly string[] = [],
-): EnvironmentVariable[] {
-  const definition = definitionOf(schema);
-  if (definition.type === "object") {
-    return Object.entries(definition.shape!).flatMap(([key, value]) =>
-      key.endsWith("Env") ? [] : listVariables(value, prefix, [...path, key]),
-    );
-  }
-  const format = formatOf(definition);
-  const name = [prefix, ...path.map((key) => key.replace(/([A-Z])/g, "_$1").toUpperCase())];
-  return [
-    {
+export function listVariables(schema: z.ZodType, prefix: string): EnvironmentVariable[] {
+  return listLeaves(schema).map(({ path, definition }) => {
+    const format = formatOf(definition);
+    const name = [prefix, ...path.map((key) => key.replace(/([A-Z])/g, "_$1").toUpperCase())];
+    return {
       name: name.join("_"),
       path,
       format,
       ...(format === "list" && { entries: entriesOf(definition) }),
-    },
-  ];
+    };
+  });
 }
 
 /**
@@ -117,31 +90,21 @@ function parse(text: string, format: Format, entries: Format = "text"): unknown 
 }
 
 /**
- * Put the values of environment variables over an object. A variable that is not set, or empty,
- * changes nothing.
+ * Read an object from environment variables. One that is not set, or empty, is left out.
  *
- * @param input The object, which is not changed.
  * @param variables The variables that count.
  * @param env The environment.
- * @returns The new object, and the variables that were used, by the path they set.
+ * @returns The object.
  */
-export function applyVariables(
-  input: Readonly<Record<string, unknown>>,
+export function readVariables(
   variables: readonly EnvironmentVariable[],
   env: Env,
-): { value: Record<string, unknown>; used: ReadonlyMap<string, string> } {
-  const value = { ...input };
-  const used = new Map<string, string>();
+): Record<string, unknown> {
+  const value: Record<string, unknown> = {};
   for (const { name, path, format, entries } of variables) {
     const text = env[name]?.trim();
     if (!text) continue;
-    used.set(path.join("."), name);
-    let target = value;
-    for (const key of path.slice(0, -1)) {
-      target[key] = { ...(target[key] as Record<string, unknown> | undefined) };
-      target = target[key] as Record<string, unknown>;
-    }
-    target[path.at(-1)!] = parse(text, format, entries);
+    setAt(value, path, parse(text, format, entries));
   }
-  return { value, used };
+  return value;
 }

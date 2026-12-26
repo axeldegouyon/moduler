@@ -29,6 +29,10 @@ import type {
 } from "./types";
 
 export type SupplierOrderRecord = InferTypeOf<typeof SupplierOrder>;
+export type SupplierRecord = Pick<
+  InferTypeOf<typeof Supplier>,
+  "id" | "name" | "adapter_key" | "ship_from_country" | "settings" | "is_active"
+>;
 
 /** Longest error kept on a supplier order. */
 const MAX_ERROR_LENGTH = 500;
@@ -63,6 +67,28 @@ export default class SupplyModuleService extends MedusaService({
       `insert into unrouted_order (order_id, next_attempt_at) values (?, ?)
        on conflict (order_id) do nothing`,
       [orderId, nextAttemptAt],
+    );
+  }
+
+  /**
+   * Send the next orders to a supplier. Only one supplier is active at a time.
+   *
+   * @param id The supplier.
+   * @param sharedContext Medusa's transaction context.
+   */
+  @InjectTransactionManager()
+  async activateSupplier(id: string, @MedusaContext() sharedContext: Context = {}): Promise<void> {
+    // Plain SQL, because the unique index refuses two active rows even for a moment.
+    await lockKey(sharedContext, "supplier.is_active");
+    await sql(
+      sharedContext,
+      "update supplier set is_active = false, updated_at = now() where is_active and id <> ?",
+      [id],
+    );
+    await sql(
+      sharedContext,
+      "update supplier set is_active = true, updated_at = now() where id = ? and not is_active",
+      [id],
     );
   }
 
