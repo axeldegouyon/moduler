@@ -1,0 +1,58 @@
+{
+  "name": "@modulerjs/theme",
+  "version": "1.0.0",
+  "description": "Example themes for a Moduler store: header, footer, colours, fonts and page layouts.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/theme"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "dist",
+    "*/*.css"
+  ],
+  "exports": {
+    "./default": {
+      "types": "./dist/default/index.d.ts",
+      "default": "./dist/default/index.js"
+    },
+    "./default/theme.css": "./default/theme.css",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "peerDependencies": {
+    "@modulerjs/storefront-kit": "1.0.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@modulerjs/config": "1.0.0",
+    "@modulerjs/languages": "1.0.0",
+    "@modulerjs/storefront-kit": "1.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.3.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "typedocOptions": {
+    "entryPoints": [
+      "default/index.ts"
+    ]
+  }
+}

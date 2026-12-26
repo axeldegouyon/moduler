@@ -59,4 +59,4 @@ The emails have no plural forms: write sentences that work with any number.
 
 **Right to left.** The page takes its direction from its language, and the theme uses sides that turn with it (`margin-inline-start`, never `margin-left`).
 
-**Fonts.** The theme uses the fonts of the visitor's device, which cover every script. If you add your own in `tokens.css`, keep the others after it.
+**Fonts.** The theme uses the fonts of the visitor's device, which cover every script. If you add your own in `src/theme.css`, keep the others after it.

@@ -1,28 +1,50 @@
 import type { BaseConfig } from "@modulerjs/config";
 import { type NextRequest, NextResponse } from "next/server";
 import { LOCALE_COOKIE } from "./data/cookies.js";
+import { type RedirectSource, Redirects } from "./redirects.js";
 import { securityPolicy, type SecurityPolicyOptions } from "./security-policy.js";
+
+/** What the proxy does besides adding a language. */
+export interface StoreProxyOptions extends SecurityPolicyOptions {
+  /** Where the old addresses are read. Without it, they are missing pages. */
+  redirects?: RedirectSource;
+}
 
 /**
  * Build what runs before each page: it sends an address without a language to the one the
- * visitor chose, or else their browser's, for example `/r/anna` to `/fr/r/anna`, and adds the security policy of the store. The app
- * calls it from its `proxy.ts`.
+ * visitor chose, or else their browser's, for example `/r/anna` to `/fr/r/anna`. It sends the old
+ * address of a product, a category or a page to the new one, for good, and adds the security
+ * policy of the store. The app calls it from its `proxy.ts`.
  *
  * @param config The store config.
- * @param options What the security policy allows besides the third parties of the config.
+ * @param options Where the old addresses are, and what the security policy allows besides the
+ *   third parties of the config.
  * @returns The proxy.
  */
-export function storeProxy(config: BaseConfig, options: SecurityPolicyOptions = {}) {
-  const policy = securityPolicy(config, options);
+export function storeProxy(config: BaseConfig, options: StoreProxyOptions = {}) {
+  const { redirects: source, ...policyOptions } = options;
+  const policy = securityPolicy(config, policyOptions);
+  const redirects = source && new Redirects(source, config);
   const isLocal = config.identity.domain.startsWith("localhost");
-  return (request: NextRequest): NextResponse => {
-    const response = localeResponse(config, request);
+  return async (request: NextRequest): Promise<NextResponse> => {
+    const moved = await redirects?.find(request.nextUrl.pathname);
+    const response = moved ? movedResponse(request, moved) : localeResponse(config, request);
     response.headers.set("Content-Security-Policy", policy);
     if (!isLocal) {
       response.headers.set("Strict-Transport-Security", "max-age=31536000");
     }
     return response;
   };
+}
+
+/** @param request A request. @param pathname The new address. @returns The way there, for good. */
+function movedResponse(request: NextRequest, pathname: string): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  const response = NextResponse.redirect(url, 301);
+  // Browsers would keep it for ever, and the address can be given to something else one day.
+  response.headers.set("Cache-Control", "public, max-age=3600");
+  return response;
 }
 
 /** @param config The locales. @param request A request. @returns The page, or the way to it. */

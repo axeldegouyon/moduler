@@ -31,6 +31,24 @@ describe("pageMetadata", () => {
     });
   });
 
+  it("prefers what the store wrote for search engines, and each language's own address", () => {
+    const metadata = pageMetadata(config, {
+      locale: "fr",
+      path: "/blog/lampe",
+      paths: { fr: "/blog/lampe", "fr-BE": "/blog/lampe" },
+      title: "Choisir une lampe",
+      description: "En bref",
+      seo: { title: "Bien choisir sa lampe", description: null },
+    });
+    expect(metadata.title).toEqual({ absolute: "Bien choisir sa lampe" });
+    expect(metadata.description).toBe("En bref");
+    expect(metadata.openGraph).toMatchObject({ title: "Bien choisir sa lampe" });
+    expect(metadata.alternates!.languages).toEqual({
+      fr: "/fr/blog/lampe",
+      "fr-BE": "/fr-BE/blog/lampe",
+    });
+  });
+
   it("keeps a private page out of search engines", () => {
     const page = { locale: "en", path: "/account", title: "Account", isPrivate: true };
     expect(pageMetadata(config, page).robots).toEqual({ index: false, follow: false });
@@ -45,13 +63,27 @@ describe("buildSitemap", () => {
         listCategories: async () => [{ handle: "lamps" }] as never,
         listHandles: async () => [{ handle: "lamp", updatedAt: "2026-01-01" }],
       },
-      pages: { list: (locale) => (locale === "en" ? [{ slug: "guides/a" }] : []) as never },
+      pages: {
+        list: async (locale) =>
+          [
+            ...(locale === "en"
+              ? [{ id: null, slug: "guides/a", kind: "guide", paths: { en: "guides/a" } }]
+              : []),
+            { id: "page_1", slug: "x", kind: "page", paths: { en: "story", fr: "histoire" } },
+          ] as never,
+      },
     });
-    expect(sitemap).toHaveLength(10);
-    expect(sitemap.at(-1)).toEqual({
-      url: "http://localhost:3000/en/guides/a",
-      alternates: { languages: { en: "http://localhost:3000/en/guides/a" } },
+    expect(sitemap).toHaveLength(13);
+    const at = (path: string) => sitemap.find(({ url }) => url === `http://localhost:3000${path}`);
+    expect(at("/en/guides/a")!.alternates).toEqual({
+      languages: { en: "http://localhost:3000/en/guides/a" },
     });
+    expect(at("/fr/histoire")!.alternates!.languages).toEqual({
+      en: "http://localhost:3000/en/story",
+      fr: "http://localhost:3000/fr/histoire",
+    });
+    expect(at("/en/blog")).toBeDefined();
+    expect(at("/fr/blog")).toBeUndefined();
     expect(sitemap[6]).toMatchObject({
       url: "http://localhost:3000/en/products/lamp",
       lastModified: "2026-01-01",

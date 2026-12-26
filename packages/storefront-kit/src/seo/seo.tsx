@@ -1,8 +1,8 @@
 import { type BaseConfig, type StorefrontConfig, storeUrl } from "@modulerjs/config";
 import type { Metadata, MetadataRoute } from "next";
 import type { Catalog } from "../data/catalog.js";
-import type { Product } from "../data/types.js";
-import type { PageList } from "../pages/page-list.js";
+import type { Product, Seo } from "../data/types.js";
+import { BLOG, isArticle, type Page, type PageLibrary } from "../pages/page-library.js";
 
 /** Pages about one visitor, which search engines must not list. */
 const PRIVATE_PATHS = [
@@ -33,18 +33,25 @@ export function pageMetadata(
     path: string;
     title: string;
     description?: string;
+    /** What the store wrote for search engines, shown as it is. */
+    seo?: Seo | null;
     image?: string | null;
-    /** The locales that have this page; all of them by default. */
-    locales?: readonly string[];
+    /** Its path in each locale that has it; the same one in all of them by default. */
+    paths?: Readonly<Record<string, string>>;
     isPrivate?: boolean;
   },
 ): Metadata {
-  const { locale, title, description, image, isPrivate, locales = config.locales } = page;
-  const path = page.path === "/" ? "" : page.path;
-  const url = `/${locale}${path}`;
+  const { locale, image, isPrivate, seo } = page;
+  const title = seo?.title ?? page.title;
+  const description = seo?.description ?? page.description;
+  const addressIn = (other: string, path: string) => `/${other}${path === "/" ? "" : path}`;
+  const paths = page.paths ?? Object.fromEntries(config.locales.map((other) => [other, page.path]));
+  const url = addressIn(locale, page.path);
+  const main = paths[config.defaultLocale];
   return {
     metadataBase: new URL(storeUrl(config)),
-    title,
+    // The name of the store follows the title of a page, but not one written for search engines.
+    title: seo?.title ? { absolute: title } : title,
     ...(description && { description }),
     ...(isPrivate
       ? { robots: { index: false, follow: false } }
@@ -52,10 +59,8 @@ export function pageMetadata(
           alternates: {
             canonical: url,
             languages: Object.fromEntries([
-              ...locales.map((other) => [other, `/${other}${path}`]),
-              ...(locales.includes(config.defaultLocale)
-                ? [["x-default", `/${config.defaultLocale}${path}`]]
-                : []),
+              ...Object.entries(paths).map(([other, path]) => [other, addressIn(other, path)]),
+              ...(main !== undefined ? [["x-default", addressIn(config.defaultLocale, main)]] : []),
             ]),
           },
           openGraph: {
@@ -72,11 +77,9 @@ export function pageMetadata(
 }
 
 interface SitemapEntry {
-  /** The path without the locale. */
-  path: string;
-  updatedAt?: string;
-  /** The locales that have the page. */
-  locales: readonly string[];
+  /** The path without the locale, in each locale that has the page. */
+  paths: Readonly<Record<string, string>>;
+  updatedAt?: string | null;
 }
 
 /**
@@ -88,7 +91,7 @@ interface SitemapEntry {
 export async function buildSitemap(options: {
   config: BaseConfig;
   catalog: Pick<Catalog, "listCategories" | "listHandles">;
-  pages: Pick<PageList, "list">;
+  pages: Pick<PageLibrary, "list">;
 }): Promise<MetadataRoute.Sitemap> {
   const { config, catalog, pages } = options;
   const base = storeUrl(config);
@@ -96,31 +99,40 @@ export async function buildSitemap(options: {
     catalog.listCategories(config.defaultLocale),
     catalog.listHandles(),
   ]);
-  const { locales } = config;
-  const everywhere: SitemapEntry[] = [
-    { path: "", locales },
-    ...categories.map(({ handle }) => ({ path: `/categories/${handle}`, locales })),
-    ...products.map(({ handle, updatedAt }) => ({
-      path: `/products/${handle}`,
-      updatedAt,
-      locales,
-    })),
-  ];
+  const everywhere = (path: string) =>
+    Object.fromEntries(config.locales.map((locale) => [locale, path]));
+  const lists = await Promise.all(config.locales.map((locale) => pages.list(locale)));
   const content = new Map<string, SitemapEntry>();
-  for (const locale of locales) {
-    for (const page of pages.list(locale)) {
-      const path = `/${page.slug}`;
-      const entry = content.get(path) ?? { path, updatedAt: page.updated, locales: [] };
-      content.set(path, { ...entry, locales: [...entry.locales, locale] });
-    }
+  for (const { id, slug, paths, updatedAt } of lists.flat()) {
+    content.set(id ?? slug, {
+      paths: Object.fromEntries(
+        Object.entries(paths).map(([locale, path]) => [locale, `/${path}`]),
+      ),
+      updatedAt,
+    });
   }
-  return [...everywhere, ...content.values()].flatMap((entry) => {
+  const blog = Object.fromEntries(
+    config.locales.flatMap((locale, index) =>
+      lists[index]!.some(isArticle) ? [[locale, BLOG]] : [],
+    ),
+  );
+  const entries: SitemapEntry[] = [
+    { paths: everywhere("") },
+    ...categories.map(({ handle }) => ({ paths: everywhere(`/categories/${handle}`) })),
+    ...products.map(({ handle, updatedAt }) => ({
+      paths: everywhere(`/products/${handle}`),
+      updatedAt,
+    })),
+    { paths: blog },
+    ...content.values(),
+  ];
+  return entries.flatMap(({ paths, updatedAt }) => {
     const languages = Object.fromEntries(
-      entry.locales.map((locale) => [locale, `${base}/${locale}${entry.path}`]),
+      Object.entries(paths).map(([locale, path]) => [locale, `${base}/${locale}${path}`]),
     );
     return Object.values(languages).map((url) => ({
       url,
-      ...(entry.updatedAt && { lastModified: entry.updatedAt }),
+      ...(updatedAt && { lastModified: updatedAt }),
       alternates: { languages },
     }));
   });
@@ -175,6 +187,29 @@ export function productData(config: StorefrontConfig, product: Product, locale: 
           ]
         : [],
     ),
+  };
+}
+
+/**
+ * Describe an article with schema.org.
+ *
+ * @param config The store config.
+ * @param page The article.
+ * @returns The data of a `JsonLd`.
+ */
+export function articleData(config: StorefrontConfig, page: Page): object {
+  const { title, description, hero, publishedAt, updatedAt, locale, slug } = page;
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: title,
+    ...(description && { description }),
+    ...(hero && { image: hero.url }),
+    ...(publishedAt && { datePublished: publishedAt }),
+    ...(updatedAt && { dateModified: updatedAt }),
+    inLanguage: locale,
+    url: `${storeUrl(config)}/${locale}/${slug}`,
+    author: { "@type": "Organization", name: config.identity.name },
   };
 }
 

@@ -10,5 +10,6 @@ export * from "./integrations.js";
 export * from "./supplier.js";
 export * from "./catalog.js";
 export * from "./subscriptions.js";
+export * from "./pages.js";
 /** The library of the settings' schemas, so that a store does not need its own copy. */
 export { z } from "zod";

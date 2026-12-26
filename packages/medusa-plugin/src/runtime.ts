@@ -12,36 +12,59 @@ import {
 import { MarketingSink } from "./adapters/marketing-sink";
 import { OrderEmailSink } from "./adapters/order-email-sink";
 import { createEventSinks, createMarketing } from "./integrations";
+import { ACCOUNTS_MODULE } from "./modules/accounts";
+import type AccountsModuleService from "./modules/accounts/service";
 import { AFFILIATES_MODULE } from "./modules/affiliates";
 import type AffiliatesModuleService from "./modules/affiliates/service";
+import { DISPUTES_MODULE } from "./modules/disputes";
+import type DisputesModuleService from "./modules/disputes/service";
 import { EVENTS_MODULE } from "./modules/events";
 import type EventsModuleService from "./modules/events/service";
+import { INVOICES_MODULE } from "./modules/invoices";
+import type InvoicesModuleService from "./modules/invoices/service";
+import { LOGS_MODULE } from "./modules/logs";
+import type LogsModuleService from "./modules/logs/service";
+import { MEDIA_MODULE } from "./modules/media";
+import type MediaModuleService from "./modules/media/service";
 import { CUSTOMER_ORDERS_MODULE } from "./modules/orders";
 import type CustomerOrdersModuleService from "./modules/orders/service";
+import { PAGES_MODULE } from "./modules/pages";
+import type PagesModuleService from "./modules/pages/service";
 import { PRODUCT_INFO_MODULE } from "./modules/product-info";
 import type ProductInfoModuleService from "./modules/product-info/service";
+import { REDIRECTS_MODULE } from "./modules/redirects";
+import type RedirectsModuleService from "./modules/redirects/service";
 import { REPORTING_MODULE } from "./modules/reporting";
 import type ReportingModuleService from "./modules/reporting/service";
 import { REVIEWS_MODULE } from "./modules/reviews";
 import type ReviewsModuleService from "./modules/reviews/service";
+import { SEO_MODULE } from "./modules/seo";
+import type SeoModuleService from "./modules/seo/service";
 import { SETTINGS_MODULE } from "./modules/settings";
 import type SettingsModuleService from "./modules/settings/service";
 import { SUBSCRIPTIONS_MODULE } from "./modules/subscriptions";
 import type SubscriptionsModuleService from "./modules/subscriptions/service";
 import { SUPPLY_MODULE } from "./modules/supply";
 import type SupplyModuleService from "./modules/supply/service";
+import { Accounts } from "./services/accounts/accounts";
 import { SignIn } from "./services/accounts/sign-in";
+import { SignInGuard } from "./services/accounts/sign-in-guard";
 import { AffiliateDesk } from "./services/affiliates/affiliate-desk";
 import { AffiliatePortal } from "./services/affiliates/affiliate-portal";
 import { type OperatorAlert, OperatorAlerts } from "./services/alerts/operator-alerts";
+import { Disputes } from "./services/disputes/disputes";
+import { createDisputeProviders } from "./services/disputes/providers";
 import { EventDispatcher } from "./services/events/event-dispatcher";
 import { StorefrontCache } from "./services/store/storefront-cache";
 import { EventPublisher } from "./services/events/event-publisher";
 import type { ConsentChecker } from "./services/events/ports";
 import { SinkRegistry } from "./services/events/sink-registry";
+import { Invoices } from "./services/invoices/invoices";
 import { LifecycleScheduler } from "./services/lifecycle/lifecycle-scheduler";
+import { ActivityLog } from "./services/logs/activity-log";
 import { MarketingProfiles } from "./services/marketing/marketing-profiles";
 import { JourneyLinks } from "./services/marketing/journey-links";
+import { MediaLibrary } from "./services/media/media-library";
 import { Emails } from "./services/notifications/emails";
 import { OrderEmailDetails } from "./services/notifications/order-email-details";
 import { OrderChanges } from "./services/orders/order-changes";
@@ -50,6 +73,7 @@ import { OrderLock } from "./services/orders/order-lock";
 import { OrderLifecycle } from "./services/orders/order-lifecycle";
 import { OrderStatusService } from "./services/orders/order-status";
 import { Withdrawals } from "./services/orders/withdrawals";
+import { Pages } from "./services/pages/pages";
 import { AccountCarts } from "./services/payments/account-carts";
 import { CardPayments } from "./services/payments/card-payments";
 import { OneClickBuy } from "./services/payments/one-click";
@@ -64,6 +88,7 @@ import { OrderRetention } from "./services/privacy/order-retention";
 import { PrivacyService } from "./services/privacy/privacy-service";
 import { CartCodes } from "./services/promotions/cart-codes";
 import { CouponIssuer } from "./services/promotions/coupon-issuer";
+import { AddressBook } from "./services/redirects/address-book";
 import { UnitEconomics } from "./services/reporting/unit-economics";
 import { ReviewDesk } from "./services/reviews/review-desk";
 import { SettingsDesk } from "./services/settings/settings-desk";
@@ -191,7 +216,17 @@ function buildRuntime(
   const reviews = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
   const productInfo = container.resolve<ProductInfoModuleService>(PRODUCT_INFO_MODULE);
   const reporting = container.resolve<ReportingModuleService>(REPORTING_MODULE);
+  const accountStore = container.resolve<AccountsModuleService>(ACCOUNTS_MODULE);
+  const logStore = container.resolve<LogsModuleService>(LOGS_MODULE);
+  const invoiceStore = container.resolve<InvoicesModuleService>(INVOICES_MODULE);
+  const disputeStore = container.resolve<DisputesModuleService>(DISPUTES_MODULE);
+  const redirectStore = container.resolve<RedirectsModuleService>(REDIRECTS_MODULE);
+  const seoStore = container.resolve<SeoModuleService>(SEO_MODULE);
+  const mediaStore = container.resolve<MediaModuleService>(MEDIA_MODULE);
+  const pageStore = container.resolve<PagesModuleService>(PAGES_MODULE);
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  const logs = new ActivityLog(logStore, logger);
+  const guard = new SignInGuard(accountStore, signingSecret);
 
   const orders = new OrderReader(container);
   const contacts = new ContactDirectory(container);
@@ -230,10 +265,11 @@ function buildRuntime(
   const context = { config, env };
   const marketing = createMarketing(context, integrations);
   const journeyLinks = new JourneyLinks(links, reviews, config);
+  const invoices = new Invoices({ container, store: invoiceStore, orders, alerts, config });
   const orderEmails = new OrderEmailDetails(container, supply, customerOrders, orders);
   const sinks = new SinkRegistry(
     {
-      email: new OrderEmailSink(emails, orders, links, config, orderEmails),
+      email: new OrderEmailSink(emails, orders, links, config, orderEmails, invoices),
       ...(marketing && {
         marketing: new MarketingSink(marketing, contacts, (event, locale) =>
           journeyLinks.forEvent(event, locale),
@@ -292,8 +328,20 @@ function buildRuntime(
     events,
     alerts,
     lock,
+    disputes: disputeStore,
   });
-  const orderStatus = new OrderStatusService(supply, orders, links, config.returns);
+  const disputes = new Disputes({
+    container,
+    store: disputeStore,
+    providers: createDisputeProviders(config, env),
+    events: eventStore,
+    orders,
+    affiliates,
+    changes,
+    alerts,
+    config,
+  });
+  const orderStatus = new OrderStatusService(supply, orders, links, config.returns, invoices);
   const withdrawals = new Withdrawals({
     statements: customerOrders,
     orders,
@@ -346,6 +394,8 @@ function buildRuntime(
     alerts,
     config,
     signingSecret,
+    logs: logStore,
+    invoiceStore,
   });
   const retention = new DataRetention({
     container,
@@ -361,10 +411,14 @@ function buildRuntime(
       reviews,
       reviewDesk,
       affiliates,
+      invoiceStore,
+      disputeStore,
       logger,
       settings: config.retention.orders,
     }),
     settings: config.retention,
+    logs,
+    accounts: accountStore,
   });
 
   const storefrontCache = new StorefrontCache(
@@ -372,15 +426,52 @@ function buildRuntime(
     env.STOREFRONT_REVALIDATE_SECRET,
     logger,
   );
+  const mediaLibrary = new MediaLibrary(container, mediaStore, pageStore);
   return {
     config,
     logger,
+    logs,
+    guard,
+    accounts: new Accounts({
+      container,
+      store: accountStore,
+      emails,
+      config,
+      adminUrl: env.ADMIN_URL ?? "http://localhost:9000",
+    }),
+    accountStore,
+    invoices,
+    invoiceStore,
+    disputes,
+    disputeStore,
     storefrontCache,
+    addressBook: new AddressBook(container, redirectStore),
+    redirectStore,
+    seoStore,
+    mediaLibrary,
+    mediaStore,
+    pages: new Pages({
+      store: pageStore,
+      media: mediaLibrary,
+      redirects: redirectStore,
+      storefrontCache,
+      config,
+    }),
+    pageStore,
     settings: new SettingsDesk({ container, store: settings, base, storefrontCache, logger }),
     productInfo,
     reviews,
     reviewDesk,
-    signIn: new SignIn({ container, affiliates, events: eventStore, emails, links, config }),
+    signIn: new SignIn({
+      container,
+      affiliates,
+      events: eventStore,
+      emails,
+      links,
+      config,
+      guard,
+      logs,
+    }),
     cards,
     oneClick: new OneClickBuy(container, accountCarts, cards, payments),
     subscriptions,

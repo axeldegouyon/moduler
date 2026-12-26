@@ -280,6 +280,7 @@ package "Promotions and affiliates   personal data" as PA #FFEBEE {
     *amount : decimal  ' negative on a reversal
     *currency_code : text
     *status : text  ' PENDING | APPROVED | VOIDED | PAID
+    *is_held : boolean  ' while the payment is contested
     approve_after : datetime  ' set at delivery: end of the return window
   }
   entity "affiliate_payout" as payout {
@@ -465,6 +466,171 @@ package "Reviews   personal data" as RV #E8F5E9 {
   }
 }
 
+package "Accounts and logs   staff, emails and addresses of visitors" as AL #FFEBEE {
+  entity "operator_account" as opaccount {
+    *id : identifier <<PK>>
+    --
+    *email : text <<unique>>
+    user_id : identifier <<unique>>  ' Medusa user; empty until the invitation is accepted
+    *role : text  ' OWNER | MANAGER | SUPPORT
+    phone : text
+    updated_by : identifier
+  }
+  entity "sign_in_throttle" as throttle {
+    *key : text <<PK, secret>>  ' area and keyed hash of an address or an email
+    --
+    *failures : integer
+    *last_attempt_at : datetime
+  }
+  entity "audit_log" as auditlog {
+    *id : identifier <<PK>>  ' never changed
+    --
+    *actor_type : text  ' user | api-key | system
+    actor_id : identifier
+    actor_email : text
+    *action : text  ' e.g. products.update
+    resource_id : identifier
+    *changes : json  ' names of the fields
+    *outcome : text  ' DONE | REFUSED | FAILED
+    *occurred_at : datetime
+  }
+  entity "auth_log" as authlog {
+    *id : identifier <<PK>>  ' never changed
+    --
+    *actor_type : text  ' user | customer | affiliate
+    email : text
+    *method : text  ' PASSWORD | SECOND_FACTOR | EMAIL_LINK | PASSWORD_RESET | PASSWORD_CHANGE
+    *outcome : text  ' SUCCEEDED | FAILED | DELAYED
+    ip_address : text
+    device : text
+    *occurred_at : datetime
+  }
+}
+
+package "Invoices and disputes   personal data" as IN #E3F2FD {
+  entity "invoice_series" as invseries {
+    *id : identifier <<PK>>
+    --
+    *type : text <<unique per year>>  ' INVOICE | CREDIT_NOTE
+    *year : integer
+    *last_sequence : integer
+  }
+  entity "invoice" as invoice {
+    *id : identifier <<PK>>  ' never changed
+    --
+    *type : text  ' INVOICE | CREDIT_NOTE
+    *year : integer
+    *sequence : integer <<unique per type and year>>
+    *number : text <<unique>>
+    *issued_on : date
+    *order_id : identifier <<FK>>
+    *source : text <<unique>>  ' order, refund or request it answers
+    *reason : text  ' ORDER | REFUND | CANCELLATION | CORRECTION
+    corrected_id : identifier <<FK>>  ' set on a credit note
+    *currency_code : text
+    *country_code : text
+    *total : decimal
+    *content : json  ' seller, buyer and items, as printed
+    issued_by : identifier
+  }
+  entity "invoice_vat_line" as invvat {
+    *id : identifier <<PK>>
+    --
+    *invoice_id : identifier <<FK>>
+    *rate : decimal <<unique per invoice>>
+    *net_amount : decimal
+    *vat_amount : decimal
+  }
+  entity "payment_dispute" as dispute {
+    *id : identifier <<PK>>
+    --
+    *provider : text  ' STRIPE | PAYPAL
+    *provider_ref : text <<unique per provider>>
+    payment_id : identifier <<FK>>
+    order_id : identifier <<FK>>
+    *amount : decimal
+    *currency_code : text
+    *reason : text
+    *status : text  ' OPEN | UNDER_REVIEW | WON | LOST
+    due_by : datetime  ' last day to answer
+    *opened_at : datetime
+    closed_at : datetime
+    *reported_at : datetime  ' an older message changes nothing
+    closed_by : identifier
+  }
+}
+
+package "Pages and search engines" as PG #F1F8E9 {
+  entity "page" as page {
+    *id : identifier <<PK>>
+    --
+    *type : text  ' PAGE | LEGAL | BLOG
+    *status : text  ' DRAFT | PUBLISHED
+    role : text <<unique>>  ' e.g. terms, privacy, contact
+    *tags : list of text
+    hero_media_id : identifier <<FK>>
+    published_at : datetime
+    *created_by : identifier
+    *updated_by : identifier
+  }
+  entity "page_text" as pagetext {
+    *id : identifier <<PK>>
+    --
+    *page_id : identifier <<FK>>
+    *locale : text <<unique per page>>
+    *path : text <<unique per locale>>
+    *title : text
+    *description : text
+    *content : text  ' Markdown
+    seo_title : text
+    seo_description : text
+    *version : integer
+    *written_at : datetime
+  }
+  entity "page_media" as pagemedia {
+    *id : identifier <<PK>>
+    --
+    *page_id : identifier <<FK>>
+    *media_id : identifier <<FK, unique per page>>
+  }
+  entity "media_file" as mediafile {
+    *id : identifier <<PK>>
+    --
+    *file_key : text  ' in the file storage
+    *url : text
+    *name : text
+    *width : integer
+    *height : integer
+    *size : integer
+    *uploaded_by : identifier
+  }
+  entity "media_text" as mediatext {
+    *id : identifier <<PK>>
+    --
+    *media_id : identifier <<FK>>
+    *locale : text <<unique per picture>>
+    *alt : text
+  }
+  entity "seo_text" as seotext {
+    *id : identifier <<PK>>
+    --
+    *kind : text  ' PRODUCT | CATEGORY
+    *entity_id : identifier <<FK>>
+    *locale : text <<unique per kind and entity>>
+    title : text
+    description : text
+  }
+  entity "path_record" as pathrecord {
+    *id : identifier <<PK>>
+    --
+    *kind : text  ' PRODUCT | CATEGORY | PAGE
+    *entity_id : identifier <<FK>>
+    *locale : text  ' empty: the same in every language
+    *path : text <<unique per kind and locale>>
+    *is_current : boolean
+  }
+}
+
 package "Reporting" as RP #E0F7FA {
   entity "ad_spend_day" as adspend {
     *id : identifier <<PK>>
@@ -531,16 +697,29 @@ variant ||--o{ subscription : "renewed in"
 smethod ||--o{ subscription : "ships"
 subscription ||--o{ renewal : "renews as"
 order |o--o| renewal : "created by"
+order ||--o{ invoice : "billed by"
+invoice |o--o{ invoice : "corrected by"
+invoice ||--|{ invvat : "adds up in"
+invseries ||--o{ invoice : numbers
+order |o--o{ dispute : "contested in"
+page ||--|{ pagetext : "written in"
+page ||--o{ pagemedia : shows
+mediafile ||--o{ pagemedia : "used by"
+mediafile |o--o{ page : "main picture of"
+mediafile ||--o{ mediatext : "described in"
+page ||--o{ pathrecord : "reached at"
+product ||--o{ pathrecord : "reached at"
+product ||--o{ seotext : "found with"
 
 legend right
   <b>Color</b>
   <back:#ECEFF1><color:#ECEFF1>MMMM</color></back> Medusa core: Medusa's own tables, referenced through module links; not owned by Moduler
-  <back:#F1F8E9><color:#F1F8E9>MMMM</color></back> Settings: contact and company of the store, staff ids
+  <back:#F1F8E9><color:#F1F8E9>MMMM</color></back> Settings, pages and search engines: contact and company of the store, staff ids
   <back:#FFF8E1><color:#FFF8E1>MMMM</color></back> Product information: staff ids, and manufacturer contacts when they are individuals
   <back:#FFF3E0><color:#FFF3E0>MMMM</color></back> Supply: data shared with suppliers (fulfilment fields only)
-  <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Promotions and affiliates: personal data
+  <back:#FFEBEE><color:#FFEBEE>MMMM</color></back> Promotions and affiliates; accounts and logs: personal data
   <back:#F3E5F5><color:#F3E5F5>MMMM</color></back> Events, consent and privacy: personal or pseudonymous data
-  <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Orders and subscriptions: personal data
+  <back:#E3F2FD><color:#E3F2FD>MMMM</color></back> Orders, subscriptions, invoices and disputes: personal data
   <back:#E8F5E9><color:#E8F5E9>MMMM</color></back> Reviews: personal data
   <back:#E0F7FA><color:#E0F7FA>MMMM</color></back> Reporting: staff ids only, no customer data
 

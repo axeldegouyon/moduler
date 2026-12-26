@@ -12,7 +12,7 @@ import { Subscription, SubscriptionRenewal } from "./models";
 export type SubscriptionRecord = InferTypeOf<typeof Subscription>;
 export type RenewalRecord = InferTypeOf<typeof SubscriptionRenewal>;
 
-/** How long a claimed renewal stays reserved if its worker stops. */
+/** How long a claimed renewal stays reserved if its worker stops. Another attempt waits longer. */
 const LEASE_MS = 15 * 60_000;
 
 /** Subscriptions and their renewals. */
@@ -206,8 +206,12 @@ export default class SubscriptionsModuleService extends MedusaService({
       sharedContext,
     );
     if (!next) {
+      // The customer may have cancelled while the card was charged.
       await this.updateSubscriptions(
-        { id: renewal.subscription_id, status: "PAUSED" },
+        {
+          selector: { id: renewal.subscription_id, status: "ACTIVE" },
+          data: { status: "PAUSED" },
+        },
         sharedContext,
       );
     }
@@ -270,7 +274,7 @@ export default class SubscriptionsModuleService extends MedusaService({
         },
         sharedContext,
       );
-    } else if (renewal.next_attempt_at && renewal.next_attempt_at > new Date()) {
+    } else if (isBeingCharged(renewal.next_attempt_at)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This renewal is being charged");
     } else {
       await this.updateSubscriptionRenewals(
@@ -322,4 +326,15 @@ export default class SubscriptionsModuleService extends MedusaService({
     await this.updateSubscriptions({ id: subscriptionId, next_renewal_on: next }, sharedContext);
     return next;
   }
+}
+
+/**
+ * Tell a renewal that a worker has reserved from one that waits for its next attempt.
+ *
+ * @param nextAttemptAt When the renewal can be charged again.
+ * @returns True while a worker may be charging it.
+ */
+function isBeingCharged(nextAttemptAt: Date | null): boolean {
+  const wait = nextAttemptAt ? nextAttemptAt.getTime() - Date.now() : 0;
+  return wait > 0 && wait <= LEASE_MS;
 }

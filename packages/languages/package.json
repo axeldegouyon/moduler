@@ -27,6 +27,10 @@
       "types": "./dist/emails.d.ts",
       "default": "./dist/emails.js"
     },
+    "./documents": {
+      "types": "./dist/documents.d.ts",
+      "default": "./dist/documents.js"
+    },
     "./admin": {
       "types": "./dist/admin.d.ts",
       "default": "./dist/admin.js"
@@ -49,6 +53,7 @@
       "src/index.ts",
       "src/interface.ts",
       "src/emails.ts",
+      "src/documents.ts",
       "src/admin.ts"
     ]
   }

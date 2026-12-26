@@ -154,15 +154,42 @@ export default class AffiliatesModuleService extends MedusaService({
     const approved = await sql<unknown[]>(
       sharedContext,
       `update commission_entry set status = 'APPROVED', updated_at = now()
-       where status = 'PENDING' and approve_after <= ? and deleted_at is null returning id`,
+       where status = 'PENDING' and approve_after <= ? and not is_held and deleted_at is null
+       returning id`,
       [now],
     );
     return approved.length;
   }
 
   /**
+   * Hold the commission of an order while its payment is disputed, or release it. One that is
+   * already in a payout stays there; if the dispute is lost, the next payout is reduced.
+   *
+   * @param orderId The order.
+   * @param isHeld Whether to hold it.
+   * @param sharedContext Medusa's transaction context.
+   */
+  @InjectTransactionManager()
+  async holdCommission(
+    orderId: string,
+    isHeld: boolean,
+    @MedusaContext() sharedContext: Context = {},
+  ): Promise<void> {
+    // The lock of the payouts, so that none is prepared with a commission that is being held.
+    await lockKey(sharedContext, "affiliate-payouts");
+    await sql(
+      sharedContext,
+      `update commission_entry set is_held = ?, updated_at = now()
+       where order_id = ? and refund_id is null and payout_id is null and is_held <> ?`,
+      [isHeld, orderId, isHeld],
+    );
+  }
+
+  /**
    * Take a refund off the commission of its order. The entry is reduced or voided while
    * it is unpaid; once it is in a payout, a negative entry is deducted from the next one.
+   * Together the entries never go below what remains, so a refund that was already taken off
+   * before the payout is not deducted again when another one follows.
    *
    * @param refund The refund, its share of the commission base, and the base that remains
    *   after every refund of the order.
@@ -182,8 +209,14 @@ export default class AffiliatesModuleService extends MedusaService({
     const original = entries.find((entry) => entry.refund_id === null);
     if (!original || original.status === "VOIDED") return;
 
+    const reversed = entries
+      .filter((entry) => entry.refund_id !== null)
+      .reduce((sum, entry) => sum - Number(entry.base_amount), 0);
+    const current = Number(original.base_amount);
+    const remaining = Math.max(refund.remainingBase, 0);
     if (original.status !== "PAID" && !original.payout_id) {
-      const base = Math.max(refund.remainingBase, 0);
+      // A payout that failed leaves the negative entries made while it was on its way.
+      const base = cents(Math.min(current, remaining + reversed));
       await this.updateCommissionEntries(
         {
           id: original.id,
@@ -196,10 +229,7 @@ export default class AffiliatesModuleService extends MedusaService({
       return;
     }
     if (entries.some((entry) => entry.refund_id === refund.refundId)) return;
-    const reversed = entries
-      .filter((entry) => entry.refund_id !== null)
-      .reduce((sum, entry) => sum - Number(entry.base_amount), 0);
-    const base = Math.min(refund.refundedBase, Number(original.base_amount) - reversed);
+    const base = cents(Math.min(refund.refundedBase, current - reversed - remaining));
     if (base <= 0) return;
     await this.createCommissionEntries(
       {
@@ -231,7 +261,7 @@ export default class AffiliatesModuleService extends MedusaService({
   ): Promise<{ payoutIds: string[]; affiliatesWithoutMethod: string[] }> {
     await lockKey(sharedContext, "affiliate-payouts");
     const entries = await this.listCommissionEntries(
-      { status: "APPROVED", payout_id: null },
+      { status: "APPROVED", payout_id: null, is_held: false },
       { relations: ["affiliate"] },
       sharedContext,
     );
@@ -378,6 +408,7 @@ export default class AffiliatesModuleService extends MedusaService({
         (entry) =>
           entry.status === "APPROVED" &&
           !entry.payout_id &&
+          !entry.is_held &&
           entry.affiliate_id === first.affiliate_id &&
           entry.currency_code === first.currency_code,
       );

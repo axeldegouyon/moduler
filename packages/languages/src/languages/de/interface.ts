@@ -198,6 +198,9 @@ export const de: Messages = {
   "status.planned": "Voraussichtlich am {date}",
   "status.track": "Mit {carrier} verfolgen: {number}",
   "status.items": "Produkte",
+  "status.documents": "Rechnungen",
+  "status.INVOICE": "Rechnung {number} vom {date} herunterladen",
+  "status.CREDIT_NOTE": "Gutschrift {number} vom {date} herunterladen",
 
   "withdrawal.link": "Vertrag widerrufen",
   "withdrawal.title": "Bestellung widerrufen",

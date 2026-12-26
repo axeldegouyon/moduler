@@ -2,9 +2,11 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StoreConfig } from "@modulerjs/config";
 import { runEach } from "../../lib/run-each";
+import type AccountsModuleService from "../../modules/accounts/service";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type EventsModuleService from "../../modules/events/service";
 import type ReviewsModuleService from "../../modules/reviews/service";
+import type { ActivityLog } from "../logs/activity-log";
 import type { Emails } from "../notifications/emails";
 import type { OrderRetention } from "./order-retention";
 
@@ -16,6 +18,8 @@ interface Dependencies {
   emails: Pick<Emails, "purge">;
   orders: Pick<OrderRetention, "purge">;
   settings: StoreConfig["retention"];
+  logs: Pick<ActivityLog, "purge">;
+  accounts: Pick<AccountsModuleService, "deleteSignInThrottles">;
 }
 
 const DAY_MS = 86_400_000;
@@ -33,7 +37,7 @@ export class DataRetention {
    * @throws {AggregateError} If some data could not be deleted, once the rest has been.
    */
   async purgeExpired(now: Date = new Date()): Promise<void> {
-    const { events, reviews, affiliates, emails, orders, settings } = this.deps;
+    const { events, reviews, affiliates, emails, orders, settings, logs, accounts } = this.deps;
     const since = (days: number) => new Date(now.getTime() - days * DAY_MS);
     const before = (days: number) => ({ $lt: since(days) });
     await runEach([
@@ -52,6 +56,8 @@ export class DataRetention {
           captured_at: before(settings.attributionDays),
         } as never),
       () => this.purgeCarts(since(settings.abandonedCartDays)),
+      () => logs.purge({ audit: since(settings.auditLogDays), auth: since(settings.authLogDays) }),
+      () => accounts.deleteSignInThrottles({ last_attempt_at: before(1) } as never),
       () => orders.purge(now),
     ]);
   }

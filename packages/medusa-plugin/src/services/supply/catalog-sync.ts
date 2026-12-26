@@ -107,12 +107,18 @@ export class CatalogSync {
         item ? [[item.inventory_item_id, stock.get(id)!] as const] : [],
       ),
     );
-    const levels = await container.resolve(Modules.INVENTORY).listInventoryLevels(
-      {
-        inventory_item_id: [...wanted.keys()],
-        location_id: store.default_location_id!,
-      },
-      { take: wanted.size },
+    if (wanted.size === 0) return;
+    const location_id = store.default_location_id!;
+    const levels = await container
+      .resolve(Modules.INVENTORY)
+      .listInventoryLevels(
+        { inventory_item_id: [...wanted.keys()], location_id },
+        { take: wanted.size },
+      );
+    // A variant that an operator added in the admin has no stock at the supplier's location yet.
+    const stocked = new Set(levels.map(({ inventory_item_id }) => inventory_item_id));
+    const create = [...wanted].flatMap(([inventory_item_id, stocked_quantity]) =>
+      stocked.has(inventory_item_id) ? [] : [{ inventory_item_id, location_id, stocked_quantity }],
     );
     const update = levels.flatMap((level) => {
       // The supplier has already counted the orders that Medusa still holds as reserved.
@@ -127,9 +133,9 @@ export class CatalogSync {
             },
           ];
     });
-    if (update.length === 0) return;
+    if (create.length + update.length === 0) return;
     await batchInventoryItemLevelsWorkflow(container).run({
-      input: { create: [], update, delete: [] },
+      input: { create, update, delete: [] },
     });
   }
 }

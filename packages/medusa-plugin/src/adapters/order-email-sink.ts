@@ -1,4 +1,5 @@
 import type {
+  EmailAttachment,
   EmailTemplate,
   DeliveryResult,
   EventSink,
@@ -6,6 +7,7 @@ import type {
   StoreConfig,
 } from "@modulerjs/config";
 import { moneyText } from "../lib/money";
+import type { Invoices } from "../services/invoices/invoices";
 import type { Emails } from "../services/notifications/emails";
 import type { OrderEmailDetails } from "../services/notifications/order-email-details";
 import type { SignedLinks } from "../services/orders/order-links";
@@ -17,6 +19,9 @@ const STAGE_TEMPLATES: Record<string, EmailTemplate> = {
   DELIVERED: "order_delivered",
   CANCELLED: "order_cancelled",
 };
+
+/** How long an email waits for the document it carries. */
+const DOCUMENT_WAIT_MS = 3_600_000;
 
 /** Emails the customer when an order moves on; the outbox gives it retries and alerts. */
 export class OrderEmailSink implements EventSink {
@@ -34,6 +39,7 @@ export class OrderEmailSink implements EventSink {
    * @param links Signs the links.
    * @param config The store config.
    * @param details Reads what an email shows beyond the order, and records what was sent.
+   * @param invoices Issues the document that goes with the email.
    */
   constructor(
     private readonly emails: Pick<Emails, "send">,
@@ -41,6 +47,7 @@ export class OrderEmailSink implements EventSink {
     private readonly links: SignedLinks,
     private readonly config: Pick<StoreConfig, "identity" | "defaultLocale">,
     private readonly details: Pick<OrderEmailDetails, "read" | "onSent">,
+    private readonly invoices: Pick<Invoices, "settle" | "file">,
   ) {}
 
   /** @inheritdoc */
@@ -52,6 +59,7 @@ export class OrderEmailSink implements EventSink {
     const locale = order.locale ?? this.config.defaultLocale;
     const refunded = event.name === "order.refunded" && Number(event.properties.value);
     try {
+      const document = await this.document(event, order.id);
       await this.emails.send({
         template,
         to: order.email,
@@ -77,11 +85,36 @@ export class OrderEmailSink implements EventSink {
           }),
           ...(await this.details.read(event, order.id)),
         },
+        ...(document && { attachments: [document] }),
       });
       await this.details.onSent(event);
       return { status: "SENT" };
     } catch {
       return { status: "RETRY" };
+    }
+  }
+
+  /**
+   * Get the document that goes with an email: the invoice with the confirmation, the credit note
+   * with the refund.
+   *
+   * @param event The event of the email.
+   * @param orderId The order.
+   * @returns The PDF, or null when the email has none.
+   * @throws If it cannot be made yet. After an hour the customer gets the email without it, and
+   *   the job that issues missing documents warns the operators.
+   */
+  private async document(event: OutboundEvent, orderId: string): Promise<EmailAttachment | null> {
+    if (event.name !== "order.placed" && event.name !== "order.refunded") return null;
+    const source =
+      event.name === "order.placed" ? `order:${orderId}` : `refund:${event.properties.refund_id}`;
+    try {
+      const issued = await this.invoices.settle(orderId);
+      const document = issued.find((candidate) => candidate.source === source);
+      return document ? await this.invoices.file(document) : null;
+    } catch (error) {
+      if (Date.now() - event.occurredAt.getTime() < DOCUMENT_WAIT_MS) throw error;
+      return null;
     }
   }
 }

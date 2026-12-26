@@ -107,6 +107,16 @@ export interface TransactionalMessage {
   locale: string;
   /** What the email shows; the emails guide lists the properties of each template. */
   data: Record<string, unknown>;
+  /** Files such as an invoice. A tool that cannot send them leaves them out. */
+  attachments?: readonly EmailAttachment[];
+}
+
+export interface EmailAttachment {
+  filename: string;
+  /** The type of the file, such as `application/pdf`. */
+  contentType: string;
+  /** The file, in base64. */
+  content: string;
 }
 
 /** Port to the service that sends the emails customers wait for. */

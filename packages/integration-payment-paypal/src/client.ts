@@ -25,11 +25,13 @@ export class PayPalError extends Error {
    * @param status The HTTP status; 0 when PayPal could not be reached.
    * @param issue PayPal's code for the problem.
    * @param debugId The id PayPal support asks for.
+   * @param links What PayPal points to, such as the first request when this one repeats it.
    */
   constructor(
     readonly status: number,
     readonly issue: string,
     readonly debugId: string | null = null,
+    readonly links: readonly string[] = [],
   ) {
     super(`PayPal refused the request: ${issue} (${status})`);
     this.name = "PayPalError";
@@ -37,7 +39,14 @@ export class PayPalError extends Error {
 
   /** True when the same request may work later. */
   get retryable(): boolean {
-    return this.status === 0 || this.status === 429 || this.status >= 500;
+    return (
+      this.status === 0 ||
+      // The same request is still being handled.
+      this.status === 409 ||
+      this.issue === "PREVIOUS_REQUEST_IN_PROGRESS" ||
+      this.status === 429 ||
+      this.status >= 500
+    );
   }
 }
 
@@ -79,11 +88,10 @@ export class PayPalClient {
     body?: unknown,
     idempotencyKey?: string,
   ): Promise<T> {
-    const response = await this.send(path, {
+    const response = await this.sendSigned(path, {
       method,
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${await this.accessToken()}`,
         prefer: "return=representation",
         ...(idempotencyKey && { "paypal-request-id": idempotencyKey }),
       },
@@ -117,17 +125,40 @@ export class PayPalClient {
     const fields = Object.entries(names).map(([field, name]) => [field, headers[name]] as const);
     if (fields.some(([, value]) => typeof value !== "string")) return false;
     const signature = JSON.stringify({ ...Object.fromEntries(fields), webhook_id: webhookId });
-    const response = await this.send("/v1/notifications/verify-webhook-signature", {
+    const response = await this.sendSigned("/v1/notifications/verify-webhook-signature", {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${await this.accessToken()}`,
-      },
+      headers: { "content-type": "application/json" },
       // The signature covers the exact bytes, so the event is not parsed and written again.
       body: `${signature.slice(0, -1)},"webhook_event":${rawBody}}`,
     });
     const result = (await response.json()) as { verification_status?: string };
     return result.verification_status === "SUCCESS";
+  }
+
+  /**
+   * Send a request with the store's token. PayPal can end a token early, for example when the
+   * secret of the app changes, so a refused one is replaced once.
+   *
+   * @param path The path.
+   * @param init The request.
+   * @returns A successful response.
+   * @throws {PayPalError} If PayPal refuses the request or cannot be reached.
+   */
+  private async sendSigned(
+    path: string,
+    init: RequestInit & { headers: Record<string, string> },
+  ): Promise<Response> {
+    const attempt = async () => {
+      const authorization = `Bearer ${await this.accessToken()}`;
+      return this.send(path, { ...init, headers: { ...init.headers, authorization } });
+    };
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof PayPalError) || error.status !== 401 || !this.#token) throw error;
+      this.#token = null;
+      return attempt();
+    }
   }
 
   /** @returns A valid access token. @throws {PayPalError} If the credentials are refused. */
@@ -171,13 +202,17 @@ export class PayPalClient {
     if (response.ok) return response;
     const error = (await response.json().catch(() => ({}))) as {
       name?: string;
+      /** Of the token endpoint, which follows OAuth. */
+      error?: string;
       debug_id?: string;
       details?: { issue?: string }[];
+      links?: { href?: string }[];
     };
     throw new PayPalError(
       response.status,
-      error.details?.[0]?.issue ?? error.name ?? "UNKNOWN",
+      error.details?.[0]?.issue ?? error.name ?? error.error ?? "UNKNOWN",
       error.debug_id ?? null,
+      (error.links ?? []).flatMap(({ href }) => href ?? []),
     );
   }
 }

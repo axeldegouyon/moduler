@@ -1,6 +1,7 @@
-import type { FulfilmentStage, StoreConfig } from "@modulerjs/config";
+import type { EmailAttachment, FulfilmentStage, StoreConfig } from "@modulerjs/config";
 import { isWithdrawalOpen } from "../../modules/orders/domain/withdrawal-period";
 import type SupplyModuleService from "../../modules/supply/service";
+import type { Invoices } from "../invoices/invoices";
 import type { OrderReader, StoreOrder } from "../store/order-reader";
 import type { SignedLinks } from "./order-links";
 
@@ -20,6 +21,11 @@ export interface OrderStatusView {
   trackings: { carrier: string; number: string; url: string | null }[];
   items: { id: string; title: string; quantity: number; product_id: string }[];
   withdrawal: { open: boolean; token: string };
+  /**
+   * The invoice and the credit notes. They show an address, so they are only listed for someone
+   * who came from the link of an email.
+   */
+  documents?: { number: string; type: "INVOICE" | "CREDIT_NOTE"; issued_on: string }[];
 }
 
 /** How long the withdrawal token given with a status page works. */
@@ -32,12 +38,14 @@ export class OrderStatusService {
    * @param orders Reads the orders.
    * @param links Checks the signed links.
    * @param returns The store's return window.
+   * @param invoices The documents of the orders.
    */
   constructor(
     private readonly supply: SupplyModuleService,
     private readonly orders: OrderReader,
     private readonly links: SignedLinks,
     private readonly returns: StoreConfig["returns"],
+    private readonly invoices: Pick<Invoices, "ofOrder" | "file">,
   ) {}
 
   /**
@@ -49,7 +57,26 @@ export class OrderStatusService {
   async findByToken(token: string): Promise<OrderStatusView | null> {
     const orderId = this.links.verify("order-status", token);
     const order = orderId && (await this.orders.read(orderId));
-    return order ? this.describe(order) : null;
+    if (!order) return null;
+    const documents = await this.invoices.ofOrder(order.id);
+    return {
+      ...(await this.describe(order)),
+      documents: documents.map(({ number, type, issued_on }) => ({ number, type, issued_on })),
+    };
+  }
+
+  /**
+   * Get an invoice or a credit note, from the link of an email.
+   *
+   * @param token The signed token of the order.
+   * @param number The number of the document.
+   * @returns The PDF; null when the token is invalid or the document is about another order.
+   */
+  async readDocument(token: string, number: string): Promise<EmailAttachment | null> {
+    const orderId = this.links.verify("order-status", token);
+    const documents = orderId ? await this.invoices.ofOrder(orderId) : [];
+    const document = documents.find((candidate) => candidate.number === number);
+    return document ? this.invoices.file(document) : null;
   }
 
   /**

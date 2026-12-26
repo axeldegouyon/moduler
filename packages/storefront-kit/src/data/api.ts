@@ -10,6 +10,7 @@ import {
   BackendError,
   type BackendRequest,
   CATALOG_TAG,
+  PAGES_TAG,
   SETTINGS_TAG,
 } from "./backend.js";
 import { CART_FIELDS, type RawCart, toCart } from "./cart.js";
@@ -41,7 +42,7 @@ export interface StoreApiOptions {
   config: Pick<LiveConfig, "base" | "read">;
   backend: Backend;
   catalog: Pick<Catalog, "regionId">;
-  /** The secret the backend sends when the catalog or a setting changes. */
+  /** The secret the backend sends when the catalog, a page or a setting changes. */
   revalidateSecret?: string;
 }
 
@@ -451,14 +452,18 @@ export class StoreApi {
     return undefined;
   }
 
-  /** Expire the pages that show the catalog or the settings, at the request of the backend. */
+  /** Expire what shows the catalog, the pages of the admin or the settings, at the request of the backend. */
   private revalidate(request: Request, url: URL): Response {
     const expected = Buffer.from(this.options.revalidateSecret ?? "");
     const given = Buffer.from(request.headers.get(REVALIDATE_HEADER) ?? "");
     if (!expected.length || expected.length !== given.length || !timingSafeEqual(expected, given)) {
       return answer(401, { message: "Refused" });
     }
-    if (url.searchParams.get("what") === "settings") {
+    const what = url.searchParams.get("what");
+    if (what === "pages") {
+      // A page can be a legal text, and its author opens it as soon as it is saved.
+      revalidateTag(PAGES_TAG, { expire: 0 });
+    } else if (what === "settings") {
       // A setting is a promise to the customer, or a feature that stops: nobody may read the old
       // one again. What the backend says about a product also depends on it.
       for (const tag of [SETTINGS_TAG, CATALOG_TAG]) revalidateTag(tag, { expire: 0 });

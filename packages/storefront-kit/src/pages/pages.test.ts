@@ -25,10 +25,10 @@ describe("PageList", () => {
   it("accepts complete content and uses a language's pages for its countries", () => {
     const pages = new PageList(directory, ["en", "en-BE"]);
     expect(pages.check()).toEqual([]);
-    expect(pages.find("en-BE", "terms")).toMatchObject({ locale: "en-BE", title: "en/terms" });
-    expect(pages.policyVersion("en")).toBe("3");
+    const terms = () => pages.list("en-BE").find((page) => page.slug === "terms");
+    expect(terms()).toMatchObject({ locale: "en-BE", title: "en/terms" });
     write("en-BE/terms");
-    expect(pages.find("en-BE", "terms")!.title).toBe("en-BE/terms");
+    expect(terms()!.title).toBe("en-BE/terms");
   });
 
   it("stops the build when a required page is missing in a language", () => {

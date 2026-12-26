@@ -24,6 +24,7 @@ STORE_EMAIL_FROM_ADDRESS=orders@example.com
 
 - Publish the SPF, DKIM and DMARC records your provider gives for your domain.
 - The connection must be encrypted. Port 465 needs `STORE_EMAIL_SMTP_IMPLICIT_TLS=true`. For a test mailbox on your computer, set `STORE_EMAIL_SMTP_ALLOW_PLAIN_TEXT=true`.
+- The invoice is attached to the order confirmation, and the credit note to the refund email.
 - An order email that is refused is tried again for a day. The others are not: the person asks again.
 
 To change the texts or add a language, give your own words to `SmtpMailer` in `apps/backend/src/integrations.ts`. What you leave out keeps its default:
@@ -67,11 +68,12 @@ Each email is a template and a journey named `moduler.<name>`. The command never
 | Kind | Emails | State |
 |---|---|---|
 | About an order | `order_placed`, `order_preparing`, `order_shipped`, `order_delivered`, `order_cancelled`, `order_refunded`, `withdrawal_acknowledged` | Started |
-| Account and privacy | `customer_sign_in`, `privacy_confirm`, `contact_message`, and those about subscriptions, affiliates and operators | Started |
+| Account and privacy | `customer_sign_in`, `privacy_confirm`, `contact_message`, `operator_invite`, and those about subscriptions, affiliates and operators | Started |
 | Campaigns | `cart_abandoned`, `browse_abandoned`, `how_to_use`, `review_request`, `cross_sell`, `customer_inactive` | To review and start |
 
 - In a template, put a value that may be missing inside `{% if %}`. Dittofeed does not send an email that uses a missing value.
 - Text that a visitor typed must go through the `escape` filter.
+- Dittofeed cannot attach a file. The customer downloads the invoice from the page of the order, which the email links to.
 - A profile uses the store's default language until Dittofeed has computed it, about a minute after the first event.
 
 Review the campaigns, then start each journey in Dittofeed. They go only to people in the marketing group, that is, who agreed. Each email carries an unsubscribe link and the one-click header, and the store reads the refusals every hour.

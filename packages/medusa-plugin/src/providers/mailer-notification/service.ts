@@ -58,6 +58,13 @@ export default class MailerNotificationProvider extends AbstractNotificationProv
       to: notification.to,
       locale: String(locale ?? "en"),
       data,
+      ...(notification.attachments?.length && {
+        attachments: notification.attachments.map((file) => ({
+          filename: file.filename,
+          contentType: file.content_type ?? "application/octet-stream",
+          content: file.content,
+        })),
+      }),
     });
     return { id: messageId };
   }

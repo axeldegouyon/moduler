@@ -156,6 +156,14 @@ export const es: EmailCopies = {
     ],
     action: "Elegir una contraseña",
   },
+  operator_invite: {
+    subject: "Invitación a la administración de {store_name}",
+    text: [
+      "Abra este enlace para crear su cuenta en la administración de {store_name}. Es válido durante 24 horas.",
+      "Si no conoce esta tienda, ignore este correo.",
+    ],
+    action: "Crear mi cuenta",
+  },
   cart_abandoned: [
     {
       subject: "Tu carrito te espera",

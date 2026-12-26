@@ -63,6 +63,16 @@ describe("SmtpMailer", () => {
     expect(mail.html).toContain("Sample &amp; Co");
   });
 
+  it("attaches the invoice, and nothing when there is none", async () => {
+    const attachments = [
+      { filename: "2026-000001.pdf", contentType: "application/pdf", content: "JVBERi0=" },
+    ];
+    expect((await send({ data: shipped, attachments })).attachments).toEqual([
+      { ...attachments[0], content: Buffer.from("%PDF-") },
+    ]);
+    expect(await send({ data: shipped })).not.toHaveProperty("attachments");
+  });
+
   it("leaves out a line whose value is missing", async () => {
     expect((await send({ data: { ...shipped, first_name: null } })).text).not.toContain("Hello");
   });

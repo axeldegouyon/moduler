@@ -1,5 +1,4 @@
-import { createHmac } from "node:crypto";
-import { safeEqual } from "../lib/crypto";
+import { isSignedByStripe, stripeUnits } from "../lib/stripe";
 import {
   type AffiliatePayoutGateway,
   PayoutRefusedError,
@@ -10,28 +9,23 @@ import {
 
 const API = "https://api.stripe.com";
 const TIMEOUT_MS = 20_000;
-const TOLERANCE_S = 300;
-/** Currencies Stripe counts without decimals. */
-const WHOLE_CURRENCIES = new Set([
-  "bif",
-  "clp",
-  "djf",
-  "gnf",
-  "jpy",
-  "kmf",
-  "krw",
-  "mga",
-  "pyg",
-  "rwf",
-  "ugx",
-  "vnd",
-  "vuv",
-  "xaf",
-  "xof",
-  "xpf",
-]);
-
 type Form = { [key: string]: string | number | boolean | Form };
+
+interface ConnectAccount {
+  id: string;
+  payouts_enabled?: boolean;
+  capabilities?: { transfers?: string };
+}
+
+/**
+ * Tell whether an account can be paid: the store may transfer to it, and it may pay out.
+ *
+ * @param account The account at Stripe.
+ * @returns True when both are allowed.
+ */
+function isReady({ payouts_enabled, capabilities }: ConnectAccount): boolean {
+  return payouts_enabled === true && capabilities?.transfers === "active";
+}
 
 /** Pays affiliates on their own Stripe account. Stripe checks their identity, not the store. */
 export class StripeConnectGateway implements AffiliatePayoutGateway {
@@ -49,11 +43,11 @@ export class StripeConnectGateway implements AffiliatePayoutGateway {
     returnUrl: string,
   ) {
     const account = affiliate.account
-      ? await this.call<{ id: string; payouts_enabled: boolean }>(
+      ? await this.call<ConnectAccount>(
           "GET",
           `/v1/accounts/${encodeURIComponent(affiliate.account)}`,
         )
-      : await this.call<{ id: string; payouts_enabled: boolean }>(
+      : await this.call<ConnectAccount>(
           "POST",
           "/v1/accounts",
           {
@@ -64,7 +58,7 @@ export class StripeConnectGateway implements AffiliatePayoutGateway {
           },
           `connect-account-${affiliate.id}`,
         );
-    if (account.payouts_enabled) return { account: account.id, ready: true, url: null };
+    if (isReady(account)) return { account: account.id, ready: true, url: null };
     const link = await this.call<{ url: string }>("POST", "/v1/account_links", {
       account: account.id,
       refresh_url: returnUrl,
@@ -81,7 +75,7 @@ export class StripeConnectGateway implements AffiliatePayoutGateway {
       "POST",
       "/v1/transfers",
       {
-        amount: Math.round(payout.amount * (WHOLE_CURRENCIES.has(currency) ? 1 : 100)),
+        amount: Math.round(payout.amount * stripeUnits(currency)),
         currency,
         destination: payout.account,
         metadata: { payout_id: payout.payoutId },
@@ -105,11 +99,13 @@ export class StripeConnectGateway implements AffiliatePayoutGateway {
     rawBody: string,
     headers: Readonly<Record<string, unknown>>,
   ): Promise<PayoutWebhook | null> {
-    if (!this.isSigned(rawBody, headers["stripe-signature"])) return null;
+    if (!isSignedByStripe(rawBody, headers["stripe-signature"], this.options.webhookSecret)) {
+      return null;
+    }
     const event = JSON.parse(rawBody) as {
       id: string;
       type: string;
-      data: { object: { id: string; payouts_enabled?: boolean } };
+      data: { object: ConnectAccount & { reversed?: boolean } };
     };
     const { object } = event.data;
     if (event.type === "account.updated") {
@@ -117,10 +113,12 @@ export class StripeConnectGateway implements AffiliatePayoutGateway {
         externalEventId: event.id,
         kind: "account",
         account: object.id,
-        ready: object.payouts_enabled === true,
+        ready: isReady(object),
       };
     }
-    if (event.type === "transfer.reversed") {
+    // Stripe also sends this for a part of a transfer. The affiliate keeps the rest, so the
+    // commissions of the payout are not owed again.
+    if (event.type === "transfer.reversed" && object.reversed) {
       return {
         externalEventId: event.id,
         kind: "payout",
@@ -129,18 +127,6 @@ export class StripeConnectGateway implements AffiliatePayoutGateway {
       };
     }
     return { externalEventId: event.id, kind: "ignored" };
-  }
-
-  /** @param rawBody The body. @param header Stripe's signature header. @returns True when both match. */
-  private isSigned(rawBody: string, header: unknown): boolean {
-    if (typeof header !== "string") return false;
-    const parts = header.split(",").map((part) => part.split("=", 2) as [string, string]);
-    const timestamp = Number(parts.find(([key]) => key === "t")?.[1]);
-    if (!timestamp || Math.abs(Date.now() / 1000 - timestamp) > TOLERANCE_S) return false;
-    const expected = createHmac("sha256", this.options.webhookSecret)
-      .update(`${timestamp}.${rawBody}`)
-      .digest("hex");
-    return parts.some(([key, value]) => key === "v1" && safeEqual(value ?? "", expected));
   }
 
   /**

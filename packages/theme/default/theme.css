@@ -1,0 +1,210 @@
+/*
+ * The default theme: a plain and light design, the starting point of the others. It comes after
+ * the stylesheet of the kit.
+ */
+@import "./tokens.css";
+
+/* --- Header and footer ------------------------------------------------------ */
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  max-width: var(--width-page);
+  margin-inline: auto;
+  padding: var(--space-4);
+}
+.site-home {
+  text-decoration: none;
+}
+.site-name {
+  font-size: var(--text-large);
+  font-weight: 700;
+  color: var(--color-text);
+}
+.site-nav {
+  flex: 1;
+}
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+.site-nav a,
+.site-tools a,
+.site-footer a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.site-nav a:hover,
+.site-tools a:hover,
+.site-footer a:hover {
+  text-decoration: underline;
+}
+.site-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.site-footer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-6);
+  max-width: var(--width-page);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-4);
+  border-top: 1px solid var(--color-line);
+  font-size: var(--text-small);
+}
+.site-footer h2 {
+  font-size: var(--text-body);
+}
+
+/* --- Home ------------------------------------------------------------------- */
+.hero {
+  display: grid;
+  gap: var(--space-5);
+  align-items: center;
+}
+.hero p {
+  max-width: 34rem;
+  margin-bottom: var(--space-5);
+  font-size: var(--text-large);
+  color: var(--color-muted);
+}
+.hero-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-7);
+  }
+}
+.category-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+.category-list a {
+  display: grid;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.category-list a:hover strong {
+  text-decoration: underline;
+}
+.category-list span {
+  color: var(--color-muted);
+}
+.hero-media img {
+  object-fit: cover;
+}
+
+/* --- Product ---------------------------------------------------------------- */
+.product {
+  display: grid;
+  gap: var(--space-5);
+  scroll-margin-top: var(--space-4);
+}
+@media (min-width: 60rem) {
+  .product {
+    grid-template-columns: 1.1fr 1fr;
+    gap: var(--space-7);
+    align-items: start;
+  }
+}
+.buy-area {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-4) var(--space-5);
+}
+.buy-area > .mk-price .mk-price-now {
+  font-size: var(--text-h2);
+}
+.product-text {
+  max-width: var(--width-text);
+}
+
+/* --- Pages and articles ----------------------------------------------------- */
+.prose {
+  max-width: var(--width-text);
+}
+.prose h2 {
+  margin-top: var(--space-6);
+}
+.prose ul:not([class]) {
+  padding-inline-start: var(--space-5);
+  margin-bottom: var(--space-4);
+  list-style: disc;
+}
+.prose ol {
+  padding-inline-start: var(--space-5);
+  margin-bottom: var(--space-4);
+  list-style: decimal;
+}
+.prose table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.prose th,
+.prose td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+}
+.article-hero {
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius);
+}
+.article-date,
+.article-tags {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+.article-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.article-tags li {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+.article-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-5);
+}
+.article-list img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius);
+}
+.article-list :is(h2, h3) {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-h3);
+}
+.article-list p {
+  color: var(--color-muted);
+}

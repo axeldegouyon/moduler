@@ -89,16 +89,21 @@ describe("Catalog", () => {
   });
 
   it("reads every category, in the language of the page", async () => {
+    const SEO = { title: "Les dernières lampes", description: null };
     const calls: Record<string, unknown>[] = [];
     const backend = {
-      call: async (_path: string, { query = {} }: BackendRequest) => {
+      call: async (path: string, { query = {} }: BackendRequest) => {
+        if (path === "/store/moduler/seo/categories") return { seo: { last: SEO } };
         calls.push(query);
         const last = { id: "last", handle: "last", name: "Dernière" };
         return { count: 101, product_categories: query.offset === 100 ? [last] : [] };
       },
     } as unknown as Backend;
     const catalog = new Catalog(backend, liveConfig());
-    expect(await catalog.getCategory("last", "fr")).toMatchObject({ name: "Dernière" });
+    expect(await catalog.getCategory("last", "fr")).toMatchObject({
+      name: "Dernière",
+      seo: SEO,
+    });
     expect(calls).toMatchObject([
       { offset: 0, locale: "fr" },
       { offset: 100, locale: "fr" },

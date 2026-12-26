@@ -1,12 +1,19 @@
 import {
   batchInventoryItemLevelsWorkflow,
+  createAndLinkProductOptionsToProductWorkflow,
   createProductCategoriesWorkflow,
   createProductsWorkflow,
+  createProductVariantsWorkflow,
   updateProductCategoriesWorkflow,
   updateProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError, ProductStatus } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+  ProductStatus,
+} from "@medusajs/framework/utils";
 import { type CatalogSeed, catalogSeedSchema, SUBSCRIPTION_INTERVALS_KEY } from "@modulerjs/config";
 import type { CatalogPictures, UploadedPictures } from "./catalog-pictures";
 import { CatalogTranslations } from "./catalog-translations";
@@ -214,9 +221,18 @@ export class CatalogImport {
     });
 
     if (existing) {
+      const option_ids = await this.importOptions(product, existing);
+      const kept = variants.filter((variant) => "id" in variant);
       await updateProductsWorkflow(this.container).run({
-        input: { products: [{ id: existing.id, ...values, variants }] },
+        input: { products: [{ id: existing.id, ...values, option_ids, variants: kept }] },
       });
+      // Only the creation of a variant gives it an item to count in the stock.
+      const product_variants = variants
+        .filter((variant) => !("id" in variant))
+        .map((variant) => ({ ...variant, product_id: existing.id }));
+      if (product_variants.length > 0) {
+        await createProductVariantsWorkflow(this.container).run({ input: { product_variants } });
+      }
     } else {
       await createProductsWorkflow(this.container).run({
         input: {
@@ -233,7 +249,7 @@ export class CatalogImport {
       });
     }
     const saved = (await this.findProduct(product.handle))!;
-    await this.importStock(product, saved, existing === undefined);
+    await this.importStock(product, saved);
     await this.importSupplierProducts(product, saved);
     await this.importProductInfo(product, saved.id);
     await updateProductsWorkflow(this.container).run({
@@ -250,28 +266,63 @@ export class CatalogImport {
   }
 
   /**
-   * Set the first stock of new variants; the supplier sync owns it afterwards.
+   * Give a product that exists already the options and values of its new variants. Medusa refuses
+   * a variant whose values it does not know.
+   *
+   * @param product The seed product.
+   * @param existing The product in Medusa.
+   * @returns The options the product keeps.
+   */
+  private async importOptions(product: SeedProduct, existing: KnownProduct): Promise<string[]> {
+    const wanted = optionsOfProduct(product);
+    const known = new Map(existing.options.map((option) => [option.title, option]));
+    const add = wanted
+      .filter(({ title }) => !known.has(title))
+      .map((option) => ({ ...option, is_exclusive: true }));
+    const update = wanted.flatMap(({ title, values }) => {
+      const option = known.get(title);
+      const missing = values.filter((value) => !option?.values.some((one) => one.value === value));
+      return option && missing.length > 0
+        ? [{ product_option_id: option.id, add: missing.map((value) => ({ value })) }]
+        : [];
+    });
+    if (add.length > 0 || update.length > 0) {
+      await createAndLinkProductOptionsToProductWorkflow(this.container).run({
+        input: { product_id: existing.id, add, update },
+      });
+    }
+    const titles = new Set(wanted.map(({ title }) => title));
+    const { options } = add.length > 0 ? (await this.findProduct(product.handle))! : existing;
+    return options.filter(({ title }) => titles.has(title)).map(({ id }) => id);
+  }
+
+  /**
+   * Set the first stock of new variants, also those added to a product that exists already. The
+   * supplier sync owns it afterwards.
    *
    * @param product The seed product.
    * @param saved The product in Medusa.
-   * @param isNew Whether it was just created.
    */
-  private async importStock(product: SeedProduct, saved: KnownProduct, isNew: boolean) {
-    if (!isNew) return;
-    const levels = product.variants
-      .filter((variant) => variant.components.length === 0)
-      .flatMap((variant) => {
-        const item = saved.variants.find(({ sku }) => sku === variant.sku)?.inventory_items[0];
-        return item
-          ? [
-              {
-                inventory_item_id: item.inventory_item_id,
-                location_id: this.targets.locationId,
-                stocked_quantity: variant.stock ?? UNLIMITED_STOCK,
-              },
-            ]
-          : [];
-      });
+  private async importStock(product: SeedProduct, saved: KnownProduct) {
+    const location_id = this.targets.locationId;
+    const stock = new Map(
+      product.variants
+        .filter((variant) => variant.components.length === 0)
+        .flatMap((variant) => {
+          const item = saved.variants.find(({ sku }) => sku === variant.sku)?.inventory_items[0];
+          return item ? [[item.inventory_item_id, variant.stock ?? UNLIMITED_STOCK] as const] : [];
+        }),
+    );
+    if (stock.size === 0) return;
+    const known = await this.container
+      .resolve(Modules.INVENTORY)
+      .listInventoryLevels({ inventory_item_id: [...stock.keys()], location_id });
+    for (const { inventory_item_id } of known) stock.delete(inventory_item_id);
+    const levels = [...stock].map(([inventory_item_id, stocked_quantity]) => ({
+      inventory_item_id,
+      location_id,
+      stocked_quantity,
+    }));
     if (levels.length === 0) return;
     await batchInventoryItemLevelsWorkflow(this.container).run({
       input: { create: levels, update: [], delete: [] },

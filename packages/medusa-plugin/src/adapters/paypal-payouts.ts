@@ -11,12 +11,20 @@ import {
   type PayoutWebhook,
 } from "../services/payouts/ports";
 
+interface PayoutBatch {
+  batch_header: { payout_batch_id: string; batch_status?: string };
+  items?: PayoutItem[];
+}
+
 interface PayoutItem {
   payout_item_id: string;
   payout_batch_id: string;
   transaction_status: string;
   errors?: { name?: string };
 }
+
+/** The statuses of a batch that will never be paid. */
+const REFUSED_BATCHES = ["DENIED", "CANCELED"];
 
 /** Pays affiliates by PayPal email, with one batch per payout. */
 export class PayPalPayoutsGateway implements AffiliatePayoutGateway {
@@ -36,9 +44,7 @@ export class PayPalPayoutsGateway implements AffiliatePayoutGateway {
   /** @inheritdoc */
   async send(payout: PayoutRequest): Promise<{ providerRef: string; result: PayoutState }> {
     try {
-      const { batch_header } = await this.client.request<{
-        batch_header: { payout_batch_id: string };
-      }>(
+      const { batch_header } = await this.client.request<PayoutBatch>(
         "POST",
         "/v1/payments/payouts",
         {
@@ -59,19 +65,25 @@ export class PayPalPayoutsGateway implements AffiliatePayoutGateway {
       );
       return { providerRef: batch_header.payout_batch_id, result: { state: "PENDING" } };
     } catch (error) {
-      if (error instanceof PayPalError && !error.retryable) {
-        throw new PayoutRefusedError(error.issue);
-      }
+      if (!(error instanceof PayPalError)) throw error;
+      // A batch sent twice is refused with a link to the first one, which is still paid.
+      const sent = error.links
+        .map((link) => /\/v1\/payments\/payouts\/([^/?#]+)$/.exec(link)?.[1])
+        .find(Boolean);
+      if (sent) return { providerRef: decodeURIComponent(sent), result: { state: "PENDING" } };
+      if (!error.retryable) throw new PayoutRefusedError(error.issue);
       throw error;
     }
   }
 
   /** @inheritdoc */
   async getStatus(providerRef: string): Promise<PayoutState> {
-    const { items = [] } = await this.client.request<{ items?: PayoutItem[] }>(
+    const { batch_header, items = [] } = await this.client.request<Partial<PayoutBatch>>(
       "GET",
       `/v1/payments/payouts/${encodeURIComponent(providerRef)}`,
     );
+    const status = batch_header?.batch_status ?? "";
+    if (REFUSED_BATCHES.includes(status)) return { state: "FAILED", reason: status };
     return items[0] ? this.stateOf(items[0]) : { state: "PENDING" };
   }
 
@@ -84,16 +96,25 @@ export class PayPalPayoutsGateway implements AffiliatePayoutGateway {
     const event = JSON.parse(rawBody) as {
       id: string;
       event_type: string;
-      resource: PayoutItem;
+      resource: PayoutItem | PayoutBatch;
     };
-    if (!event.event_type.startsWith("PAYMENT.PAYOUTS-ITEM.")) {
+    const { resource } = event;
+    if (event.event_type === "PAYMENT.PAYOUTSBATCH.DENIED" && "batch_header" in resource) {
+      return {
+        externalEventId: event.id,
+        kind: "payout",
+        providerRef: resource.batch_header.payout_batch_id,
+        result: { state: "FAILED", reason: "DENIED" },
+      };
+    }
+    if (!event.event_type.startsWith("PAYMENT.PAYOUTS-ITEM.") || "batch_header" in resource) {
       return { externalEventId: event.id, kind: "ignored" };
     }
     return {
       externalEventId: event.id,
       kind: "payout",
-      providerRef: event.resource.payout_batch_id,
-      result: await this.stateOf(event.resource),
+      providerRef: resource.payout_batch_id,
+      result: await this.stateOf(resource),
     };
   }
 

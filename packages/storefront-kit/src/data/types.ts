@@ -8,6 +8,12 @@ export interface ProductPrice {
   lowestPrior: number | null;
 }
 
+/** What search engines show, when it is not the title and the text of the page. */
+export interface Seo {
+  title: string | null;
+  description: string | null;
+}
+
 export interface CategoryLink {
   id: string;
   handle: string;
@@ -18,6 +24,11 @@ export interface Category extends CategoryLink {
   description: string;
   parent: CategoryLink | null;
   children: CategoryLink[];
+}
+
+/** A category with what only its own page needs. */
+export interface CategoryDetails extends Category {
+  seo: Seo | null;
 }
 
 /** A product in a list. */
@@ -84,6 +95,7 @@ export interface Product extends ProductSummary {
   safety: ProductSafety | null;
   claims: string[];
   rating: { count: number; average: number | null };
+  seo: Seo | null;
 }
 
 export interface Address {
@@ -184,6 +196,14 @@ export interface OrderStatus {
   trackings: { carrier: string; number: string; url: string | null }[];
   items: { id: string; title: string; quantity: number; product_id: string }[];
   withdrawal: { open: boolean; token: string };
+  /** The invoice and the credit notes, for someone who came from the link of an email. */
+  documents?: OrderDocument[];
+}
+
+export interface OrderDocument {
+  number: string;
+  type: "INVOICE" | "CREDIT_NOTE";
+  issued_on: string;
 }
 
 export interface WithdrawalForm {

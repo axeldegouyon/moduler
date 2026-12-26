@@ -48,6 +48,40 @@ describe("PayPalPayoutsGateway", () => {
     await expect(gateway.send(payout)).rejects.toBeInstanceOf(PayPalError);
   });
 
+  it("finds the first batch again when PayPal refuses the same one twice", async () => {
+    const link = "https://api-m.paypal.com/v1/payments/payouts/B1";
+    request.mockRejectedValueOnce(new PayPalError(400, "USER_BUSINESS_ERROR", null, [link]));
+    expect(await gateway.send(payout)).toEqual({ providerRef: "B1", result: { state: "PENDING" } });
+    const help = "https://developer.paypal.com/docs/api/payments.payouts-batch/#errors";
+    request.mockRejectedValueOnce(new PayPalError(400, "VALIDATION_ERROR", null, [help]));
+    await expect(gateway.send(payout)).rejects.toBeInstanceOf(PayoutRefusedError);
+  });
+
+  it.each(["DENIED", "CANCELED"])("fails with a batch that is %s", async (batch_status) => {
+    request.mockResolvedValue({ batch_header: { payout_batch_id: "B1", batch_status } });
+    expect(await gateway.getStatus("B1")).toEqual({ state: "FAILED", reason: batch_status });
+  });
+
+  it("reads the webhook of a refused batch", async () => {
+    verifyWebhook.mockResolvedValue(true);
+    const read = (event_type: string) =>
+      gateway.verifyWebhook(
+        JSON.stringify({
+          id: "WH-E1",
+          event_type,
+          resource: { batch_header: { payout_batch_id: "B1", batch_status: "DENIED" } },
+        }),
+        {},
+      );
+    expect(await read("PAYMENT.PAYOUTSBATCH.DENIED")).toEqual({
+      externalEventId: "WH-E1",
+      kind: "payout",
+      providerRef: "B1",
+      result: { state: "FAILED", reason: "DENIED" },
+    });
+    expect(await read("PAYMENT.PAYOUTSBATCH.SUCCESS")).toMatchObject({ kind: "ignored" });
+  });
+
   it.each([
     ["SUCCESS", { state: "PAID" }],
     ["RETURNED", { state: "FAILED", reason: "RETURNED" }],
@@ -121,23 +155,34 @@ describe("StripeConnectGateway", () => {
       ready: false,
       url: "https://connect.stripe.com/setup/1",
     });
-    answer({ id: "acct_1", payouts_enabled: true });
-    expect(
-      await gateway.onboard({ ...affiliate, account: "acct_1" }, "https://store.example.com"),
-    ).toEqual({ account: "acct_1", ready: true, url: null });
+    const again = { ...affiliate, account: "acct_1" };
+    answer({ id: "acct_1", payouts_enabled: true, capabilities: { transfers: "pending" } });
+    answer({ url: "https://connect.stripe.com/setup/2" });
+    expect((await gateway.onboard(again, "https://store.example.com")).ready).toBe(false);
+    answer({ id: "acct_1", payouts_enabled: true, capabilities: { transfers: "active" } });
+    expect(await gateway.onboard(again, "https://store.example.com")).toEqual({
+      account: "acct_1",
+      ready: true,
+      url: null,
+    });
   });
 
   it("reads signed webhooks only, and recent ones", async () => {
     const body = JSON.stringify({
       id: "evt_1",
       type: "transfer.reversed",
-      data: { object: { id: "tr_1" } },
+      data: { object: { id: "tr_1", reversed: true } },
     });
     expect(await gateway.verifyWebhook(body, { "stripe-signature": sign(body) })).toEqual({
       externalEventId: "evt_1",
       kind: "payout",
       providerRef: "tr_1",
       result: { state: "FAILED", reason: "REVERSED" },
+    });
+    const partial = body.replace('"reversed":true', '"reversed":false');
+    expect(await gateway.verifyWebhook(partial, { "stripe-signature": sign(partial) })).toEqual({
+      externalEventId: "evt_1",
+      kind: "ignored",
     });
     const old = Math.floor(Date.now() / 1000) - 3600;
     for (const header of [undefined, "t=1", sign("other"), sign(body, old)]) {

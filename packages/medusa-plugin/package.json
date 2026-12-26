@@ -47,6 +47,10 @@
     "@modulerjs/config": "1.0.0",
     "@modulerjs/integration-payment-paypal": "1.0.0",
     "@modulerjs/languages": "1.0.0",
+    "dejavu-fonts-ttf": "2.37.3",
+    "pdfkit": "0.21.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "sharp": "0.35.6"
   },
   "peerDependencies": {
@@ -57,7 +61,8 @@
     "@medusajs/medusa": "2.25.4",
     "@medusajs/ui": "4.3.11",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@medusajs/admin-sdk": "2.25.4",
@@ -71,11 +76,13 @@
     "@swc/core": "1.16.32",
     "@swc/jest": "0.2.39",
     "@types/jest": "30.0.0",
+    "@types/pdfkit": "0.17.7",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "jest": "30.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-router-dom": "7.18.5",
     "ts-node": "10.9.2"
   },
   "typedocOptions": {

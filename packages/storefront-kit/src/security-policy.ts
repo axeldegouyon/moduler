@@ -18,8 +18,10 @@ export function securityPolicy(config: BaseConfig, options: SecurityPolicyOption
   const from = (kind: keyof Origins) =>
     config.integrations.flatMap(({ origins }) => origins[kind] ?? []);
   const stripe = config.payments.stripe ? ["https://js.stripe.com", "https://*.js.stripe.com"] : [];
+  // Link, the wallet of Stripe that its payment form offers.
+  const link = stripe.length ? ["https://link.com", "https://*.link.com"] : [];
   const frames = [
-    ...(stripe.length ? [...stripe, "https://hooks.stripe.com"] : []),
+    ...(stripe.length ? [...stripe, "https://hooks.stripe.com", ...link] : []),
     ...from("frame"),
   ];
   const images = (options.imageHosts ?? []).map((host) =>
@@ -41,13 +43,13 @@ export function securityPolicy(config: BaseConfig, options: SecurityPolicyOption
       "data:",
       "blob:",
       ...images,
-      ...(stripe.length ? ["https://*.stripe.com"] : []),
+      ...(stripe.length ? ["https://*.stripe.com", "https://*.link.com"] : []),
       ...from("image"),
     ],
     "font-src": ["'self'"],
     "connect-src": [
       "'self'",
-      ...(stripe.length ? ["https://api.stripe.com"] : []),
+      ...(stripe.length ? ["https://api.stripe.com", ...link] : []),
       ...from("connect"),
     ],
     "frame-src": frames.length > 0 ? frames : ["'none'"],

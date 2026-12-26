@@ -328,6 +328,8 @@ describe("revalidation", () => {
     expect(revalidateTag).not.toHaveBeenCalled();
     expect((await attempt("a-secret")).status).toBe(204);
     expect(revalidateTag).toHaveBeenLastCalledWith("catalog", "max");
+    expect((await attempt("a-secret", "?what=pages")).status).toBe(204);
+    expect(revalidateTag).toHaveBeenLastCalledWith("pages", { expire: 0 });
     expect((await attempt("a-secret", "?what=settings")).status).toBe(204);
     expect(revalidateTag).toHaveBeenCalledWith("settings", { expire: 0 });
     expect(revalidateTag).toHaveBeenLastCalledWith("catalog", { expire: 0 });

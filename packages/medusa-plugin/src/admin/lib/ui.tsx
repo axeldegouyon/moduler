@@ -97,6 +97,17 @@ const TONES: Record<string, "green" | "orange" | "red" | "grey" | "blue"> = {
   FAILED: "red",
   DEAD: "red",
   REJECTED: "red",
+  DONE: "green",
+  SUCCEEDED: "green",
+  INVITED: "orange",
+  DELAYED: "orange",
+  REFUSED: "red",
+  CREDIT_NOTE: "orange",
+  OPEN: "red",
+  UNDER_REVIEW: "orange",
+  WON: "green",
+  LOST: "red",
+  DRAFT: "orange",
 };
 
 /** A status, with a colour that repeats what the word says. */

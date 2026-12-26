@@ -22,11 +22,13 @@ The storefront is on <http://localhost:3000> and the admin on <http://localhost:
 
 To read the emails the store sends, run a test mailbox such as Mailpit and point the [SMTP settings](emails.md) to it.
 
-Create your operator account, then set up a second factor in your profile: the admin stays closed without one.
+Create your account, then set up a second factor in your profile: the admin stays closed without one.
 
 ```sh
-npx -w backend medusa user --email you@example.com --password "at least 12 characters"
+OPERATOR_EMAIL=you@example.com OPERATOR_PASSWORD="at least 12 characters" npm run operator
 ```
+
+It makes you an owner. Do not use `medusa user`: its accounts have no role, and the admin refuses them.
 
 ## 2. Make it yours
 
@@ -36,11 +38,12 @@ npx -w backend medusa user --email you@example.com --password "at least 12 chara
 | Regions with their currency and VAT, languages | `store/store.config.ts` |
 | Domain, payments, emails and the other services | `.env`, explained in `.env.example` |
 | Products, categories, bundles, prices, safety information | The admin, or a [catalog file](#import-a-catalog) |
-| Pages, including the seven legal pages in every language | `store/content/<language>/*.mdx` |
+| Pages, articles, pictures, texts for search engines | The admin. See [Pages, blog and pictures](pages.md) |
+| First version of the legal pages, in every language | `store/content/<language>/*.mdx` |
 | Texts of the home, menus and product page | `store/messages/<language>.ts`. See [Languages](languages.md) |
-| Colours, type, spacing, radius | `apps/storefront/src/theme/tokens.css` |
+| Colours, type, spacing, radius | `apps/storefront/src/theme.css` |
+| Header, footer, page layouts | The theme. See [Themes](themes.md) |
 | Pictures | `apps/storefront/public/images/` |
-| Page layouts | `apps/storefront/src/app/` |
 
 [Change the settings](settings.md) says where each setting is, and why.
 
@@ -83,12 +86,13 @@ The terms of sale of the starter have a sample section about subscriptions: have
 
 | Provider | Address | Events |
 |---|---|---|
-| Stripe | `/hooks/payment/stripe_stripe` | `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.payment_failed` |
-| PayPal | `/hooks/payment/paypal_paypal` | `CHECKOUT.ORDER.APPROVED`, `PAYMENT.AUTHORIZATION.CREATED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED` |
+| Stripe | `/hooks/payment/stripe_stripe` | `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed` |
+| PayPal | `/hooks/payment/paypal_paypal` | `CHECKOUT.ORDER.APPROVED`, `PAYMENT.AUTHORIZATION.CREATED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DECLINED`, `CUSTOMER.DISPUTE.CREATED`, `CUSTOMER.DISPUTE.UPDATED`, `CUSTOMER.DISPUTE.RESOLVED` |
 | Stripe Connect, for affiliate payouts | `/hooks/moduler/payouts/stripe` | `account.updated`, `transfer.reversed` |
-| PayPal Payouts, for affiliate payouts | `/hooks/moduler/payouts/paypal` | `PAYMENT.PAYOUTS-ITEM.*` |
+| PayPal Payouts, for affiliate payouts | `/hooks/moduler/payouts/paypal` | `PAYMENT.PAYOUTS-ITEM.*`, `PAYMENT.PAYOUTSBATCH.DENIED` |
 
-4. Place an order with the provider's test account before you use live keys.
+4. Fill in **Store settings**, **Invoices**: see [Invoices, VAT and disputes](invoices-and-disputes.md).
+5. Place an order with the provider's test account before you use live keys.
 
 ## 4. Connect the supplier
 

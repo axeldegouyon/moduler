@@ -159,6 +159,14 @@ export const fr: EmailCopies = {
     ],
     action: "Choisir un mot de passe",
   },
+  operator_invite: {
+    subject: "Vous êtes invité dans l’administration de {store_name}",
+    text: [
+      "Ouvrez ce lien pour créer votre compte dans l’administration de {store_name}. Il est valable 24 heures.",
+      "Si vous ne connaissez pas cette boutique, ignorez cet e-mail.",
+    ],
+    action: "Créer mon compte",
+  },
   cart_abandoned: [
     {
       subject: "Votre panier vous attend",

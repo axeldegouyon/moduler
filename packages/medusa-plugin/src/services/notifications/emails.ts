@@ -1,6 +1,6 @@
 import type { INotificationModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import type { EmailTemplate } from "@modulerjs/config";
+import type { EmailAttachment, EmailTemplate } from "@modulerjs/config";
 
 const PAGE = 500;
 
@@ -11,6 +11,7 @@ export interface Email {
   /** Sending the same key again does nothing. */
   idempotencyKey: string;
   data: Record<string, unknown>;
+  attachments?: EmailAttachment[];
 }
 
 /** Sends transactional emails through Medusa's notification module. */
@@ -32,6 +33,13 @@ export class Emails {
       template: email.template,
       idempotency_key: email.idempotencyKey,
       data: { ...email.data, locale: email.locale, message_key: email.idempotencyKey },
+      // Medusa hands the files to the provider, and keeps no copy of them.
+      ...(email.attachments?.length && {
+        attachments: email.attachments.map(({ contentType, ...file }) => ({
+          ...file,
+          content_type: contentType,
+        })),
+      }),
     });
   }
 

@@ -1,31 +1,8 @@
-import { SETTINGS, type StorefrontConfig } from "@modulerjs/config";
-
-/** The settings that a page may show: what the store promises, and who it is. */
-const SECTIONS = new Set([
-  "identity",
-  "returns",
-  "links",
-  "affiliates",
-  "lifecycle",
-  "subscriptions",
-  "consent",
-  "retention",
-]);
-
-/** What a page also shows, although it is not a setting: how long a session lasts. */
-const SESSIONS = ["security.customerSessionDays", "security.affiliateSessionDays"];
-
-/** Those that are one text or one number, by their path. */
-const SHOWN: ReadonlySet<string> = new Set([
-  ...SETTINGS.filter(
-    ({ key, type }) => SECTIONS.has(key.split(".")[0]!) && ["text", "number"].includes(type),
-  ).map(({ key }) => key),
-  ...SESSIONS,
-]);
+import { PAGE_SETTINGS, type StorefrontConfig } from "@modulerjs/config";
 
 /** @param name The path of a setting. @returns Whether a page may show it. */
 export function isPageSetting(name: string): boolean {
-  return SHOWN.has(name);
+  return PAGE_SETTINGS.has(name);
 }
 
 /**

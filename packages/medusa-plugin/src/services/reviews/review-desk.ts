@@ -1,14 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
-import sharp from "sharp";
+import { cleanPhoto } from "../../lib/photo";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import { MAX_REVIEW_PHOTOS } from "../../modules/reviews/service";
 import type { OrderReader } from "../store/order-reader";
 
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-const MAX_PIXELS = 40_000_000;
-const PHOTO_WIDTH = 1200;
-const FORMATS = new Set(["jpeg", "png", "webp", "heif"]);
+const PHOTO = { maxMegabytes: 8, width: 1200 };
 
 export interface SubmittedReview {
   line_id: string;
@@ -19,31 +16,6 @@ export interface SubmittedReview {
   publish_consent: boolean;
   /** Photos in base64. */
   photos: string[];
-}
-
-/**
- * Re-encode a photo, which drops its EXIF and GPS data and anything hidden in the file.
- *
- * @param input The uploaded file.
- * @returns A WebP image.
- * @throws {MedusaError} If the file is too large or is not a photo.
- */
-export async function cleanPhoto(input: Buffer): Promise<Buffer> {
-  const refuse = () =>
-    new MedusaError(MedusaError.Types.INVALID_DATA, "Send a JPEG, PNG or WebP photo under 8 MB");
-  if (input.length === 0 || input.length > MAX_PHOTO_BYTES) throw refuse();
-  try {
-    const image = sharp(input, { limitInputPixels: MAX_PIXELS, failOn: "error" });
-    const { format } = await image.metadata();
-    if (!format || !FORMATS.has(format)) throw refuse();
-    return await image
-      .rotate()
-      .resize({ width: PHOTO_WIDTH, height: PHOTO_WIDTH, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 80 })
-      .toBuffer();
-  } catch {
-    throw refuse();
-  }
 }
 
 /** Receives reviews from the customers of delivered orders. */
@@ -102,7 +74,7 @@ export class ReviewDesk {
     const prepared = [];
     for (const review of submitted) {
       const photos = await Promise.all(
-        review.photos.map((photo) => cleanPhoto(Buffer.from(photo, "base64"))),
+        review.photos.map((photo) => cleanPhoto(Buffer.from(photo, "base64"), PHOTO)),
       );
       prepared.push({ review, photos });
     }
@@ -112,7 +84,7 @@ export class ReviewDesk {
       const reviews = [];
       for (const { review, photos } of prepared) {
         const stored = await Promise.all(
-          photos.map((content) =>
+          photos.map(({ content }) =>
             files.createFiles({
               filename: "review.webp",
               mimeType: "image/webp",

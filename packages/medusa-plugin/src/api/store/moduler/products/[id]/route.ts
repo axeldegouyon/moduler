@@ -5,9 +5,9 @@ import { localeOf } from "../../../../../lib/http";
 import { getRuntime } from "../../../../../runtime";
 import { readOffers } from "../../../../../services/store/product-offers";
 
-/** Give what Moduler adds to a product: safety, approved claims and its rating. */
+/** Give what Moduler adds to a product: safety, approved claims, rating and texts for search engines. */
 export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void> {
-  const { productInfo, reviews, config } = await getRuntime(req.scope);
+  const { productInfo, reviews, seoStore, config } = await getRuntime(req.scope);
   const locale = localeOf(req) ?? config.defaultLocale;
   const { id } = req.params;
   const currency = config.regions.some((region) => region.currency === req.query.currency)
@@ -20,7 +20,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
     filters: { product: { id, status: "published" } } as never,
   });
   if (variants.length === 0) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown product");
-  const [[safety], claims, published, priorPrices, offers] = await Promise.all([
+  const [[safety], claims, published, priorPrices, offers, seo] = await Promise.all([
     productInfo.listProductSafetyInfos({ product_id: id }),
     productInfo.listPublicClaims(id, locale),
     config.flags.reviews
@@ -36,6 +36,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
       currency,
       locale,
     ),
+    seoStore.read("PRODUCT", locale, [id!]),
   ]);
   const warnings = (safety?.warnings ?? {}) as Record<string, string>;
   res.json({
@@ -53,6 +54,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
     // By variant on sale: the lowest price of the 30 days before the sale (Omnibus).
     lowest_prior_prices: priorPrices,
     offers,
+    seo: seo[id!] ?? null,
     rating: { count: published.count, average: published.average },
   });
 }

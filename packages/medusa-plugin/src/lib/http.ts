@@ -42,6 +42,11 @@ export function actorId(req: MedusaRequest): string {
   return auth_context.actor_id;
 }
 
+/** @param req A request. @returns Where it comes from, as the sign-in log keeps it. */
+export function originOf(req: MedusaRequest): { ip?: string; device?: string } {
+  return { ip: req.ip, device: req.get("user-agent") };
+}
+
 /**
  * Get the language of a request. Medusa reads it from the query or a header.
  *

@@ -34,6 +34,7 @@ export const FORWARDED_ROUTES: Readonly<Record<string, ForwardedRoute>> = {
   "POST contacts": post("contacts", { form: true }),
   "POST contact-messages": post("contact-messages", { form: true }),
   "POST order-status": post("order-status"),
+  "POST order-status/documents": post("order-status/documents"),
   "POST withdrawals": post("withdrawals"),
   "POST withdrawals/lookup": post("withdrawals/lookup"),
   "POST reviews": post("reviews", { maxBody: PHOTOS_BODY }),

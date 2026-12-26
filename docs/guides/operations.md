@@ -107,9 +107,36 @@ The history of emails and events in ClickHouse is not backed up. Dittofeed's tem
 
 ## Operators
 
+Owners invite the others in **Store operations**, **Accounts**. The person gets an email, chooses a password, then sets up a second factor.
+
+| Role | Can do |
+|---|---|
+| Owner | Everything |
+| Manager | Everything, except accounts, settings and suppliers |
+| Support | Orders and customers. Products, stock and promotions can be read, because the screens of an order need them |
+
+- The server checks the role at each request, so a change works at once. Medusa's menu shows the same entries to everybody: a page that a role cannot open says so.
+- The store always keeps one owner at least.
+- Without emails, the invitation cannot be sent. Create an owner from the server instead, as below.
 - A forgotten password: the sign-in page of the admin sends a link, once the store sends emails.
-- A lost second factor: use a recovery code. Without one, delete the user and create a new one with `medusa user`.
-- Moduler logs who changed what in its own screens: search the logs for `Admin change`.
+- A lost second factor: use a recovery code. Without one, an owner removes the account and invites the person again. For the last owner, create another one on the server, sign in with it, and remove the first:
+
+```sh
+OPERATOR_EMAIL=new@example.com OPERATOR_PASSWORD=… docker compose run --rm -e OPERATOR_EMAIL -e OPERATOR_PASSWORD migrate medusa exec ./src/scripts/operator.js
+```
+
+`medusa user` creates an account without a role, which the admin refuses.
+
+### Who did what
+
+- **Activity log**: every change made in the admin, in the screens of Moduler and of Medusa, with its author, and those that were refused. It names the fields that changed. Values are kept only when they are about nobody.
+- **Accounts**, **Sign-ins**: the sign-ins of operators, customers and affiliates, and the attempts that failed, with the address and the browser.
+
+Nobody can change these logs, not even an owner. They are deleted after a year and after 6 months; both periods are in **Store settings**, **How long data is kept**.
+
+### Repeated attempts
+
+After 5 failures, each new attempt waits longer: 5 seconds at first, 15 minutes at most. The count starts again after an hour without a failure. Failures are counted per address and per email. An email never locks an account: when the failures on it come from many addresses, answers are only slower, by 10 seconds at most, so nobody can keep an operator out.
 
 ## How long data is kept
 
@@ -127,6 +154,7 @@ Without a bucket, uploaded pictures stay on the server and the storefront serves
 
 | Limit | What to do |
 |---|---|
+| The menu of the admin does not hide what a role cannot open | The pages say it, and the server refuses |
 | The rate limiter counts in one process | Run one `backend`, or limit the requests in Caddy |
 | Visitors behind one address share a limit | Raise `security.requestsPerMinute` in `store/store.config.ts`. Two runs of `npm run e2e` within a minute also reach it |
 | The sandbox supplier lives in the memory of one process | Use it in development only |

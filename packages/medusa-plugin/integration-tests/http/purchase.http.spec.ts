@@ -62,7 +62,7 @@ medusaIntegrationTestRunner({
       await writeFile(join(folder, "mug.png"), Buffer.from("89504e470d0a1a0a", "hex"));
       const file = join(folder, "catalog.json");
       const [sample] = catalog.products;
-      const write = (images: string[]) =>
+      const write = (images: string[], skus = ["OWN"], option?: string) =>
         writeFile(
           file,
           JSON.stringify({
@@ -74,7 +74,14 @@ medusaIntegrationTestRunner({
                 attributes: {},
                 translations: {},
                 images,
-                variants: [{ sku: "OWN", title: "Own", weightG: 10, prices: { eur: 1 } }],
+                variants: skus.map((sku) => ({
+                  sku,
+                  title: sku,
+                  ...(option && { options: { [option]: sku } }),
+                  weightG: 10,
+                  prices: { eur: 1 },
+                  stock: 4,
+                })),
               },
             ],
           }),
@@ -90,6 +97,31 @@ medusaIntegrationTestRunner({
       expect(first).toMatch(/mug\.png$/);
       expect(await importCatalogFile(container, file)).toEqual({ created: 0, updated: 1 });
       expect(await thumbnail()).toBe(first);
+
+      // A variant added later can be sold too, whatever added it.
+      await write(["mug.png"], ["OWN", "OWN-2"]);
+      expect(await importCatalogFile(container, file)).toEqual({ created: 0, updated: 1 });
+      const inventory = container.resolve(Modules.INVENTORY);
+      const [item] = await inventory.listInventoryItems({ sku: "OWN-2" });
+      const levels = () => inventory.listInventoryLevels({ inventory_item_id: item!.id });
+      expect((await levels()).map((level) => Number(level.stocked_quantity))).toEqual([4]);
+      await inventory.deleteInventoryLevels((await levels()).map(({ id }) => id));
+      const [variant] = await products.listProductVariants({ sku: "OWN-2" });
+      const { catalogSync } = await getRuntime(container);
+      await catalogSync.setStock(new Map([[variant!.id, 7]]));
+      expect((await levels()).map((level) => Number(level.stocked_quantity))).toEqual([7]);
+
+      // The options of a product can change with its variants.
+      await write(["mug.png"], ["OWN", "OWN-2", "OWN-3"], "Size");
+      expect(await importCatalogFile(container, file)).toEqual({ created: 0, updated: 1 });
+      const [sized] = await products.listProducts(
+        { handle: "own-mug" },
+        { relations: ["options", "variants.options"] },
+      );
+      expect(sized.options.map(({ title }) => title)).toEqual(["Size"]);
+      expect(
+        sized.variants.map(({ sku, options }) => [sku, options.map(({ value }) => value)]).sort(),
+      ).toEqual(["OWN", "OWN-2", "OWN-3"].map((sku) => [sku, [sku]]));
       await write(["missing.png"]);
       await expect(importCatalogFile(container, file)).rejects.toThrow("missing.png");
       await write(["../mug.png"]);

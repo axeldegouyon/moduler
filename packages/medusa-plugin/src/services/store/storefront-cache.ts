@@ -41,8 +41,13 @@ export class StorefrontCache {
     if (this.secret) await this.refresh(this.secret, "settings");
   }
 
+  /** Expire what shows the pages of the editor. The next visitor reads what was just saved. */
+  async expirePages(): Promise<void> {
+    if (this.secret) await this.refresh(this.secret, "pages");
+  }
+
   /** @param secret The secret shared with the storefront. @param what What changed. */
-  private async refresh(secret: string, what: "catalog" | "settings"): Promise<void> {
+  private async refresh(secret: string, what: "catalog" | "settings" | "pages"): Promise<void> {
     try {
       const response = await this.http(`${this.storefrontUrl}/api/store/revalidate?what=${what}`, {
         method: "POST",

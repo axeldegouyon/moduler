@@ -5,6 +5,8 @@ const TIMEOUT_MS = 15_000;
 export const CATALOG_TAG = "catalog";
 /** Cache tag of the settings that the operators change in the admin. */
 export const SETTINGS_TAG = "settings";
+/** Cache tag of the pages that the operators write in the admin. */
+export const PAGES_TAG = "pages";
 /** How long a page may be out of date when the backend cannot say that something changed. */
 const MAX_AGE_S = 300;
 /** How many answers are remembered: those that every page needs, and the most visited products. */
@@ -37,7 +39,7 @@ export interface BackendRequest {
    * Keep the answer in Next's cache until this tag expires, and the last one in memory, so that
    * the pages still open while the backend restarts.
    */
-  cacheTag?: typeof CATALOG_TAG | typeof SETTINGS_TAG;
+  cacheTag?: typeof CATALOG_TAG | typeof SETTINGS_TAG | typeof PAGES_TAG;
 }
 
 export interface BackendOptions {

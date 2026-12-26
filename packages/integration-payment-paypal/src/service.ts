@@ -60,6 +60,26 @@ const STATUSES: Record<PayPalOrder["status"], PaymentSessionStatus> = {
 };
 
 /**
+ * Read the state of a payment. The order only tells that it was authorized once: the
+ * authorization can be refused or void since then.
+ *
+ * @param order The order at PayPal.
+ * @returns Medusa's status.
+ */
+function statusOf(order: PayPalOrder): PaymentSessionStatus {
+  const authorization = order.purchase_units?.[0]?.payments?.authorizations?.[0];
+  if (!authorization) return STATUSES[order.status];
+  switch (authorization.status) {
+    case "DENIED":
+      return PaymentSessionStatus.ERROR;
+    case "VOIDED":
+      return PaymentSessionStatus.CANCELED;
+    default:
+      return PaymentSessionStatus.AUTHORIZED;
+  }
+}
+
+/**
  * PayPal payments through the Orders API. The shopper approves the PayPal order in the
  * browser, Medusa authorizes it with the cart, and the store captures it with the order.
  */
@@ -130,10 +150,10 @@ export class PayPalProviderService extends AbstractPaymentProvider<PayPalOptions
       );
     }
     const authorization = order.purchase_units?.[0]?.payments?.authorizations?.[0];
-    if (!authorization) return { status: STATUSES[order.status], data };
-    if (authorization.status === "DENIED") return { status: PaymentSessionStatus.ERROR, data };
+    const status = statusOf(order);
+    if (!authorization || status !== PaymentSessionStatus.AUTHORIZED) return { status, data };
     return {
-      status: PaymentSessionStatus.AUTHORIZED,
+      status,
       data: { ...data, authorization_id: authorization.id },
     };
   }
@@ -163,12 +183,15 @@ export class PayPalProviderService extends AbstractPaymentProvider<PayPalOptions
       "GET",
       `/v2/payments/captures/${captureId}`,
     );
-    await this.#client.request(
+    const refund = await this.#client.request<{ status?: string }>(
       "POST",
       `/v2/payments/captures/${captureId}/refund`,
       { amount: toMoney(Number(input.amount), amount.currency_code) },
       input.context?.idempotency_key,
     );
+    if (refund.status === "FAILED" || refund.status === "CANCELLED") {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "PayPal did not make the refund");
+    }
     return { data };
   }
 
@@ -219,7 +242,7 @@ export class PayPalProviderService extends AbstractPaymentProvider<PayPalOptions
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
     const data = input.data as PaymentData;
     if (data.capture_id) return { status: PaymentSessionStatus.CAPTURED };
-    return { status: STATUSES[(await this.#order(data)).status] };
+    return { status: statusOf(await this.#order(data)) };
   }
 
   /** @inheritdoc */
@@ -243,6 +266,8 @@ export class PayPalProviderService extends AbstractPaymentProvider<PayPalOptions
       "CHECKOUT.ORDER.APPROVED": PaymentActions.AUTHORIZED,
       "PAYMENT.AUTHORIZATION.CREATED": PaymentActions.AUTHORIZED,
       "PAYMENT.CAPTURE.COMPLETED": PaymentActions.SUCCESSFUL,
+      "PAYMENT.CAPTURE.DECLINED": PaymentActions.FAILED,
+      // The name of the same event for the first version of PayPal's payments.
       "PAYMENT.CAPTURE.DENIED": PaymentActions.FAILED,
     };
     const action = actions[event.event_type];

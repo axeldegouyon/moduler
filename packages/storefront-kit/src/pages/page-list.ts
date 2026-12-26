@@ -1,18 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { PAGE_ROLES } from "@modulerjs/config";
 import { parse } from "yaml";
 import { z } from "zod";
 
-/** Pages the law or the kit needs, in every language. */
-export const REQUIRED_PAGES = [
-  "terms",
-  "privacy",
-  "shipping",
-  "returns",
-  "legal-notice",
-  "contact",
-  "cookies",
-] as const;
+/** The files every language needs: what the store shows until the admin has a page for that use. */
+export const REQUIRED_PAGES = PAGE_ROLES;
 
 const GUIDE_KINDS = ["guide", "comparison", "listicle", "advertorial"] as const;
 
@@ -78,24 +71,6 @@ export class PageList {
     return this.#pages.filter((page) => page.locale === locale);
   }
 
-  /** @param locale The locale. @param slug The page's path. @returns The page, or null. */
-  find(locale: string, slug: string): Page | null {
-    return this.list(locale).find((page) => page.slug === slug) ?? null;
-  }
-
-  /**
-   * Get the version of the cookie policy, which every choice is recorded with.
-   *
-   * @param locale The locale.
-   * @returns The version written in the page.
-   * @throws {Error} If the page has none.
-   */
-  policyVersion(locale: string): string {
-    const version = this.find(locale, "cookies")?.version;
-    if (!version) throw new Error(`The cookie policy (${locale}) needs a "version"`);
-    return version;
-  }
-
   /**
    * Check the content before a build.
    *
@@ -108,10 +83,11 @@ export class PageList {
     for (const locale of this.locales) {
       const pages = this.list(locale);
       const slugs = new Set(pages.map((page) => page.slug));
+      const policy = pages.find((page) => page.slug === "cookies");
       for (const slug of REQUIRED_PAGES) {
         if (!slugs.has(slug)) problems.push(`${locale}: the page "${slug}" is missing`);
       }
-      if (slugs.has("cookies") && !this.find(locale, "cookies")!.version) {
+      if (policy && !policy.version) {
         problems.push(`${locale}: the page "cookies" needs a "version"`);
       }
       const keywords = new Map<string, string>();

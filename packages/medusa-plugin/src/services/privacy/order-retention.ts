@@ -2,6 +2,8 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StoreConfig } from "@modulerjs/config";
 import { runEach } from "../../lib/run-each";
+import type DisputesModuleService from "../../modules/disputes/service";
+import type InvoicesModuleService from "../../modules/invoices/service";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type ReviewsModuleService from "../../modules/reviews/service";
@@ -17,6 +19,8 @@ interface Dependencies {
   reviews: ReviewsModuleService;
   reviewDesk: Pick<ReviewDesk, "remove">;
   affiliates: AffiliatesModuleService;
+  invoiceStore: Pick<InvoicesModuleService, "deleteInvoices">;
+  disputeStore: Pick<DisputesModuleService, "deletePaymentDisputes">;
   logger: { info(message: string): void };
   settings: StoreConfig["retention"]["orders"];
 }
@@ -114,6 +118,7 @@ export class OrderRetention {
    */
   private async delete(order: ExpiredOrder): Promise<void> {
     const { container, supply, customerOrders, reviews, reviewDesk, affiliates } = this.deps;
+    const { invoiceStore, disputeStore } = this.deps;
     const owned = { order_id: order.id };
     // Without its order, a review could not be found again when its author asks to be erased.
     const written = await reviews.listReviews({ order_line_item_id: idsOf(order.items) });
@@ -123,6 +128,8 @@ export class OrderRetention {
     await supply.deleteSupplierOrders(owned as never);
     await supply.deleteUnroutedOrders([order.id]);
     await affiliates.deleteOrderAttributions(owned as never);
+    await invoiceStore.deleteInvoices(owned as never);
+    await disputeStore.deletePaymentDisputes(owned as never);
 
     const fulfillment = container.resolve(Modules.FULFILLMENT);
     for (const id of idsOf(order.fulfillments)) {

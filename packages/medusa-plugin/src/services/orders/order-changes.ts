@@ -12,6 +12,7 @@ import { SupplierError } from "@modulerjs/config";
 import { cents } from "../../lib/money";
 import { stableUuid } from "../../lib/subject";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
+import type DisputesModuleService from "../../modules/disputes/service";
 import type SupplyModuleService from "../../modules/supply/service";
 import type { OperatorAlerts } from "../alerts/operator-alerts";
 import { stageEventId } from "../events/event-ids";
@@ -29,6 +30,7 @@ interface Dependencies {
   events: Pick<EventPublisher, "publish">;
   alerts: Pick<OperatorAlerts, "raise">;
   lock: Pick<OrderLock, "run">;
+  disputes: Pick<DisputesModuleService, "listPaymentDisputes">;
 }
 
 export interface ReturnItem {
@@ -176,26 +178,33 @@ export class OrderChanges {
   }
 
   /**
-   * Publish the refunds of an order and take back the commission on them.
+   * Publish the refunds of an order, and take back the commission on them and on the payments
+   * that were lost in a dispute.
    *
    * @param orderId The order.
    */
   async onRefunded(orderId: string): Promise<void> {
-    const { orders, events, affiliates } = this.deps;
-    const order = await orders.read(orderId);
+    const { orders, events, affiliates, disputes } = this.deps;
+    const [order, lost] = await Promise.all([
+      orders.read(orderId),
+      disputes.listPaymentDisputes({ order_id: orderId, status: "LOST" }, { take: null as never }),
+    ]);
     // A cancelled order has a total of zero, so shares are computed on what was paid.
     const paid = order ? paidTotal(order) : 0;
     if (!order || paid <= 0) return;
     const base = order.lines.reduce((sum, line) => sum + line.netTotal, 0);
-    let refunded = 0;
-    for (const refund of order.payments.flatMap((payment) => payment.refunds)) {
-      refunded += refund.amount;
-      await affiliates.reverseCommission({
+    const refunds = order.payments.flatMap((payment) => payment.refunds);
+    const returned = [...lost, ...refunds].reduce((sum, { amount }) => sum + Number(amount), 0);
+    const takeBack = (id: string, amount: number) =>
+      affiliates.reverseCommission({
         orderId,
-        refundId: refund.id,
-        refundedBase: cents((base * refund.amount) / paid),
-        remainingBase: cents(base * Math.max(1 - refunded / paid, 0)),
+        refundId: id,
+        refundedBase: cents((base * amount) / paid),
+        remainingBase: cents(base * Math.max(1 - returned / paid, 0)),
       });
+    for (const { id, amount } of lost) await takeBack(id, Number(amount));
+    for (const refund of refunds) {
+      await takeBack(refund.id, refund.amount);
       await events.publish({
         name: "order.refunded",
         eventId: stableUuid(`order.refunded:${refund.id}`),

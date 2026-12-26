@@ -983,3 +983,172 @@ As an operator, I want to change the settings of my store in its admin, so that 
 | Security | Settings hold no secret; the storefront gets the settings of a list; the logs name what was changed and by whom, not the values. |
 | Priority | Must |
 | Depends on | US-02, US-14 |
+
+### US-50 – Logs of the admin
+
+As an owner, I want to know who changed what and who signed in, so that I can find a mistake or an intrusion.
+
+**Acceptance criteria**
+
+- Given a change in a screen of Moduler or of Medusa, then the activity log says who, when, what and on what; one that the role refuses is there too.
+- Given a sign-in or a failed attempt of an operator, a customer or an affiliate, then the log of sign-ins has its email, address and browser.
+- Given a value about a person, then the log holds the name of the field, not the value.
+- Given a row of a log, then nobody can change it.
+- Given the periods of the settings, a year and 6 months by default, then older rows are deleted every night.
+
+| | |
+|---|---|
+| Technical | Module `logs` with `audit_log` and `auth_log`; one middleware on `/admin`; `ActivityLog`; settings `retention.auditLogDays` and `retention.authLogDays`. |
+| Security | A trigger refuses updates; only owners read the logs; an erasure deletes the sign-ins of a customer. |
+| Priority | Must |
+| Depends on | US-49 |
+
+### US-51 – Accounts and roles
+
+As an owner, I want to give each person of my team what they need, so that nobody can change by mistake what is not their work.
+
+**Acceptance criteria**
+
+- Given the roles, then an owner does everything, a manager everything except accounts, settings and suppliers, and support handles orders and customers only.
+- Given the accounts that exist before this version, then they are all owners.
+- Given an invitation, then the person receives an email, chooses a password and gets the role that was chosen for them.
+- Given a role that changes or an account that is removed, then the next request follows it.
+- Given the last owner, then their role cannot be lowered and their account cannot be removed.
+- Given a route that no rule names, then only owners reach it.
+
+| | |
+|---|---|
+| Technical | Module `accounts`, `services/accounts/permissions.ts`, a guard on every admin route; `npm run operator` creates an owner from the server. |
+| Security | The server decides, not the menu; an invitation only works for its email; a second factor stays required. |
+| Priority | Must |
+| Depends on | US-50 |
+
+### US-52 – Protection against repeated attempts
+
+As an operator, I want the attempts to guess a password to become slow, so that they do not succeed and never keep me out.
+
+**Acceptance criteria**
+
+- Given 5 failures from an address, then each next attempt waits, from 5 seconds up to 15 minutes, and the page says how long.
+- Given failures on one email from many addresses, then the answers are slower, by 10 seconds at most, and the right password still works.
+- Given an hour without a failure, or a success, then the count starts again.
+- Given many sign-in links asked for one email, then the next ones wait.
+- Given an email that has no account, then the answers and the delays are the same.
+
+| | |
+|---|---|
+| Technical | `SignInGuard`, table `sign_in_throttle`; it covers the password, the second factor, the links of customers and affiliates, and the search of an order. |
+| Security | The table holds keyed hashes; an IPv6 network counts as one address; no account is ever locked. |
+| Priority | Must |
+| Depends on | US-03 |
+
+### US-53 – Invoices and credit notes
+
+As an operator, I want numbered invoices, so that my accounts follow the law without another tool.
+
+**Acceptance criteria**
+
+- Given an order, then its invoice is a PDF attached to the confirmation, and on the page of the order.
+- Given a refund or a cancellation, then a credit note is issued and sent with its email.
+- Given two orders at the same time, then the numbers follow each other without a gap or a double, per calendar year, in one series for invoices and one for credit notes.
+- Given an invoice that was issued, then nothing can change it; an operator corrects it with a credit note, up to what is left of it.
+- Given a period, then the VAT is added up per country, rate and currency, and exported as CSV.
+
+| | |
+|---|---|
+| Technical | Module `invoices`; `Invoices` and `invoice-pdf.ts` with PDFKit; job `issue-invoices` for what a crash left; settings `invoices.timeZone` and `invoices.notes`. |
+| Security | A trigger refuses updates; the customer reads a document only through their signed link; the CSV is safe to open in a spreadsheet. |
+| Priority | Must |
+| Depends on | US-49 |
+
+### US-54 – Disputes
+
+As an operator, I want to know at once that a payment is contested, so that I answer in time and do not pay a commission for nothing.
+
+**Acceptance criteria**
+
+- Given a dispute at Stripe or PayPal, then the operators are alerted with the amount and the last day to answer, and again during the last 3 days.
+- Given an open dispute, then the commission of the order is held; it is released when the store wins and cancelled when it loses.
+- Given the same message twice, or an old one after a new one, then nothing changes.
+- Given a result that never came, then an operator records it.
+
+| | |
+|---|---|
+| Technical | Module `disputes`, port `DisputeProvider` with one adapter for Stripe and one for PayPal; job `remind-disputes`; `commission_entry.is_held`. |
+| Security | Signatures are verified, then the message goes through the inbox; no evidence of the customer is stored. |
+| Priority | Must |
+| Depends on | US-12, US-50 |
+
+### US-55 – Addresses and search engines
+
+As an operator, I want to keep my place in search engines when I change an address, and to choose what they show.
+
+**Acceptance criteria**
+
+- Given the address of a product, a category or a page that changes, then the old one leads to the new one with a 301, in one step whatever the number of changes.
+- Given an address used again by something else, then it opens that one.
+- Given a title and a description for search engines, then they replace those of the page there, and only there.
+- Given a page in some languages, then the sitemap and the page name these ones only.
+
+| | |
+|---|---|
+| Technical | Modules `redirects` and `seo`; the proxy of the storefront reads the list every 30 seconds; subscribers and a nightly job record the addresses. |
+| Security | The list names no draft; a redirect stays in the store. |
+| Priority | Should |
+| Depends on | US-08 |
+
+### US-56 – Media library
+
+As an operator, I want one place for the pictures of my pages, so that I can use them again and describe them once.
+
+**Acceptance criteria**
+
+- Given a JPEG, PNG or WebP file, then it is encoded again without its metadata and added with its size.
+- Given a picture, then it has a description in each language, which pages use by default.
+- Given a picture that a page uses, then the library says which one, and refuses to delete it.
+
+| | |
+|---|---|
+| Technical | Module `media`; `MediaLibrary` on Medusa's file storage; `lib/photo.ts`, shared with the reviews. |
+| Security | The type comes from the content, not from the name; the size and the number of pixels are limited. |
+| Priority | Should |
+| Depends on | US-51 |
+
+### US-57 – Themes
+
+As a store developer, I want the design apart from the logic, so that I can change it and still receive the updates.
+
+**Acceptance criteria**
+
+- Given a theme, then the compiler says what is missing.
+- Given another theme, then one import and one stylesheet change it, and the page files stay the same.
+- Given a product or a category, then the theme chooses its layout.
+- Given the checkout, then it has the logo, the colours and the fonts of the theme, and nothing else of it.
+- Given a minor version of Moduler, then a theme keeps working.
+
+| | |
+|---|---|
+| Technical | `@modulerjs/theme`; the contract is `Theme`, `defineTheme` and `THEME_TOKENS` in `@modulerjs/storefront-kit/theme`; one test suite for every theme. |
+| Security | A theme receives no secret; `config` stays on the server. |
+| Priority | Should |
+| Depends on | US-08, US-11 |
+
+### US-58 – Page editor
+
+As an operator, I want to write the pages and the blog of my store in its admin, so that I do not wait for a deployment.
+
+**Acceptance criteria**
+
+- Given a new article that is published, then it shows on the blog page, on the home page and among the suggestions, at once.
+- Given a legal page, then it shows in the footer; when it is chosen as the terms of sale, the checkout links to it.
+- Given a store whose editor is empty, then the files of the store show.
+- Given a main picture, then it is also the picture shown when the page is shared or suggested.
+- Given two people who edit the same page, then the second one is told, and nothing is lost.
+- Given a draft, then no visitor and no list names it.
+
+| | |
+|---|---|
+| Technical | Module `pages`; `PageLibrary` in the storefront kit joins the pages of the editor and the files; `config/src/pages.ts` has the roles and the rules of an address. |
+| Security | Plain Markdown only: no HTML, no code, no picture from outside, safe links only. |
+| Priority | Should |
+| Depends on | US-55, US-56, US-57 |

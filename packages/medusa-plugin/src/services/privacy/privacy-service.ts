@@ -5,6 +5,8 @@ import { hashEmail } from "../../lib/crypto";
 import { SUBJECT_KEY } from "../../lib/subject";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type EventsModuleService from "../../modules/events/service";
+import type InvoicesModuleService from "../../modules/invoices/service";
+import type LogsModuleService from "../../modules/logs/service";
 import type CustomerOrdersModuleService from "../../modules/orders/service";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import type SubscriptionsModuleService from "../../modules/subscriptions/service";
@@ -31,9 +33,13 @@ interface Dependencies {
   alerts: Pick<OperatorAlerts, "raise">;
   config: Pick<StoreConfig, "identity" | "links">;
   signingSecret: string;
+  invoiceStore: Pick<InvoicesModuleService, "listInvoices">;
+  logs: Pick<LogsModuleService, "listAuthLogs" | "deleteAuthLogs">;
 }
 
 const PAGE = 500;
+/** The sign-ins of the operators belong to the security of the store, and end with their period. */
+const VISITORS = { actor_type: ["customer" as const, "affiliate" as const] };
 
 /** Lets people export or erase their data. */
 export class PrivacyService {
@@ -134,6 +140,10 @@ export class PrivacyService {
         { order_id: person.orderIds },
         { relations: ["lines"] },
       ),
+      invoices: await this.deps.invoiceStore.listInvoices(
+        { order_id: person.orderIds },
+        { relations: ["vat_lines"] },
+      ),
       subscriptions: await subscriptionStore.listSubscriptions(
         { customer_id: person.customerIds },
         { relations: ["renewals"] },
@@ -148,6 +158,10 @@ export class PrivacyService {
       affiliate: await affiliates.listAffiliates(
         { contact_email: email },
         { relations: ["commissions", "payouts"] },
+      ),
+      sign_ins: await this.deps.logs.listAuthLogs(
+        { ...VISITORS, email: email.trim().toLowerCase() },
+        { take: null as never },
       ),
     };
   }
@@ -192,6 +206,10 @@ export class PrivacyService {
       }
     }
     await this.deps.emails.forget(email);
+    await this.deps.logs.deleteAuthLogs({
+      ...VISITORS,
+      email: email.trim().toLowerCase(),
+    } as never);
 
     const carts = container.resolve(Modules.CART);
     const open = await carts.listCarts({ ...person.purchases, completed_at: null } as never, {

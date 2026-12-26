@@ -83,8 +83,13 @@ export const ADDRESS = {
  * Create an admin user and sign them in.
  *
  * @param withSecondFactor Whether the session went through a second factor.
+ * @param role What they may do; null for a user nobody gave a role to.
  */
-export async function adminHeaders(container: MedusaContainer, withSecondFactor = true) {
+export async function adminHeaders(
+  container: MedusaContainer,
+  withSecondFactor = true,
+  role: "OWNER" | "MANAGER" | "SUPPORT" | null = "OWNER",
+) {
   const { Modules } = await import("@medusajs/framework/utils");
   const { default: jwt } = await import("jsonwebtoken");
   const email = `operator-${Math.random().toString(36).slice(2)}@example.com`;
@@ -105,8 +110,13 @@ export async function adminHeaders(container: MedusaContainer, withSecondFactor 
     TEST_ENV.JWT_SECRET,
     { expiresIn: "1h" },
   );
+  if (role) {
+    const { accountStore } = await getRuntime(container);
+    await accountStore.createOperatorAccounts({ email, user_id: user.id, role });
+  }
   return {
     userId: user.id,
+    email,
     config: { headers: { authorization: `Bearer ${token}` }, validateStatus: () => true },
   };
 }

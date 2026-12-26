@@ -103,14 +103,28 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
     class Backend <<HTTP client, publishable key, last answers>> {
       +call(path, request)
     }
-    class PageList {
-      +list(locale) / find(locale, slug) / check()
+    class PageLibrary <<pages of the admin, then the files>> {
+      +list(locale) / find(locale, path)
+      +withRole(locale, role) / policyVersion(locale)
     }
+    class PageList <<MDX files>> {
+      +list(locale) / check()
+    }
+    class Redirects <<used by the proxy>> {
+      +find(pathname): Address [0..1]
+    }
+    interface Theme <<contract, @modulerjs/theme>> {
+      +Logo, Layout, Home, Blog, Content, Landing, AfterPurchase
+      +productLayout(product) / categoryLayout(category)
+    }
+    class Views <<homeView, productView, contentView, ...>>
   }
   package "Admin extensions  (operators)" as AD #F5FAFF {
+    class OperatorPages <<accounts, sign-ins, activity log>>
+    class ContentPages <<pages and editor, media library>>
     class SupplierPages <<queue, claims, rates, catalog, suppliers>>
-    class BusinessPages <<affiliates, coupons, subscriptions, reviews, economics, webhooks, settings>>
-    class Widgets <<order: supplier, withdrawals; product: safety, claims, subscription>>
+    class BusinessPages <<affiliates, coupons, subscriptions, reviews, economics, invoices, disputes, webhooks, settings>>
+    class Widgets <<order: supplier, withdrawals; dispute; product and category: safety, claims, subscription, search engines>>
   }
   class MedusaApi <<Medusa routes>>
   class StoreRoutes <<API routes, /store/moduler>>
@@ -119,6 +133,48 @@ package "Presentation   TB1: untrusted input" as P #E3F2FD {
 }
 
 package "Application  (@modulerjs/medusa-plugin: services, called by routes, jobs, subscribers and workflow hooks)" as A #E8F5E9 {
+  package "Accounts and logs" as AA #F4FBF4 {
+    class Accounts {
+      +roleOf(userId): Role [0..1]
+      +invite(input, operatorId) / resend(id)
+      +change(id, changes, operatorId) / remove(id, operatorId)
+    }
+    class SignInGuard {
+      +enter(attempt): Verdict
+      +release(attempt) / mayEmail(email)
+    }
+    class ActivityLog {
+      +recordChange(entry) / recordSignIn(entry)
+      +findChanges(search) / findSignIns(search)
+      +purge(before)
+    }
+  }
+  package "Invoices and disputes" as AI #F4FBF4 {
+    class Invoices {
+      +settle(orderId) / catchUp() <<job>>
+      +correct(input)
+      +ofOrder(orderId) / file(invoice): PDF
+    }
+    class Disputes {
+      +receive(provider, webhook)
+      +close(id, status, operatorId)
+      +remind() <<job>>
+    }
+  }
+  package "Pages and search engines" as AG #F4FBF4 {
+    class Pages {
+      +save(draft, operatorId, known) / remove(id)
+      +published() / content(id, locale)
+    }
+    class MediaLibrary {
+      +add(input) / remove(id)
+      +usesOf(ids) / pictures(ids)
+    }
+    class AddressBook {
+      +record(kind, ids) <<job>>
+      +redirects(): Redirect [*]
+    }
+  }
   package "Orders" as AO #F4FBF4 {
     class OrderLifecycle {
       +onCreated(orderId, cartId)
@@ -319,6 +375,31 @@ package "Domain" as D #FFF8E1 {
       DELIVERED
       CANCELLED
     }
+    class AccountsModuleService {
+      +makeOwners(users) / claim(userId, email)
+      +change(id, changes) / remove(id)
+      +countAttempt(key) / uncountAttempt(key)
+    }
+    class LogsModuleService <<append-only>>
+    class InvoicesModuleService <<append-only>> {
+      +issueInvoice(input) / issueCreditNote(input)
+      +vatTotals(period)
+    }
+    class DisputesModuleService {
+      +report(update) / close(id, status)
+    }
+    class PagesModuleService {
+      +savePage(input)
+    }
+    class MediaModuleService {
+      +describe(id, alt)
+    }
+    class SeoModuleService {
+      +replace(kind, id, texts) / read(kind, locale)
+    }
+    class RedirectsModuleService {
+      +record(kind, addresses) / listRedirects()
+    }
     class CustomerOrdersModuleService {
       +submitWithdrawal(input, ordered)
     }
@@ -405,6 +486,10 @@ package "Domain" as D #FFF8E1 {
     interface TransactionalMailer <<Strategy, @modulerjs/config>> {
       +send(message) / setup() [optional]
     }
+    interface DisputeProvider <<Strategy>> {
+      +isAbout(body) / read(rawBody, headers)
+      +portalUrl(ref)
+    }
     interface AffiliatePayoutGateway <<Strategy>> {
       +onboard(affiliate, returnUrl)
       +send(payout): Ref / getStatus(ref)
@@ -447,6 +532,8 @@ package "Infrastructure  (adapters; secrets from env)" as I #ECEFF1 {
     class PayPalProviderService <<Medusa payment provider, @modulerjs/integration-payment-paypal>>
     class OtherPaymentProvider <<one package per provider, per store>>
     class PayPalPayoutsGateway <<Adapter>>
+    class StripeDisputes <<Adapter>>
+    class PayPalDisputes <<Adapter>>
     class StripeConnectGateway <<Adapter>>
     class PayPalClient <<HTTP client>>
   }
@@ -472,7 +559,13 @@ StoreViews ..> OrderPages
 StoreViews ..> AccountPages
 StoreViews ..> Checkout
 StoreViews ..> Catalog
-StoreViews ..> PageList
+StoreViews ..> Views : load the data
+StoreViews ..> Theme : draw it
+Theme ..> Components
+Views --> Catalog
+Views --> PageLibrary
+PageLibrary --> PageList
+PageLibrary --> Backend
 MdxPages <.. PageList
 CatalogFile <.. CatalogImport
 StoreConfig <.. StoreSetup
@@ -523,6 +616,11 @@ AdminRoutes --> AS
 AdminRoutes --> AF
 AdminRoutes --> Subscriptions
 AdminRoutes --> UnitEconomics
+AdminRoutes --> AA
+AdminRoutes --> AI
+AdminRoutes --> AG
+StoreRoutes --> AG
+HookRoutes --> Disputes
 AdminRoutes --> WebhookEndpoints
 
 ' Application, internal
@@ -561,7 +659,25 @@ DataRetention --> OrderRetention
 DataRetention --> Emails
 AffiliatePayouts --> Emails
 
+OrderEmailSink --> Invoices
+DataRetention --> ActivityLog
+SignIn --> SignInGuard
+Pages --> MediaLibrary
+Accounts --> Emails
+Disputes --> OrderChanges
+
 ' Application -> domain
+Accounts --> AccountsModuleService
+SignInGuard --> AccountsModuleService
+ActivityLog --> LogsModuleService
+Invoices --> InvoicesModuleService
+Disputes --> DisputesModuleService
+Disputes --> DisputeProvider
+Disputes --> AffiliatesModuleService
+Pages --> PagesModuleService
+Pages --> RedirectsModuleService
+MediaLibrary --> MediaModuleService
+AddressBook --> RedirectsModuleService
 OrderRouting --> SupplyModuleService
 OrderRouting --> SupplierGateway
 OrderStatusSync --> SupplyModuleService
@@ -622,6 +738,8 @@ Integrations ..> SmtpMailer : builds
 Integrations ..> DittofeedMailer : builds
 Integrations ..> DittofeedMarketing : builds
 Emails ........> MailerNotificationProvider : through Medusa
+DisputeProvider <|........ StripeDisputes
+DisputeProvider <|........ PayPalDisputes
 AffiliatePayoutGateway <|........ PayPalPayoutsGateway
 AffiliatePayoutGateway <|........ StripeConnectGateway
 PayPalPayoutsGateway ..> PayPalClient

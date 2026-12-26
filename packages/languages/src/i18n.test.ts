@@ -1,6 +1,7 @@
 import { EMAIL_MODELS, SETTINGS } from "@modulerjs/config";
 import { describe, expect, it } from "vitest";
 import { ADMIN_TEXTS, adminTextsFor } from "./admin.js";
+import { DOCUMENTS, documentTextsFor } from "./documents.js";
 import { copiesFor, type EmailCopies, type EmailCopy, EMAILS, PLACEHOLDER } from "./emails.js";
 import { directionOf, languageOf, type Text, translator } from "./index.js";
 import { createMessages, INTERFACES } from "./interface.js";
@@ -30,6 +31,7 @@ describe.each(Object.keys(INTERFACES))("the language %s", (language) => {
   it.each([
     ["interface", INTERFACES],
     ["admin", ADMIN_TEXTS],
+    ["documents", DOCUMENTS],
   ] as const)("has every text of the %s, with the same values as English", (_part, languages) => {
     const english: Readonly<Record<string, Text>> = languages.en!;
     const texts: Readonly<Record<string, Text>> = languages[language]!;
@@ -70,6 +72,13 @@ describe.each(Object.keys(INTERFACES))("the language %s", (language) => {
       expect(placeholdersOf(line), where).toEqual(placeholdersOf(english[index]![1]));
       expect(Boolean(line), where).toBe(Boolean(english[index]![1]));
     });
+  });
+});
+
+describe("the texts of the invoices", () => {
+  it("follow the language of a locale, and are in English for the others", () => {
+    expect(documentTextsFor("fr-BE")).toEqual(DOCUMENTS.fr);
+    expect(documentTextsFor("ja")).toEqual(DOCUMENTS.en);
   });
 });
 

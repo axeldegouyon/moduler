@@ -197,6 +197,9 @@ export const es: Messages = {
   "status.planned": "Previsto para el {date}",
   "status.track": "Seguir con {carrier}: {number}",
   "status.items": "Productos",
+  "status.documents": "Facturas",
+  "status.INVOICE": "Descargar la factura {number} del {date}",
+  "status.CREDIT_NOTE": "Descargar la factura rectificativa {number} del {date}",
 
   "withdrawal.link": "Desistir del contrato aquí",
   "withdrawal.title": "Desistir de tu pedido",

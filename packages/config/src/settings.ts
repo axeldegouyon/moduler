@@ -121,6 +121,25 @@ const economicsSchema = z
   })
   .prefault({});
 
+/** @param zone A name such as `Europe/Paris`. @returns Whether it is a time zone. */
+function isTimeZone(zone: string): boolean {
+  try {
+    return Boolean(new Intl.DateTimeFormat("en", { timeZone: zone }));
+  } catch {
+    return false;
+  }
+}
+
+/** What the invoices of the store say, besides its identity. */
+const invoicesSchema = z
+  .strictObject({
+    /** Decides the date of an invoice, and so the year of its number. */
+    timeZone: text.refine(isTimeZone, "is not a time zone").default("Europe/Paris"),
+    /** What the law asks for at the bottom of the document, such as a VAT exemption. */
+    notes: text.max(500).optional(),
+  })
+  .prefault({});
+
 /** How long personal data is kept. */
 const retentionSchema = z
   .strictObject({
@@ -137,6 +156,10 @@ const retentionSchema = z
     privacyRequestDays: days.default(1095),
     /** Proofs of consent. */
     consentDays: days.default(1825),
+    /** What operators changed in the admin. */
+    auditLogDays: days.default(365),
+    /** Sign-ins and failed attempts. */
+    authLogDays: days.default(183),
     orders: z
       .strictObject({
         /** Deletes the orders whose period has ended, every night. It cannot be undone. */
@@ -163,6 +186,7 @@ const settingsSchema = z.strictObject({
   flags: flagsSchema,
   shipping: shippingSchema,
   returns: returnsSchema,
+  invoices: invoicesSchema,
   payments: z
     .strictObject({
       /** Cart value above which the buy-now-pay-later method is offered. */

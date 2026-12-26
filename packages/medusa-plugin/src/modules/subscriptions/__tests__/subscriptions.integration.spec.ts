@@ -119,6 +119,29 @@ moduleIntegrationTestRunner<SubscriptionsModuleService>({
       expect(await service.claimDueRenewals(due, now)).toHaveLength(0);
     });
 
+    it("skips a renewal that waits for another attempt, but not one being charged", async () => {
+      const { id } = await subscribe();
+      const renewalId = await announce();
+      const attemptIn = (minutes: number) =>
+        service.updateSubscriptionRenewals({
+          id: renewalId,
+          next_attempt_at: new Date(Date.now() + minutes * 60_000),
+        });
+      await attemptIn(10);
+      await expect(service.skipNextRenewal(id)).rejects.toThrow("being charged");
+      await attemptIn(4 * 24 * 60);
+      expect(await service.skipNextRenewal(id)).toBe("2026-02-09");
+    });
+
+    it("keeps a cancellation made while the last attempt failed", async () => {
+      const { id } = await subscribe();
+      const renewalId = await announce();
+      await service.cancelSubscription(id);
+      const once = { ...retry, attempts: 1 };
+      await service.markRenewalFailed(renewalId, "card_declined", once, now);
+      expect((await service.retrieveSubscription(id)).status).toBe("CANCELLED");
+    });
+
     it("postpones without charging, and needs a new notice", async () => {
       await subscribe();
       const renewalId = await announce();

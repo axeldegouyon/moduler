@@ -195,6 +195,9 @@ export const en = {
   "status.planned": "Expected on {date}",
   "status.track": "Track with {carrier}: {number}",
   "status.items": "Products",
+  "status.documents": "Invoices",
+  "status.INVOICE": "Download invoice {number} of {date}",
+  "status.CREDIT_NOTE": "Download credit note {number} of {date}",
 
   "withdrawal.link": "Withdraw from contract here",
   "withdrawal.title": "Withdraw from your order",

@@ -13,8 +13,10 @@ import type { StoreConfig } from "@modulerjs/config";
 import { hashToken } from "../../lib/crypto";
 import type AffiliatesModuleService from "../../modules/affiliates/service";
 import type EventsModuleService from "../../modules/events/service";
+import type { ActivityLog } from "../logs/activity-log";
 import type { Emails } from "../notifications/emails";
 import type { SignedLinks } from "../orders/order-links";
+import type { SignInGuard } from "./sign-in-guard";
 
 /** Provider name kept on the identities created here; Medusa cannot sign them in with a password. */
 const PROVIDER = "email-link";
@@ -28,6 +30,8 @@ interface Dependencies {
   emails: Pick<Emails, "send">;
   links: SignedLinks;
   config: Pick<StoreConfig, "identity" | "links" | "security">;
+  guard: Pick<SignInGuard, "mayEmail">;
+  logs: Pick<ActivityLog, "recordSignIn">;
 }
 
 /** Signs customers and affiliates in with a link sent by email, so there is no password to steal. */
@@ -36,7 +40,8 @@ export class SignIn {
   constructor(private readonly deps: Dependencies) {}
 
   /**
-   * Send a sign-in link. The caller answers the same thing whether the email is known or not.
+   * Send a sign-in link. The caller answers the same thing whether the email is known or not, and
+   * also when too many links were asked for.
    *
    * @param actor Who signs in.
    * @param email The email.
@@ -45,7 +50,8 @@ export class SignIn {
   async request(actor: LinkActor, email: string, locale: string): Promise<void> {
     const address = email.trim().toLowerCase();
     if (actor === "affiliate" && !(await this.findAffiliate(address))) return;
-    const { links, emails, config } = this.deps;
+    const { links, emails, config, guard } = this.deps;
+    if (!(await guard.mayEmail(address))) return;
     const { signInMinutes } = config.links;
     const url = links.link(
       locale,
@@ -68,10 +74,15 @@ export class SignIn {
    *
    * @param actor Who signs in.
    * @param token The token of the link.
+   * @param origin Where the link is opened, for the log.
    * @returns The session's token.
    * @throws {MedusaError} If the link is invalid, expired or already used.
    */
-  async confirm(actor: LinkActor, token: string): Promise<string> {
+  async confirm(
+    actor: LinkActor,
+    token: string,
+    origin: { ip?: string; device?: string } = {},
+  ): Promise<string> {
     const email = this.deps.links.verify(`${actor}-sign-in`, token);
     let session: string | null = null;
     if (email) {
@@ -83,6 +94,13 @@ export class SignIn {
         if (id) session = this.issue(actor, id, await this.identityOf(actor, email, id));
       });
     }
+    await this.deps.logs.recordSignIn({
+      actor_type: actor,
+      method: "EMAIL_LINK",
+      outcome: session ? "SUCCEEDED" : "FAILED",
+      email: email ?? undefined,
+      ...origin,
+    });
     if (!session) {
       throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "This link is not valid any more");
     }

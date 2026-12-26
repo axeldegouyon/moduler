@@ -16,6 +16,8 @@ export const CommissionEntry = model
     currency_code: model.text(),
     status: model.enum(["PENDING", "APPROVED", "VOIDED", "PAID"]).default("PENDING"),
     approve_after: model.dateTime().nullable(),
+    /** Its order is disputed: it is neither approved nor paid before the result. */
+    is_held: model.boolean().default(false),
   })
   .indexes([
     { on: ["order_id"], unique: true, where: "refund_id IS NULL" },

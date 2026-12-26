@@ -13,7 +13,8 @@
     "node": ">=22.23.4"
   },
   "files": [
-    "dist"
+    "dist",
+    "styles"
   ],
   "exports": {
     ".": {
@@ -32,6 +33,11 @@
       "types": "./dist/next-config.d.ts",
       "default": "./dist/next-config.js"
     },
+    "./theme": {
+      "types": "./dist/theme.d.ts",
+      "default": "./dist/theme.js"
+    },
+    "./styles.css": "./styles/index.css",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -75,6 +81,7 @@
       "src/index.ts",
       "src/server.ts",
       "src/proxy.ts",
+      "src/theme.ts",
       "src/next-config.ts"
     ]
   }

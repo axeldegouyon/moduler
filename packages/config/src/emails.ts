@@ -21,6 +21,7 @@ export const EMAIL_TEMPLATES = [
   "contact_message",
   "operator_alert",
   "operator_password_reset",
+  "operator_invite",
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -78,6 +79,7 @@ const TRANSACTIONAL: Readonly<Record<EmailTemplate, Omit<EmailModel, "event">>> 
   contact_message: { replyTo: "reply_to" },
   operator_alert: {},
   operator_password_reset: { link: "reset_url" },
+  operator_invite: { link: "invite_url" },
 };
 
 const CAMPAIGNS: Readonly<Record<CampaignName, EmailModel>> = {

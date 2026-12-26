@@ -65,6 +65,26 @@ medusaIntegrationTestRunner({
       }
     });
 
+    it("counts today a refund on an order of last month", async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const order = await shopper.buy([{ sku: "SET", quantity: 1 }]);
+      await runtime.lifecycle.captureAndRoute(order.id);
+      const [payment] = (await runtime.orders.read(order.id))!.payments;
+      const refund = { amount: 5 };
+      await api.post(`/admin/payments/${payment!.id}/refund`, refund, config);
+      const past = new Date(Date.now() - 40 * 86_400_000);
+      await getContainer()
+        .resolve("__pg_connection__")
+        .raw('update "order" set created_at = ?, updated_at = ? where id = ?', [
+          past,
+          past,
+          order.id,
+        ]);
+      const { data } = await get(`pnl?from=${today}&to=${today}`);
+      expect(data.days[0]).toMatchObject({ orders: 0, revenue: 0 });
+      expect(data.days[0].refunds).toBeGreaterThan(0);
+    });
+
     it("chooses the subscription intervals of a product, and keeps the rest of it", async () => {
       const fields = "fields=id,metadata";
       const read = async () =>
@@ -280,7 +300,13 @@ medusaIntegrationTestRunner({
       const body = JSON.stringify({
         id: "evt_1",
         type: "account.updated",
-        data: { object: { id: "acct_1", payouts_enabled: true } },
+        data: {
+          object: {
+            id: "acct_1",
+            payouts_enabled: true,
+            capabilities: { transfers: "active" },
+          },
+        },
       });
       const send = (secret: string) => {
         const time = Math.floor(Date.now() / 1000);

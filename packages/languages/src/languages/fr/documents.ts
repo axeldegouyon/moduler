@@ -1,0 +1,32 @@
+import type { DocumentTexts } from "../../documents.js";
+
+/** The words of the invoices and credit notes. */
+export const fr: DocumentTexts = {
+  invoice: "Facture",
+  creditNote: "Avoir",
+  number: "Numéro",
+  date: "Date",
+  order: "Commande",
+  orderDate: "Date de la commande",
+  corrects: "Corrige la facture {number} du {date}",
+  seller: "Vendeur",
+  buyer: "Facturé à",
+  deliveredTo: "Livré à",
+  registrationNumber: "Numéro d’immatriculation",
+  vatNumber: "Numéro de TVA",
+  description: "Désignation",
+  quantity: "Qté",
+  unitNet: "Prix unitaire HT",
+  rate: "TVA",
+  net: "HT",
+  gross: "TTC",
+  shipping: "Livraison",
+  discount: "Remise comprise : {amount}",
+  vatAt: "TVA {rate}",
+  totalNet: "Total HT",
+  totalGross: "Total TTC",
+  refund: "Remboursement sur la commande {number}",
+  cancellation: "Annulation de la commande {number}",
+  correction: "Correction sur la commande {number}",
+  page: "Page {page} sur {pages}",
+};

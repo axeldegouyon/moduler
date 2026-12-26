@@ -111,6 +111,59 @@ moduleIntegrationTestRunner<AffiliatesModuleService>({
       });
     });
 
+    describe("refunds around a payout", () => {
+      /** What onRefunded does: every refund of the order, each time, with what remains of all. */
+      const refund = async (amounts: Record<string, number>) => {
+        const total = Object.values(amounts).reduce((sum, amount) => sum + amount, 0);
+        for (const [refundId, refundedBase] of Object.entries(amounts)) {
+          await service.reverseCommission({
+            orderId: "o1",
+            refundId,
+            refundedBase,
+            remainingBase: 1000 - total,
+          });
+        }
+      };
+      const owed = async () =>
+        (await entriesOf("o1")).reduce((sum, entry) => sum + Number(entry.amount), 0);
+      const prepare = async () => {
+        await approve("o1");
+        const { payoutIds } = await service.preparePayoutRun(run);
+        await service.approvePayouts(payoutIds, "user_1");
+        return payoutIds[0];
+      };
+
+      it("does not deduct again what was taken off before the payout", async () => {
+        await credit("o1");
+        await refund({ r1: 200 });
+        await service.settlePayout(await prepare(), { paid: true });
+        await refund({ r1: 200 });
+        expect(await owed()).toBe(80);
+        await refund({ r1: 200, r2: 300 });
+        await refund({ r1: 200, r2: 300 });
+        expect(await owed()).toBe(50);
+      });
+
+      it("deducts a dispute that was lost after a refund", async () => {
+        await credit("o1");
+        await service.settlePayout(await prepare(), { paid: true });
+        await refund({ r1: 200 });
+        await refund({ lost: 300, r1: 200 });
+        expect(await owed()).toBe(50);
+      });
+
+      it("counts once the refunds made while a payout failed", async () => {
+        await credit("o1");
+        const payoutId = await prepare();
+        await refund({ r1: 200 });
+        await service.settlePayout(payoutId, { paid: false, reason: "RETURNED" });
+        await refund({ r1: 200, r2: 300 });
+        expect(await owed()).toBe(50);
+        await refund({ r1: 200, r2: 800 });
+        expect(await owed()).toBe(0);
+      });
+    });
+
     describe("payouts", () => {
       it("rolls small totals over and never groups an entry twice", async () => {
         await credit("o1", 300);

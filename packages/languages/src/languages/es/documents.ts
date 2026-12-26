@@ -1,0 +1,32 @@
+import type { DocumentTexts } from "../../documents.js";
+
+/** The words of the invoices and credit notes. */
+export const es: DocumentTexts = {
+  invoice: "Factura",
+  creditNote: "Factura rectificativa",
+  number: "Número",
+  date: "Fecha",
+  order: "Pedido",
+  orderDate: "Fecha del pedido",
+  corrects: "Rectifica la factura {number} del {date}",
+  seller: "Vendedor",
+  buyer: "Facturado a",
+  deliveredTo: "Entregado a",
+  registrationNumber: "Número de registro",
+  vatNumber: "NIF-IVA",
+  description: "Descripción",
+  quantity: "Cant.",
+  unitNet: "Precio unitario sin IVA",
+  rate: "IVA",
+  net: "Sin IVA",
+  gross: "Con IVA",
+  shipping: "Envío",
+  discount: "Descuento incluido: {amount}",
+  vatAt: "IVA {rate}",
+  totalNet: "Total sin IVA",
+  totalGross: "Total con IVA",
+  refund: "Reembolso del pedido {number}",
+  cancellation: "Cancelación del pedido {number}",
+  correction: "Corrección del pedido {number}",
+  page: "Página {page} de {pages}",
+};

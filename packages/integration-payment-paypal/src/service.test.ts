@@ -15,6 +15,11 @@ class FakePayPal {
   calls: Call[] = [];
   status = "CREATED";
   signature = "SUCCESS";
+  authorization = "CREATED";
+  refund = "COMPLETED";
+  /** The tokens PayPal has ended. */
+  ended: string[] = [];
+  #tokens = 0;
   failure: { status: number; issue: string } | null = null;
 
   http: typeof fetch = async (url, init) => {
@@ -26,7 +31,14 @@ class FakePayPal {
       body: String(init!.body ?? ""),
     });
     if (pathname === "/v1/oauth2/token") {
-      return Response.json({ access_token: "token", expires_in: 3600 });
+      if (this.ended.includes("all")) {
+        return Response.json({ error: "invalid_client", error_description: "x" }, { status: 401 });
+      }
+      this.#tokens += 1;
+      return Response.json({ access_token: `token-${this.#tokens}`, expires_in: 3600 });
+    }
+    if (this.ended.includes(this.calls.at(-1)!.headers.authorization!)) {
+      return Response.json({ error: "invalid_token" }, { status: 401 });
     }
     if (this.failure) {
       const { status, issue } = this.failure;
@@ -39,10 +51,13 @@ class FakePayPal {
       return Response.json({
         id: "PP1",
         status: "COMPLETED",
-        purchase_units: [{ payments: { authorizations: [{ id: "A1", status: "CREATED" }] } }],
+        purchase_units: [
+          { payments: { authorizations: [{ id: "A1", status: this.authorization }] } },
+        ],
       });
     }
     if (pathname.endsWith("/capture")) return Response.json({ id: "C1", status: "COMPLETED" });
+    if (pathname.endsWith("/refund")) return Response.json({ id: "R1", status: this.refund });
     if (pathname === "/v2/payments/captures/C1") {
       return Response.json({ amount: { currency_code: "EUR" } });
     }
@@ -107,6 +122,35 @@ describe("PayPalProviderService", () => {
     expect(JSON.parse(paypal.last("/refund").body).amount.value).toBe("10.00");
   });
 
+  it.each([
+    ["DENIED", PaymentSessionStatus.ERROR],
+    ["VOIDED", PaymentSessionStatus.CANCELED],
+  ])("refuses an authorization that is %s", async (authorization, status) => {
+    paypal.status = "APPROVED";
+    paypal.authorization = authorization;
+    expect((await provider.authorizePayment({ data: { id: "PP1" } })).status).toBe(status);
+  });
+
+  it("does not take a refund that failed for one that was made", async () => {
+    paypal.refund = "FAILED";
+    const refund = provider.refundPayment({ data: { capture_id: "C1" }, amount: 10 });
+    await expect(refund).rejects.toThrow("did not make the refund");
+  });
+
+  it("asks for a new token when PayPal ends one early, once", async () => {
+    await initiate();
+    paypal.ended = ["Bearer token-1"];
+    await expect(initiate()).resolves.toMatchObject({ id: "PP1" });
+    expect(paypal.last("/orders").headers.authorization).toBe("Bearer token-2");
+    paypal.ended = ["Bearer token-2", "Bearer token-3"];
+    await expect(initiate()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("names the reason when PayPal refuses the credentials", async () => {
+    paypal.ended = ["all"];
+    await expect(initiate()).rejects.toMatchObject({ issue: "invalid_client" });
+  });
+
   it("captures once, whatever the number of calls", async () => {
     const data = { id: "PP1", authorization_id: "A1" };
     const first = await provider.capturePayment({ data });
@@ -143,6 +187,7 @@ describe("PayPalProviderService", () => {
 
     it.each([
       ["CHECKOUT.ORDER.APPROVED", PaymentActions.AUTHORIZED],
+      ["PAYMENT.CAPTURE.DECLINED", PaymentActions.FAILED],
       ["PAYMENT.CAPTURE.DENIED", PaymentActions.FAILED],
     ])("maps %s", async (event_type, action) => {
       const resource = { purchase_units: [{ custom_id: "payses_1", amount: { value: "5.00" } }] };
@@ -182,7 +227,9 @@ describe("toMoney", () => {
 
 describe("PayPalError", () => {
   it("tells which errors are worth another try", () => {
-    expect([0, 429, 503, 422].map((status) => new PayPalError(status, "X").retryable)).toEqual([
+    const statuses = [0, 409, 429, 503, 422];
+    expect(statuses.map((status) => new PayPalError(status, "X").retryable)).toEqual([
+      true,
       true,
       true,
       true,

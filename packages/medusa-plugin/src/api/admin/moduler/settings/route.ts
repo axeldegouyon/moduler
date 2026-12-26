@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "zod";
 import { actorId, parseInput } from "../../../../lib/http";
 import { getRuntime } from "../../../../runtime";
+import { noteChanges } from "../../../admin-guards";
 
 /** The values are checked with the schema of the settings, which gives clearer messages. */
 const schema = z.strictObject({
@@ -20,6 +21,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse): Promise<void
 /** Change settings, all of them or none; `null` gives the default back. */
 export async function POST(req: MedusaRequest, res: MedusaResponse): Promise<void> {
   const { values } = parseInput(schema, req.body);
-  await (await getRuntime(req.scope)).settings.change(values, actorId(req));
+  const { settings } = await getRuntime(req.scope);
+  noteChanges(res, await settings.change(values, actorId(req)));
   res.sendStatus(204);
 }

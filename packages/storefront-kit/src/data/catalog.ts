@@ -4,12 +4,14 @@ import type { LiveConfig } from "./live-config.js";
 import { regionOf } from "./public-config.js";
 import type {
   Category,
+  CategoryDetails,
   CategoryLink,
   ProductPrice,
   Product,
   ProductSummary,
   ReviewPage,
   ProductSafety,
+  Seo,
   Variant,
 } from "./types.js";
 
@@ -65,6 +67,7 @@ interface ProductExtras {
   lowest_prior_prices: Record<string, number>;
   offers: Record<string, Pick<Variant, "tiers" | "components">>;
   rating: { count: number; average: number | null };
+  seo: Seo | null;
 }
 
 export interface ProductQuery {
@@ -183,6 +186,7 @@ export class Catalog {
       safety: extras.safety,
       claims: extras.claims,
       rating: extras.rating,
+      seo: extras.seo,
     };
   }
 
@@ -243,11 +247,18 @@ export class Catalog {
    *
    * @param handle Its handle.
    * @param locale The locale of the page.
-   * @returns The category, or null.
+   * @returns The category with its texts for search engines, or null.
    */
-  async getCategory(handle: string, locale: string): Promise<Category | null> {
-    const categories = await this.listCategories(locale);
-    return categories.find((category) => category.handle === handle) ?? null;
+  async getCategory(handle: string, locale: string): Promise<CategoryDetails | null> {
+    const [categories, { seo }] = await Promise.all([
+      this.listCategories(locale),
+      this.backend.call<{ seo: Record<string, Seo> }>("/store/moduler/seo/categories", {
+        query: { locale },
+        cacheTag: CATALOG_TAG,
+      }),
+    ]);
+    const category = categories.find((candidate) => candidate.handle === handle);
+    return category ? { ...category, seo: seo[category.id] ?? null } : null;
   }
 
   /**

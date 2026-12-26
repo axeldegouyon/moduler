@@ -21,6 +21,7 @@ export interface MailTransport {
     subject: string;
     html: string;
     text: string;
+    attachments?: { filename: string; contentType: string; content: Buffer }[];
   }): Promise<unknown>;
 }
 
@@ -48,6 +49,12 @@ export class SmtpMailer implements TransactionalMailer {
       from: { name: identity.name, address: from },
       to: message.to,
       replyTo: replyTo ?? identity.supportEmail,
+      ...(message.attachments?.length && {
+        attachments: message.attachments.map(({ content: file, ...attachment }) => ({
+          ...attachment,
+          content: Buffer.from(file, "base64"),
+        })),
+      }),
     });
   }
 }

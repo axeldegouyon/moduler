@@ -18,7 +18,7 @@ const TAG_BYTES = 16;
  * @param purpose What the key is for.
  * @returns The derived key.
  */
-function deriveKey(secret: string, purpose: string): Buffer {
+export function deriveKey(secret: string, purpose: string): Buffer {
   return Buffer.from(hkdfSync("sha256", secret, "moduler", purpose, 32));
 }
 

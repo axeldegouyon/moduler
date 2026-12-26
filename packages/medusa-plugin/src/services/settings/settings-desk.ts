@@ -53,12 +53,15 @@ export class SettingsDesk {
    *
    * @param changes The new values, by path; null gives the default back.
    * @param operatorId Who changes them.
+   * @returns What changed, for the log.
    * @throws {MedusaError} If a value is refused; the message names each one.
    */
-  async change(changes: SettingValues, operatorId: string): Promise<void> {
+  async change(changes: SettingValues, operatorId: string): Promise<string[]> {
     const { container, store, base, storefrontCache, logger } = this.deps;
+    let changed: string[];
     try {
       const { before, after } = await store.change(base, changes, operatorId);
+      changed = describeChanges(Object.keys(changes), settingValues(before), settingValues(after));
       if (before.identity.name !== after.identity.name) {
         await nameStore(container, after.identity.name);
       }
@@ -69,5 +72,22 @@ export class SettingsDesk {
     // The names only: a value can be the address of a person.
     logger.info(`Settings changed by ${operatorId}: ${Object.keys(changes).join(", ")}`);
     await storefrontCache.expireSettings();
+    return changed;
   }
+}
+
+/**
+ * Write what changed. The settings about the company keep their value to themselves: it can be
+ * the name or the address of a person.
+ *
+ * @param keys The settings.
+ * @param before Every value before, by path.
+ * @param after Every value after.
+ * @returns One line per setting.
+ */
+function describeChanges(keys: string[], before: SettingValues, after: SettingValues): string[] {
+  const text = (value: unknown) => JSON.stringify(value).slice(0, 80);
+  return keys.map((key) =>
+    key.startsWith("identity.") ? key : `${key}: ${text(before[key])} → ${text(after[key])}`,
+  );
 }

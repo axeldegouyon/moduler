@@ -185,6 +185,7 @@ export const product: Product = {
   },
   claims: ["Made of European oak"],
   rating: { count: 12, average: 4.6 },
+  seo: null,
 };
 
 export const reviews: ReviewPage = {

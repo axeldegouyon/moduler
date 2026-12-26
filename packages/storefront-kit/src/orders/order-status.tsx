@@ -6,7 +6,7 @@ import { storeApi, StoreApiError } from "../client/api.js";
 import { Field, Form, Status, useErrorText } from "../client/form.js";
 import { useLinkToken } from "../client/link-token.js";
 import { useStore } from "../client/store.js";
-import type { OrderStatus } from "../data/types.js";
+import type { OrderDocument, OrderStatus } from "../data/types.js";
 
 /** The fields that identify an order without an account. */
 export function OrderLookup(props: {
@@ -49,7 +49,7 @@ export function OrderStatusPage() {
       ),
     );
   }, [token, t, toText]);
-  if (order) return <OrderTimeline order={order} />;
+  if (order) return <OrderTimeline order={order} token={token} />;
   if (token === undefined || (token && !error)) return <Status>{t("common.loading")}</Status>;
   return (
     <div className="mk-status-lookup">
@@ -59,8 +59,47 @@ export function OrderStatusPage() {
   );
 }
 
+/** Buttons that download the invoice of an order and its credit notes. */
+function Documents(props: { documents: OrderDocument[]; token: string }) {
+  const { t, date } = useStore();
+  const toText = useErrorText();
+  const [error, setError] = useState<string | null>(null);
+  const download = async (number: string) => {
+    setError(null);
+    try {
+      const { document: file } = await storeApi<{
+        document: { filename: string; contentType: string; content: string };
+      }>("order-status/documents", { method: "POST", body: { token: props.token, number } });
+      const bytes = Uint8Array.from(atob(file.content), (char) => char.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: file.contentType }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      setError(toText(cause));
+    }
+  };
+  return (
+    <>
+      <h2>{t("status.documents")}</h2>
+      <ul>
+        {props.documents.map(({ number, type, issued_on }) => (
+          <li key={number}>
+            <button type="button" className="mk-link" onClick={() => download(number)}>
+              {t(`status.${type}`, { number, date: date(issued_on) })}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 /** The steps of an order, with the date each one was reached. */
-export function OrderTimeline({ order }: { order: OrderStatus }) {
+export function OrderTimeline({ order, token }: { order: OrderStatus; token?: string | null }) {
   const { t, date, href } = useStore();
   const { estimated_from: from, estimated_to: to, planned_delivery_at: planned } = order;
   const isOver = order.stage === "DELIVERED" || order.stage === "CANCELLED";
@@ -120,6 +159,9 @@ export function OrderTimeline({ order }: { order: OrderStatus }) {
           </li>
         ))}
       </ul>
+      {token && order.documents && order.documents.length > 0 && (
+        <Documents documents={order.documents} token={token} />
+      )}
       {order.withdrawal.open && (
         <Link href={`${href("/withdrawal")}#token=${order.withdrawal.token}`}>
           {t("withdrawal.link")}

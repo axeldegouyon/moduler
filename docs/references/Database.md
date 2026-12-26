@@ -81,6 +81,36 @@ The intervals a product offers are in the metadata of Medusa's product, `subscri
 | `review` | A customer's review of one order line |
 | `review_photo` | A photo attached to a review |
 
+### Accounts and logs
+
+| Entity | Content |
+|---|---|
+| `operator_account` | The role and phone of an operator, or of a person who was invited. Medusa keeps the name, the email and the password |
+| `sign_in_throttle` | The recent failures of an address or an email, which make the next attempts wait |
+| `audit_log` | A change made in the admin, or one that was refused |
+| `auth_log` | A sign-in, or an attempt that failed |
+
+### Invoices and disputes
+
+| Entity | Content |
+|---|---|
+| `invoice_series` | The last number given, per type of document and year |
+| `invoice` | An invoice or a credit note, with everything it says |
+| `invoice_vat_line` | Its amounts at one VAT rate |
+| `payment_dispute` | A payment contested at Stripe or PayPal |
+
+### Pages and search engines
+
+| Entity | Content |
+|---|---|
+| `page` | A page written in the admin, with its type, status and use |
+| `page_text` | The page in one language |
+| `page_media` | A picture that the page shows |
+| `media_file` | A picture of the library; the file is in the file storage |
+| `media_text` | What the picture shows, in one language |
+| `seo_text` | What search engines show of a product or a category, in one language |
+| `path_record` | An address that a product, a category or a page has or had |
+
 ### Reporting
 
 | Entity | Content |
@@ -114,7 +144,13 @@ The periods are the defaults of the `retention` settings; each store can change 
 | Manufacturer's and responsible person's name and address, when they are individuals | `product_safety_info` | Showing the product's safety information | With the product | Operator |
 | Support email, and name and address of the company | `store_setting` | Showing the legal notice and contacting the store | When the operator replaces them | Operator |
 | Account at a supplier, without its keys | `supplier` | Sending the orders | When the operator replaces it | Operator |
-| Identity of the staff member | `store_setting`, `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - | - |
+| Role, email and phone of an operator | `operator_account` | Giving access to the admin | With the account | Owner |
+| Author of a change, with their email; names of the fields | `audit_log` | Knowing who changed what | After 1 year (`retention.auditLogDays`) | Nightly job |
+| Email typed, address and browser of a sign-in | `auth_log` | Finding an intrusion | After 6 months (`retention.authLogDays`) | Nightly job; erasure for a customer or an affiliate |
+| Keyed hash of an address or an email | `sign_in_throttle` | Slowing down those who guess | After 1 day | Nightly job |
+| Name, address and email of the buyer | `invoice` | Accounting record that the law requires | With the order, after its legal retention; an erasure keeps it | Nightly job when the store turns it on |
+| Dispute, linked to the customer through the order | `payment_dispute` | Answering the bank, holding the commission | With the order | Nightly job when the store turns it on |
+| Identity of the staff member | `page`, `media_file`, `invoice`, `payment_dispute`, `operator_account`, `store_setting`, `product_safety_info`, `approved_claim`, `order_stage_event`, `affiliate_payout`, `webhook_endpoint`, `review`, `pnl_day_note` | Knowing who made the change | - | - |
 | Cause of a day's result, free text that may name a person | `pnl_day_note` | Explaining a day's result | - | - |
 
 An erasure also anonymizes the customer in Medusa, deletes their open carts, detaches their saved cards at Stripe and deletes their profile in the marketing tool. Orders stay as invoices.
@@ -123,7 +159,7 @@ With `retention.orders.automatic`, the nightly job deletes the orders that have 
 
 Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, then deletes it.
 
-**Never stored:** saved cards (kept by Stripe), customer details sent to the supplier (shared from the order), inbound webhook content, and EXIF and GPS metadata of review photos.
+**Never stored:** saved cards (kept by Stripe), customer details sent to the supplier (shared from the order), inbound webhook content, the evidence of a dispute, and EXIF and GPS metadata of pictures.
 
 ## Security
 
@@ -131,8 +167,10 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 
 | Who | Can do | Cannot do |
 |---|---|---|
-| Operator | Access every entity through the admin, including `affiliate`, `commission_entry`, `ad_spend_day` and the raw `supplier_status` | See a webhook secret after its creation, or the value of a key of the server |
-| Customer | See their own `withdrawal_statement` and `subscription` | See `supplier_status` or operator-only data |
+| Owner | Access every entity through the admin, including `affiliate`, `commission_entry`, `ad_spend_day` and the raw `supplier_status` | See a webhook secret after its creation, or the value of a key of the server |
+| Manager | The same, without `operator_account`, `auth_log`, `audit_log`, `store_setting` and `supplier` | Change an account, a setting or a supplier |
+| Support | See and change orders and customers, see their documents and disputes | See anything else, except the products, stock and promotions that an order shows |
+| Customer | See their own `withdrawal_statement`, `subscription` and invoices | See `supplier_status` or operator-only data |
 | Affiliate | See their own codes, `commission_entry` and `affiliate_payout` | See another affiliate's data or a customer's data |
 | Supplier | Receive the customer's name, address and phone, and the items | Receive any other customer data |
 | Checkout | Read shipping rates from `shipping_rate` | Read shipping rates from any other source |
@@ -144,13 +182,21 @@ Medusa also keeps the content of a checkout for 3 days in `workflow_execution`, 
 | Each store has its own database | One store's data never mixes with another's |
 | Tables are in third normal form, except `review.product_id`, copied from the order line, which never changes | The same fact is never stored twice and left to diverge |
 | Costs, rates, amounts and payees are copied at the time of the order in `supplier_order`, `supplier_order_line`, `commission_entry` and `affiliate_payout` | A later change of cost or rate does not rewrite past margins and commissions |
-| Keys are surrogate identifiers, except `key` in `store_setting`, `day` in `pnl_day_note`, and the promotion, cart or order that keys `affiliate_promotion`, `issued_coupon`, `cart_attribution` and `order_attribution` | Keys stay stable when business data changes |
+| Keys are surrogate identifiers, except `key` in `store_setting`, `day` in `pnl_day_note`, and the promotion, cart or order that keys `affiliate_promotion`, `issued_coupon`, `cart_attribution` and `order_attribution`; and `key` in `sign_in_throttle` | Keys stay stable when business data changes |
 | Medusa adds `created_at`, `updated_at` and `deleted_at` to every table; the diagram shows them only where Moduler reads them | Every row says when it changed |
 | Days are stored as `YYYY-MM-DD` text | A day has no time zone, so it never shifts by one |
 | An email or phone is never a key | Personal data does not spread through references, and can change or be erased |
 | Webhook secrets are encrypted; review tokens and privacy requesters' emails are hashed | A database leak does not expose them in clear text |
 | Medusa entities are reached through module links | Medusa's data is not duplicated |
 | Many-to-many links use an association entity: `supplier_order_line`, `event_delivery`, `withdrawal_statement_line` | Each link is an explicit row that can carry its own data, such as a quantity |
+| `audit_log`, `auth_log`, `invoice` and `invoice_vat_line` refuse an update, by a trigger | A log or an issued invoice cannot be altered |
+| `invoice_series` is locked while a number is given, in the transaction that writes the invoice | Numbers have no gap and no double |
+| `invoice.source` is unique | An order, a refund or a request gets one document |
+| `payment_dispute` is unique per provider and reference, and an older message changes nothing | Webhooks can come twice or out of order |
+| `commission_entry.is_held` is separate from `status` | A commission takes its course again when the dispute is won |
+| `page.role` is unique | One page at most is the terms of sale |
+| `page_text` is unique per language and path, and `path_record` per kind, language and path | An address leads to one thing |
+| `page_media` follows the text of the page | A picture in use cannot be deleted |
 | Every monetary amount has a `currency_code`, except in `commission_entry` where one code covers all amounts of the row | An amount is never read in the wrong currency |
 | Weights end in `_g`; Medusa's own `product_variant.weight` is in grams | Grams are never confused with another unit |
 | `product_safety_info.product_id` is unique | A product has one set of safety information |

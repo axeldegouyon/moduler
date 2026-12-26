@@ -4,8 +4,8 @@ Each setting has one place, chosen by who changes it and what it takes:
 
 | Place | What it holds | Who changes it | When it applies |
 |---|---|---|---|
-| Admin, **Store settings** | Store name and company, features, shipping prices, returns, subscriptions, affiliates, reminders, margins, how long data is kept | An operator | At once |
-| Admin, **Suppliers** | The suppliers, and the one that gets the orders | An operator | At once |
+| Admin, **Store settings** | Store name and company, features, shipping prices, returns, subscriptions, affiliates, reminders, invoices, margins, how long data is kept | An owner | At once |
+| Admin, **Suppliers** | The suppliers, and the one that gets the orders | An owner | At once |
 | `store/store.config.ts` | Id of the store, languages, regions with their currency and VAT, security limits, cache | A developer: these choices go with the code and the pages | With the next version of the store |
 | `.env` | Secrets, database, addresses, and the services in use with their accounts | Whoever runs the server | At the next start |
 
@@ -17,7 +17,7 @@ Open **Store operations**, then **Store settings**. The settings are grouped by 
 
 - All the values of a form are saved, or none: a refused one is named.
 - The storefront shows the change at the next page, legal pages included. Jobs and other processes follow within 5 seconds.
-- The logs say which settings an operator changed, not their values.
+- The activity log says who changed which settings.
 
 The database holds every setting, even those nobody changed. A new store gets its name, contact and company from the questions of `npm run deploy`, or samples in development, and the defaults of Moduler for the rest. An update adds the new settings with their default, and leaves the others alone.
 
@@ -65,7 +65,7 @@ On our development computer, with the sample products and ten visitors at a time
 
 ## In a page
 
-A page shows the current value of a setting with `<Setting name="returns.windowDays" />`, so that a legal text never contradicts the store. The page changes with the setting. It works for the settings of `identity`, `returns`, `links`, `affiliates`, `lifecycle`, `subscriptions`, `consent` and `retention` that are one number or one text, and for `security.customerSessionDays` and `security.affiliateSessionDays`.
+A page shows the current value of a setting with `{{returns.windowDays}}` in the editor of the admin, or `<Setting name="returns.windowDays" />` in a file, so that a legal text never contradicts the store. The page changes with the setting. It works for the settings of `identity`, `returns`, `links`, `affiliates`, `lifecycle`, `subscriptions`, `consent` and `retention` that are one number or one text, and for `security.customerSessionDays` and `security.affiliateSessionDays`.
 
 ## Several stores on one server
 

@@ -6,12 +6,15 @@
 | --- | --- |
 | [Open a store](guides/open-a-store.md) | From the starter to a store of your brand that takes payments |
 | [Change the settings](guides/settings.md) | The settings of the admin, of the config file and of `.env`, and where each one is |
+| [Pages, blog and pictures](guides/pages.md) | The page editor, legal pages, the media library, search engines, old addresses |
+| [Themes](guides/themes.md) | Choose, change and write a theme: what it receives and what it must provide |
 | [Languages](guides/languages.md) | Choose, change and add languages |
 | [Connect a supplier](guides/supplier-adapter.md) | Write, test and install a supplier adapter |
+| [Invoices, VAT and disputes](guides/invoices-and-disputes.md) | Numbering, credit notes, export per country, contested payments |
 | [Emails and campaigns](guides/emails.md) | SMTP, Dittofeed; texts and campaigns |
 | [Analytics and advertising](guides/analytics.md) | Umami, replays, Meta, Google Ads, outgoing webhooks |
 | [Connect another service](guides/integrations.md) | An integration of your own: email, marketing, analytics or payment |
-| [Run a store](guides/operations.md) | Server, updates, backups, monitoring, operators, how long data is kept |
+| [Run a store](guides/operations.md) | Server, updates, backups, monitoring, accounts and roles, logs, how long data is kept |
 
 ## References
 

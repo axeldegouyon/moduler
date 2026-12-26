@@ -120,12 +120,12 @@ export class UnitEconomics {
     const end = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000);
     const inPeriod = (date: Date) => date >= start && date < end;
 
-    // An older order can still be refunded in the period.
+    // An older order can still be refunded in the period, which leaves the order itself as it was.
     const all = await orders.list({
       currency_code: currency,
       $or: [
         { created_at: { $gte: start, $lt: end } },
-        { updated_at: { $gte: start }, created_at: { $lt: start } },
+        { id: await this.refundedOrderIds(start, end) },
       ],
     });
     const placed = all.filter((order) => inPeriod(order.createdAt));
@@ -183,6 +183,21 @@ export class UnitEconomics {
           : null,
       };
     });
+  }
+
+  /** @param from The first moment. @param to The end. @returns The orders refunded in between. */
+  private async refundedOrderIds(from: Date, to: Date): Promise<string[]> {
+    const { data } = await this.deps.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "refund",
+      fields: ["payment.payment_collection.order.id"],
+      filters: { created_at: { $gte: from, $lt: to } } as never,
+    });
+    const refunds = data as unknown as {
+      payment?: { payment_collection?: { order?: { id: string } | null } | null } | null;
+    }[];
+    return [
+      ...new Set(refunds.flatMap(({ payment }) => payment?.payment_collection?.order?.id ?? [])),
+    ];
   }
 
   /** @param regionId The main region in Medusa. @returns Every published variant with its price. */
