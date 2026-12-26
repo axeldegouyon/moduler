@@ -34,10 +34,10 @@
     "@modulerjs/module-payment-paypal": "1.0.0",
     "@modulerjs/module-payment-sandbox": "1.0.0",
     "@modulerjs/module-supplier-sandbox": "1.0.0",
-    "@modulerjs/theme": "1.0.0",
     "@sentry/node": "11.29.0",
     "@store/demo": "0.0.0",
     "@store/settings": "0.0.0",
+    "@store/theme": "0.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

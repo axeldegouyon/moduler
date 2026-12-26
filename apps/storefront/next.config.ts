@@ -15,7 +15,7 @@ export default async function nextConfig(phase: string): Promise<NextConfig> {
     outputFileTracingRoot: root,
     outputFileTracingIncludes: { "/**": ["../../store/content/**/*"] },
     poweredByHeader: false,
-    transpilePackages: ["@store/settings"],
+    transpilePackages: ["@store/settings", "@store/theme"],
     images: {
       formats: ["image/avif", "image/webp"],
       remotePatterns: imageHosts.map((hostname) => ({ protocol: "https", hostname })),

@@ -4,20 +4,22 @@ FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 COPY store/package.json store/
+COPY themes/package.json themes/
 COPY demo/package.json demo/
 COPY apps/backend/package.json apps/backend/
 COPY apps/storefront/package.json apps/storefront/
 COPY e2e/package.json e2e/
-RUN --mount=type=cache,target=/root/.npm npm ci -w backend -w store -w demo --no-audit
+RUN --mount=type=cache,target=/root/.npm npm ci -w backend -w store -w themes -w demo --no-audit
 
 FROM dependencies AS build
 COPY store store
+COPY themes themes
 COPY demo demo
 COPY apps/backend apps/backend
 RUN npm run build -w backend
 
 FROM dependencies AS production
-RUN npm prune --omit=dev -w backend -w store -w demo --no-audit
+RUN npm prune --omit=dev -w backend -w store -w themes -w demo --no-audit
 
 FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b
 # Security updates since the base image, without the package managers the app never runs.
@@ -28,6 +30,7 @@ WORKDIR /app/apps/backend/.medusa/server
 COPY --from=production /app/node_modules /app/node_modules
 COPY --from=production /app/package.json /app/
 COPY store /app/store
+COPY themes /app/themes
 COPY demo /app/demo
 COPY --from=build /app/apps/backend/.medusa/server ./
 # The folders that volumes cover belong to the user that runs the app.

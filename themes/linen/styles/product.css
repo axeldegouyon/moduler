@@ -1,0 +1,24 @@
+/* Product */
+.product {
+  display: grid;
+  gap: var(--space-5);
+  scroll-margin-top: var(--space-4);
+}
+@media (min-width: 60rem) {
+  .product {
+    grid-template-columns: 1.1fr 1fr;
+    gap: var(--space-7);
+    align-items: start;
+  }
+}
+.buy-area {
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-4) var(--space-5);
+}
+.buy-area > .mk-price .mk-price-now {
+  font-size: var(--text-h2);
+}
+.product-text {
+  max-width: var(--width-text);
+}

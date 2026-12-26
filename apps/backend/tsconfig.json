@@ -1,8 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2021",
-    "module": "Node20",
+    "module": "Node16",
     "moduleResolution": "Node16",
+    // The files of the theme name each other with `.ts`, which Node asks for.
+    "rewriteRelativeImportExtensions": true,
     "lib": ["ES2023"],
     "esModuleInterop": true,
     "emitDecoratorMetadata": true,
@@ -17,6 +19,5 @@
   },
   "include": ["medusa-config.ts", "src", ".medusa/types/*"],
   "exclude": ["node_modules", ".medusa/server", ".medusa/admin", "**/*.test.ts"],
-  // The loader of medusa-config.ts does not know Node20, which lets CommonJS import the theme.
-  "ts-node": { "swc": true, "compilerOptions": { "module": "Node16" } }
+  "ts-node": { "swc": true }
 }

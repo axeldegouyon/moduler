@@ -5,6 +5,7 @@
   "description": "An online store built with Moduler.",
   "workspaces": [
     "store",
+    "themes",
     "demo",
     "apps/*",
     "e2e"

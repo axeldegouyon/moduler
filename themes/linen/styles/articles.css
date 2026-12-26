@@ -1,0 +1,71 @@
+/* Pages and articles */
+.prose {
+  max-width: var(--width-text);
+}
+.prose h2 {
+  margin-top: var(--space-6);
+}
+.prose ul:not([class]) {
+  padding-inline-start: var(--space-5);
+  margin-bottom: var(--space-4);
+  list-style: disc;
+}
+.prose ol {
+  padding-inline-start: var(--space-5);
+  margin-bottom: var(--space-4);
+  list-style: decimal;
+}
+.prose table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.prose th,
+.prose td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+}
+.article-hero {
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius);
+}
+.article-date,
+.article-tags {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+.article-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.article-tags li {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+.article-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-5);
+}
+.article-list img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius);
+}
+.article-list :is(h2, h3) {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-h3);
+}
+.article-list p {
+  color: var(--color-muted);
+}
