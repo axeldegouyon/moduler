@@ -7,5 +7,9 @@ A store copies this template once: later versions do not reach it. `version` in 
 - First version.
 - The design comes from `@modulerjs/theme/default`. `apps/storefront/src/lib/theme.ts` and `src/theme.css` choose the theme; the page files only load the data and give it to the theme.
 - `/blog` lists the articles, and the pages written in the admin show next to those of `store/content`.
-- `infra/caddy/visitors.caddy` and `cloudflare-visitors.caddy` say how to know the address of a visitor, and `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_API_TOKEN` empty the cache of Cloudflare.
+- `STORE_CDN_ADAPTER_KEY` names the CDN in front of the store. `apps/storefront/src/lib/cdns.ts` empties its cache, and `infra/caddy/visitors` has a file for each CDN, which says how to know the address of a visitor.
+- `apps/backend/src/emails.ts` gives the emails their design, from the theme; their words are in the admin.
+- `store/integrations.ts` lists a `sandbox` for each family of services, which `.env` can choose during development.
+- `npm run campaigns` prepares the marketing tool.
+- The simulated supplier comes from `@modulerjs/module-supplier-sandbox`.
 - `npm run operator` creates an owner of the store. `medusa user` creates an account without a role, which cannot open the admin.

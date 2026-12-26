@@ -5,13 +5,16 @@
 	log {
 		level WARN
 	}
-	import /etc/caddy/{$VISITORS_THROUGH}visitors.caddy
+	# How to know the address of a visitor: one file for each CDN.
+	import /etc/caddy/visitors/{$CDN}.caddy
 }
 
 # The apps count the requests of each visitor by the last address of this header.
 (app) {
 	reverse_proxy {args[0]} {
 		header_up X-Forwarded-For {client_ip}
+		# A CDN could show an old page for months after it expired. Some obey this part, others do not.
+		header_down Cache-Control ", stale-while-revalidate=[0-9]+" ""
 	}
 }
 

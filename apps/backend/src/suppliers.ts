@@ -1,5 +1,5 @@
 import type { SupplierConnector } from "@modulerjs/config";
-import { SandboxSupplierAdapter } from "@modulerjs/supplier-testkit";
+import { SandboxSupplierAdapter } from "@modulerjs/module-supplier-sandbox";
 import catalog from "@store/demo/catalog.json";
 
 /**
@@ -7,7 +7,7 @@ import catalog from "@store/demo/catalog.json";
  * admin, where each one chooses its connector.
  *
  * A real one creates an adapter that implements `SupplierGateway` and passes the contract tests
- * of `@modulerjs/supplier-testkit`. Its `secrets` are the variables of `.env` that hold its keys,
+ * of `@modulerjs/testkit-supplier`. Its `secrets` are the variables of `.env` that hold its keys,
  * and its `settings` what the admin asks about the account. "manual" is built in: orders wait
  * for an operator.
  */

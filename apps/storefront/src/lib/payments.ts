@@ -9,5 +9,6 @@ import { lazy } from "react";
  * `PaymentRendererProps` of `@modulerjs/config/browser`.
  */
 export const paymentRenderers: PaymentRenderers = {
-  paypal: lazy(() => import("@modulerjs/integration-payment-paypal/browser")),
+  paypal: lazy(() => import("@modulerjs/module-payment-paypal/browser")),
+  sandbox: lazy(() => import("@modulerjs/module-payment-sandbox/browser")),
 };

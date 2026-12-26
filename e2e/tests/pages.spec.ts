@@ -73,7 +73,7 @@ test("a product page shows the stock of now, or its own when that is unknown", a
     page.waitForResponse(stock),
     page.goto("/en/products/stoneware-mug"),
   ]);
-  expect(answer.headers()["cache-control"]).toBe("no-store");
+  expect(answer.headers()["cache-control"]).toBe("private, no-store");
   const { in_stock: inStock } = (await answer.json()) as { in_stock: Record<string, boolean> };
   expect(Object.values(inStock)).toContain(true);
   await expect(buy).toBeEnabled();

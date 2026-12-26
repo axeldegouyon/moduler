@@ -1,9 +1,12 @@
 import type { IntegrationAdapters } from "@modulerjs/config";
-import { MetaSink } from "@modulerjs/integration-analytics-meta/server";
-import { DittofeedMailer } from "@modulerjs/integration-email-dittofeed/server";
-import { SmtpMailer } from "@modulerjs/integration-email-smtp/server";
-import { DittofeedMarketing } from "@modulerjs/integration-marketing-dittofeed/server";
-import { paypalPayments } from "@modulerjs/integration-payment-paypal/server";
+import { MetaSink } from "@modulerjs/module-analytics-meta/server";
+import { SandboxSink } from "@modulerjs/module-analytics-sandbox/server";
+import { SandboxMailer } from "@modulerjs/module-email-sandbox/server";
+import { SmtpMailer } from "@modulerjs/module-email-smtp/server";
+import { DittofeedMarketing } from "@modulerjs/module-marketing-dittofeed/server";
+import { SandboxMarketing } from "@modulerjs/module-marketing-sandbox/server";
+import { paypalPayments } from "@modulerjs/module-payment-paypal/server";
+import { sandboxPayments } from "@modulerjs/module-payment-sandbox/server";
 
 /**
  * The server side of the integrations of `store/integrations.ts`, by name. Only those that
@@ -12,11 +15,16 @@ import { paypalPayments } from "@modulerjs/integration-payment-paypal/server";
  */
 export const integrations: IntegrationAdapters = {
   email: {
-    // To change words, give your own: `new SmtpMailer(context, { en: { order_placed: { … } } })`.
     smtp: (context) => new SmtpMailer(context),
-    dittofeed: (context) => new DittofeedMailer(context),
+    sandbox: (context) => new SandboxMailer(context),
   },
-  marketing: { dittofeed: (context) => new DittofeedMarketing(context) },
-  analytics: { meta: (context) => new MetaSink(context) },
-  payments: { paypal: paypalPayments },
+  marketing: {
+    dittofeed: (context) => new DittofeedMarketing(context),
+    sandbox: (context) => new SandboxMarketing(context),
+  },
+  analytics: {
+    meta: (context) => new MetaSink(context),
+    sandbox: (context) => new SandboxSink(context),
+  },
+  payments: { paypal: paypalPayments, sandbox: sandboxPayments },
 };
