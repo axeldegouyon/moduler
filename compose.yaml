@@ -69,8 +69,12 @@ services:
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:?}
       STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
       MARKETING_ADDRESS: ${MARKETING_ADDRESS:-marketing.localhost}
+      # Chooses the file that says how to know the address of a visitor.
+      VISITORS_THROUGH: ${CLOUDFLARE_ZONE_ID:+cloudflare-}
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/visitors.caddy:/etc/caddy/visitors.caddy:ro
+      - ./infra/caddy/cloudflare-visitors.caddy:/etc/caddy/cloudflare-visitors.caddy:ro
       - ./infra/caddy/analytics.caddy:/etc/caddy/sites/analytics.caddy:ro
       - ./infra/caddy/marketing.caddy:/etc/caddy/sites/marketing.caddy:ro
       - caddy:/data
@@ -95,6 +99,8 @@ services:
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
       PUBLISHABLE_KEY_FILE: /run/store/publishable-key
       IMAGE_HOSTS: ${IMAGE_HOSTS:-}
+      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
     volumes:
       - store-key:/run/store:ro
     networks: [edge, internal]

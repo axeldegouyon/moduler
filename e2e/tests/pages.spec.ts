@@ -66,6 +66,29 @@ test("the cart and every step of the checkout are accessible", async ({ page }) 
   await expectAccessible(page);
 });
 
+test("a product page shows the stock of now, or its own when that is unknown", async ({ page }) => {
+  const stock = "**/api/store/products/*/stock";
+  const buy = page.locator(".mk-add button").first();
+  const [answer] = await Promise.all([
+    page.waitForResponse(stock),
+    page.goto("/en/products/stoneware-mug"),
+  ]);
+  expect(answer.headers()["cache-control"]).toBe("no-store");
+  const { in_stock: inStock } = (await answer.json()) as { in_stock: Record<string, boolean> };
+  expect(Object.values(inStock)).toContain(true);
+  await expect(buy).toBeEnabled();
+
+  const soldOut = Object.fromEntries(Object.keys(inStock).map((id) => [id, false]));
+  await page.route(stock, (route) => route.fulfill({ json: { in_stock: soldOut } }));
+  await page.reload();
+  await expect(buy).toHaveText("Out of stock");
+  await expect(buy).toBeDisabled();
+
+  await page.route(stock, (route) => route.abort());
+  await page.reload();
+  await expect(buy).toBeEnabled();
+});
+
 test("the keyboard reaches the content first and can choose an option", async ({
   page,
   isMobile,
