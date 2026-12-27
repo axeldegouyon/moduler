@@ -1,8 +1,8 @@
-import { JsonLd, productView } from "@modulerjs/storefront-kit/server";
+import { JsonLd, productView } from "@modulerjs/storefront/server";
 import { notFound } from "next/navigation";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
-import { theme } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 
 type Props = PageProps<"/[locale]/products/[handle]">;
 
@@ -15,6 +15,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** A product, in the layout that the theme chooses for it. */
 export default async function ProductPage(props: Props) {
+  const theme = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   const Product = theme.productLayout(view.props.product);

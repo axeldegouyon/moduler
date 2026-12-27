@@ -1,4 +1,4 @@
-import { PrivacyRequestPage } from "@modulerjs/storefront-kit";
+import { PrivacyRequestPage } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/privacy-request", "privacy.title");

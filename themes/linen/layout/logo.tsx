@@ -1,5 +1,5 @@
-import type { LogoProps } from "@modulerjs/storefront-kit/theme";
-import type { LinenText } from "../texts.ts";
+import type { LogoProps } from "@modulerjs/storefront/theme";
+import type { LinenText } from "../content/index.ts";
 
 /** The name of the store. Replace it with a picture for a store that has a logo. */
 export function Logo({ context }: LogoProps<LinenText>) {

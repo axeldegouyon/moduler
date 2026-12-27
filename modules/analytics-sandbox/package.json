@@ -1,0 +1,30 @@
+{
+  "name": "@modulerjs/module-analytics-sandbox",
+  "version": "1.0.0",
+  "description": "Keeps the events of a Moduler store in a file and in the page, for development.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/module-analytics-sandbox"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./browser": "./src/browser.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@modulerjs/config": "^1.0.0"
+  }
+}

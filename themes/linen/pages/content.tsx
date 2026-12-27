@@ -1,14 +1,13 @@
-import { Breadcrumbs, formatDate, Picture, RelatedProducts } from "@modulerjs/storefront-kit";
-import type { ContentProps } from "@modulerjs/storefront-kit/theme";
+import { Breadcrumbs, formatDate, Picture } from "@modulerjs/storefront";
+import type { ContentProps } from "@modulerjs/storefront/theme";
 import { ArticleList } from "../parts/article-list.tsx";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** A legal page, an article or any other page. */
 export function Content(props: ContentProps<LinenText>) {
-  const { context, page, category, products, suggestions, children } = props;
+  const { context, page, suggestions, children } = props;
   const { t, locale } = context;
   const trail = [
-    ...(category ? [{ name: category.name, path: `/categories/${category.handle}` }] : []),
     ...(page.kind === "blog" ? [{ name: t("blog.title"), path: "/blog" }] : []),
     { name: page.title, path: `/${page.slug}` },
   ];
@@ -43,7 +42,6 @@ export function Content(props: ContentProps<LinenText>) {
           </ul>
         )}
       </article>
-      <RelatedProducts products={products} />
       {suggestions.length > 0 && (
         <section>
           <h2>{t("blog.more")}</h2>

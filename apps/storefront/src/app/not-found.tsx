@@ -1,4 +1,4 @@
-import "@/theme.css";
+import "@modulerjs/storefront/styles.css";
 
 /** An address that belongs to no language of the store. */
 export default function RootNotFound() {

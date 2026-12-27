@@ -1,4 +1,4 @@
-import { CheckoutReturn } from "@modulerjs/storefront-kit";
+import { CheckoutReturn } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/checkout/return", "checkout.title");

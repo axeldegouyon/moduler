@@ -2,27 +2,30 @@ import {
   CartDrawer,
   ConsentBanner,
   directionOf,
+  messagesFor,
   StoreProvider,
   TrackingScripts,
-} from "@modulerjs/storefront-kit";
-import { storeUrl } from "@modulerjs/storefront-kit/server";
+} from "@modulerjs/storefront";
+import { storeUrl } from "@modulerjs/storefront/server";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { loadModule } from "@/lib/modules";
 import { loadPage } from "@/lib/pages";
-import { paymentRenderers } from "@/lib/payments";
 import { store } from "@/lib/storefront";
-import { theme } from "@/lib/theme";
-import { trackers } from "@/lib/trackers";
-import "@/theme.css";
+import { loadTheme } from "@/lib/theme";
+import "@modulerjs/storefront/styles.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { name } = (await store.readConfig()).identity;
+  const config = await store.readConfig();
+  const { name } = config.identity;
   return {
-    metadataBase: new URL(storeUrl(store.base)),
+    metadataBase: new URL(storeUrl(config)),
     title: { default: name, template: `%s – ${name}` },
   };
 }
-export const viewport: Viewport = { themeColor: theme.color };
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: (await loadTheme()).color };
+}
 
 /** Pages are built at their first visit, because the backend does not run during the build. */
 export const generateStaticParams = () => [];
@@ -32,24 +35,27 @@ export default async function RootLayout(props: {
   children: ReactNode;
   params: Promise<{ locale: string }>;
 }) {
-  const { locale, messages, t } = await loadPage(props);
+  const { locale, t } = await loadPage(props);
+  const { stylesheet } = await store.readTheme();
   return (
     <html lang={locale} dir={directionOf(locale)}>
       <body>
+        {/* After the styles of the package, whose precedence Next sets, to replace what it wants. */}
+        <link rel="stylesheet" href={stylesheet} precedence="theme" />
         <a href="#content" className="skip-link">
           {t("nav.skip")}
         </a>
         <StoreProvider
           config={await store.readPublicConfig()}
           locale={locale}
-          messages={messages}
+          messages={messagesFor(locale)}
           policyVersion={await store.pages.policyVersion(locale)}
-          paymentRenderers={paymentRenderers}
+          loadModule={loadModule}
         >
           {props.children}
           <CartDrawer />
           <ConsentBanner policyPath={await store.pages.pathOf(locale, "cookies")} />
-          <TrackingScripts trackers={trackers} />
+          <TrackingScripts />
         </StoreProvider>
       </body>
     </html>

@@ -4,7 +4,8 @@
   "private": true,
   "description": "An online store built with Moduler.",
   "workspaces": [
-    "store",
+    "modules/*",
+    "themes/*",
     "apps/*"
   ],
   "engines": {
@@ -14,6 +15,9 @@
     "setup": "moduler setup",
     "deploy": "moduler deploy",
     "update": "moduler update",
+    "list": "moduler list",
+    "add": "moduler add",
+    "installer": "moduler installer",
     "backup": "moduler backup",
     "restore": "moduler restore",
     "tools": "npm ci --omit=dev --workspaces=false --no-audit --no-fund",
@@ -22,7 +26,6 @@
     "configure": "npm run configure -w backend",
     "import": "npm run import -w backend --",
     "operator": "npm run operator -w backend",
-    "campaigns": "npm run campaigns -w backend",
     "dev": "concurrently --kill-others --names backend,storefront \"npm run dev -w backend\" \"npm run dev -w storefront\"",
     "build": "npm run build -w backend -w storefront",
     "start": "concurrently --kill-others --names backend,storefront \"npm start -w backend\" \"npm start -w storefront\"",

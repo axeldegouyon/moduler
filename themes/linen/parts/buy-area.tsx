@@ -7,9 +7,9 @@ import {
   TrustBar,
   VariantPicker,
   VolumeTiers,
-} from "@modulerjs/storefront-kit";
-import type { ThemeContext } from "@modulerjs/storefront-kit/theme";
-import type { LinenText } from "../texts.ts";
+} from "@modulerjs/storefront";
+import type { ThemeContext } from "@modulerjs/storefront/theme";
+import type { LinenText } from "../content/index.ts";
 
 /** Everything needed to buy, in the order that answers a shopper's questions. */
 export function BuyArea({ context }: { context: ThemeContext<LinenText> }) {

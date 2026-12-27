@@ -1,0 +1,18 @@
+# Installs the themes and the modules that the owners choose in the admin. It runs as the user who
+# deploys the store. From the folder of the store:
+#
+#   mkdir -p ~/.config/systemd/user && cp infra/installer/store-installer@.service ~/.config/systemd/user/
+#   systemctl --user enable --now "store-installer@$(systemd-escape --path "$PWD").service"
+#   loginctl enable-linger
+[Unit]
+Description=Installer of the store in %f
+
+[Service]
+WorkingDirectory=%f
+# A shell with the settings of the user, where Node.js is found.
+ExecStart=/bin/bash -lc "exec node node_modules/@modulerjs/cli/dist/main.js installer"
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

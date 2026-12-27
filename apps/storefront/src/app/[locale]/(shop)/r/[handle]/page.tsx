@@ -1,4 +1,4 @@
-import { AffiliateLanding } from "@modulerjs/storefront-kit";
+import { AffiliateLanding } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/r", "affiliate.shop");

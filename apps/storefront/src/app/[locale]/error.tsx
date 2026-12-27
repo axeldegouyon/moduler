@@ -1,11 +1,10 @@
 "use client";
 
-import { useStore } from "@modulerjs/storefront-kit";
-import type { StoreText } from "@/lib/texts";
+import { useStore } from "@modulerjs/storefront";
 
 /** What a visitor sees when a page fails; the details stay in the server's logs. */
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
-  const t = useStore().t as StoreText;
+  const { t } = useStore();
   return (
     <main id="content" className="narrow">
       <h1>{t("error.title")}</h1>

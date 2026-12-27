@@ -1,13 +1,11 @@
 "use client";
 
-import { useStore } from "@modulerjs/storefront-kit";
+import { useStore } from "@modulerjs/storefront";
 import Link from "next/link";
-import type { StoreText } from "@/lib/texts";
 
 /** A page that does not exist. */
 export default function NotFound() {
-  const { href, t: write } = useStore();
-  const t = write as StoreText;
+  const { href, t } = useStore();
   return (
     <div className="narrow">
       <h1>{t("notFound.title")}</h1>

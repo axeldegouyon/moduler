@@ -1,6 +1,6 @@
-import { Benefits, ClosingCta, Faq, FaqItem, Guarantee } from "@modulerjs/storefront-kit";
-import type { ThemeContext } from "@modulerjs/storefront-kit/theme";
-import type { LinenText } from "../texts.ts";
+import { Benefits, ClosingCta, Faq, FaqItem, Guarantee } from "@modulerjs/storefront";
+import type { ThemeContext } from "@modulerjs/storefront/theme";
+import type { LinenText } from "../content/index.ts";
 import { UsageSteps } from "./usage-steps.tsx";
 
 /** What convinces below the buy area; each block can be removed or moved. */

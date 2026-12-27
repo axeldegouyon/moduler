@@ -1,7 +1,7 @@
-import { Breadcrumbs } from "@modulerjs/storefront-kit";
-import type { BlogProps } from "@modulerjs/storefront-kit/theme";
+import { Breadcrumbs } from "@modulerjs/storefront";
+import type { BlogProps } from "@modulerjs/storefront/theme";
 import { ArticleList } from "../parts/article-list.tsx";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** Every article, the most recent first. */
 export function Blog({ context, articles }: BlogProps<LinenText>) {

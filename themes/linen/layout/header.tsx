@@ -1,7 +1,7 @@
-import { CartButton } from "@modulerjs/storefront-kit";
-import type { LogoProps } from "@modulerjs/storefront-kit/theme";
+import { CartButton } from "@modulerjs/storefront";
+import type { LogoProps } from "@modulerjs/storefront/theme";
 import Link from "next/link";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 import { Logo } from "./logo.tsx";
 
 /** The logo, the categories, the account and the cart. */

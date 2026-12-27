@@ -1,14 +1,17 @@
-import { EmailCapture, Picture, ProductGrid } from "@modulerjs/storefront-kit";
-import type { HomeProps } from "@modulerjs/storefront-kit/theme";
+import { EmailCapture, Picture, ProductGrid } from "@modulerjs/storefront";
+import type { HomeProps } from "@modulerjs/storefront/theme";
 import Link from "next/link";
 import { ArticleList } from "../parts/article-list.tsx";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 const ARTICLES = 3;
+/** The picture of a store that did not choose its own yet. */
+const SAMPLE = { url: "/images/hero.webp", alt: "" };
 
 /** The home page: the promise, the categories, the products and the articles. */
 export function Home({ context, products, articles }: HomeProps<LinenText>) {
-  const { t, href, categories } = context;
+  const { t, href, categories, pictures } = context;
+  const hero = pictures["home.hero"] ?? SAMPLE;
   return (
     <>
       <section className="hero">
@@ -21,8 +24,8 @@ export function Home({ context, products, articles }: HomeProps<LinenText>) {
         </div>
         <div className="hero-media">
           <Picture
-            src="/images/hero.webp"
-            alt=""
+            src={hero.url}
+            alt={hero.alt}
             fill
             sizes="(min-width: 60rem) 50vw, 100vw"
             loading="eager"

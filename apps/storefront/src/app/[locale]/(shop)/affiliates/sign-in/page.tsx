@@ -1,4 +1,4 @@
-import { SignInPage } from "@modulerjs/storefront-kit";
+import { SignInPage } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/affiliates/sign-in", "affiliate.signIn");
