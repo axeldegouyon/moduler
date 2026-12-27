@@ -32,7 +32,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { locale } = await loadPage(props);
   const product = await store.catalog.getProduct((await props.params).handle, locale);
   if (!product) return {};
-  return pageMetadata(store.config, {
+  return pageMetadata(await store.readConfig(), {
     locale,
     path: `/products/${product.handle}`,
     title: product.title,
@@ -44,7 +44,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 /** A product, from what it changes for the customer to the proof and the related products. */
 export default async function ProductPage(props: Props) {
   const { locale, t } = await loadPage(props);
-  const { catalog, config } = store;
+  const { catalog } = store;
+  const config = await store.readConfig();
   const product = await catalog.getProduct((await props.params).handle, locale);
   if (!product) notFound();
   const components = product.variants[0]?.components ?? [];

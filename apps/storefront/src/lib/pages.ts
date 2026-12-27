@@ -12,9 +12,9 @@ const METHODS: Readonly<Record<string, string[]>> = {
   system: ["Test"],
 };
 
-/** @returns The names of what the store accepts, in the order of its config. */
+/** @returns The names of what the store accepts, in the order it chose. */
 export function paymentMethods(): string[] {
-  const providers = new Set(store.config.regions.flatMap((region) => region.paymentProviders));
+  const providers = new Set(store.base.regions.flatMap((region) => region.paymentProviders));
   return [...providers].flatMap((provider) => METHODS[provider] ?? []);
 }
 
@@ -30,7 +30,7 @@ interface LocaleParams {
  */
 export async function loadPage({ params }: LocaleParams) {
   const { locale } = await params;
-  if (!store.config.locales.includes(locale)) notFound();
+  if (!store.base.locales.includes(locale)) notFound();
   return { locale, ...textsOf(locale) };
 }
 
@@ -44,6 +44,11 @@ export async function loadPage({ params }: LocaleParams) {
 export function privateMetadata(path: string, title: Parameters<ThemeText>[0]) {
   return async (props: LocaleParams): Promise<Metadata> => {
     const { locale, t } = await loadPage(props);
-    return pageMetadata(store.config, { locale, path, title: t(title), isPrivate: true });
+    return pageMetadata(await store.readConfig(), {
+      locale,
+      path,
+      title: t(title),
+      isPrivate: true,
+    });
   };
 }

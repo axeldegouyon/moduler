@@ -101,7 +101,7 @@ services:
     depends_on:
       backend: { condition: service_healthy }
 
-  # Updates the database and applies the store config, then stops; the apps wait for it.
+  # Updates the database, fills what it lacks and applies the store config, then stops; the apps wait for it.
   migrate:
     <<: *backend
     restart: "no"
@@ -111,6 +111,10 @@ services:
         "-c",
         "medusa db:migrate --execute-safe-links && medusa exec ./src/scripts/configure.js",
       ]
+    environment:
+      <<: *backend-environment
+      # The first settings of a new store. Later ones are in the admin.
+      SETUP_SETTINGS:
     healthcheck: { disable: true }
     volumes:
       - uploads:/app/apps/backend/.medusa/server/static

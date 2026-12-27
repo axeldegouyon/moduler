@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 
 /** Every public page, in every language it exists in. */
 export default function sitemap() {
-  return buildSitemap(store);
+  return buildSitemap({ config: store.base, catalog: store.catalog, pages: store.pages });
 }

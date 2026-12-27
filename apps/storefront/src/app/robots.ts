@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 
 /** What search engines may read. */
 export default function robots() {
-  return buildRobots(store.config);
+  return buildRobots(store.base);
 }

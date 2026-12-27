@@ -23,7 +23,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const bundle = await store.catalog.getProduct((await props.params).handle, locale);
   if (!bundle) return {};
   // The product page is the one search engines list; this one is for people who know us.
-  return pageMetadata(store.config, {
+  return pageMetadata(await store.readConfig(), {
     locale,
     path: `/bundles/${bundle.handle}`,
     title: bundle.title,
@@ -35,7 +35,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 /** The landing page of a bundle, for emails and other warm traffic, with one thing to do. */
 export default async function BundlePage(props: Props) {
   const { locale } = await loadPage(props);
-  const { catalog, config } = store;
+  const { catalog } = store;
+  const config = await store.readConfig();
   const bundle = await catalog.getProduct((await props.params).handle, locale);
   const components = bundle?.variants[0]?.components ?? [];
   if (!bundle || components.length === 0) notFound();

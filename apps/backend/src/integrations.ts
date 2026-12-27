@@ -6,8 +6,8 @@ import { DittofeedMarketing } from "@modulerjs/integration-marketing-dittofeed/s
 import { paypalPayments } from "@modulerjs/integration-payment-paypal/server";
 
 /**
- * The server side of the integrations of `store/integrations.ts`, by name. Only those that the
- * store config uses are created. An adapter of your own implements `TransactionalMailer`,
+ * The server side of the integrations of `store/integrations.ts`, by name. Only those that
+ * `.env` chooses are created. An adapter of your own implements `TransactionalMailer`,
  * `MarketingGateway` or `EventSink` of `@modulerjs/config`, or names a payment module of Medusa.
  */
 export const integrations: IntegrationAdapters = {

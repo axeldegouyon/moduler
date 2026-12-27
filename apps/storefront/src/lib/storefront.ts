@@ -14,7 +14,7 @@ function publishableKey(): string {
   return readFileSync(/* turbopackIgnore: true */ file, "utf8").trim();
 }
 
-/** The store's config, catalog, pages and API: everything a view reads its data from. */
+/** The store's config and settings, catalog, pages and API: everything a view reads from. */
 export const store = createStorefront({
   config,
   backendUrl: process.env.MEDUSA_URL ?? "http://localhost:9000",

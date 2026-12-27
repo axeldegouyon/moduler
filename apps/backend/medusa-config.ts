@@ -4,8 +4,8 @@ import { modulerMedusaConfig } from "@modulerjs/medusa-plugin/config/medusa";
 import config from "@store/settings";
 import { reportError } from "./src/error-tracker";
 import { integrations } from "./src/integrations";
-import { supplierAdapters } from "./src/suppliers";
+import { supplierConnectors } from "./src/suppliers";
 
 export default defineConfig(
-  modulerMedusaConfig({ config, supplierAdapters, integrations, onError: reportError }),
+  modulerMedusaConfig({ config, supplierConnectors, integrations, onError: reportError }),
 );

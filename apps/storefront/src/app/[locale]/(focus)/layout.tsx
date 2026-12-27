@@ -10,13 +10,14 @@ export default async function FocusLayout(props: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await loadPage(props);
+  const { identity } = await store.readConfig();
   const legal = ["terms", "privacy", "legal-notice", "contact"].flatMap(
     (slug) => store.pages.find(locale, slug) ?? [],
   );
   return (
     <>
       <header className="site-header focus-header">
-        <span className="site-name">{store.config.identity.name}</span>
+        <span className="site-name">{identity.name}</span>
       </header>
       <main id="content" tabIndex={-1}>
         {props.children}

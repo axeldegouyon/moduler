@@ -13,7 +13,7 @@ test("every language has the same texts", () => {
   }
 });
 
-test("every setting can come from the environment, also with Docker", () => {
+test("every service can be chosen in `.env`, also with Docker", () => {
   const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
   const names = storeVariables(integrations).map(({ name }) => name);
   const listed = (file: string, pattern: RegExp) =>
