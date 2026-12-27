@@ -10,7 +10,6 @@
     "migrate": "medusa db:migrate --execute-safe-links",
     "configure": "medusa exec ./src/scripts/configure.ts",
     "import": "medusa exec ./src/scripts/import.ts",
-    "demo": "medusa exec ./src/scripts/demo.ts",
     "operator": "medusa exec ./src/scripts/operator.ts",
     "campaigns": "medusa exec ./src/scripts/campaigns.ts",
     "typecheck": "tsc --noEmit"
@@ -24,7 +23,7 @@
     "@medusajs/ui": "4.3.11",
     "@medusajs/utils": "2.25.4",
     "@modulerjs/config": "1.0.0",
-    "@modulerjs/medusa-plugin": "1.0.0",
+    "@modulerjs/core": "1.0.0",
     "@modulerjs/module-analytics-meta": "1.0.0",
     "@modulerjs/module-analytics-sandbox": "1.0.0",
     "@modulerjs/module-email-sandbox": "1.0.0",
@@ -34,9 +33,7 @@
     "@modulerjs/module-payment-paypal": "1.0.0",
     "@modulerjs/module-payment-sandbox": "1.0.0",
     "@modulerjs/module-supplier-sandbox": "1.0.0",
-    "@modulerjs/theme": "1.0.0",
     "@sentry/node": "11.29.0",
-    "@store/demo": "0.0.0",
     "@store/settings": "0.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

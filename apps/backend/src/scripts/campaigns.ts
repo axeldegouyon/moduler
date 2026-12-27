@@ -1,6 +1,6 @@
 import type { ExecArgs } from "@medusajs/framework/types";
-import { setupMarketing } from "@modulerjs/medusa-plugin/integrations";
-import { getRuntime } from "@modulerjs/medusa-plugin/runtime";
+import { setupMarketing } from "@modulerjs/core/integrations";
+import { getRuntime } from "@modulerjs/core/runtime";
 import { integrations } from "../integrations";
 
 /**

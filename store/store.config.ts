@@ -13,6 +13,8 @@ export default defineStoreConfig(
   {
     // Names the store in the tools that several stores share. Choose it once.
     id: "sample-store",
+    // The folder of `themes/` that draws the shop and the emails.
+    theme: "linen",
     defaultLocale: "en",
     // Keep the languages you can answer customers in. Add `fr-BE` to sell in French to Belgium:
     // the country chooses the region.

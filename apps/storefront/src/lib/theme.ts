@@ -1,8 +1,5 @@
 import "server-only";
-import theme from "@modulerjs/theme/default";
+import theme from "@theme/index";
 
-/**
- * The design of the store. To make your own, copy a theme of `@modulerjs/theme` in this app, then
- * import it here and its stylesheet in `src/theme.css`.
- */
+/** The design of the store: the theme that `store/store.config.ts` names. */
 export { theme };

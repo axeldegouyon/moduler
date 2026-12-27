@@ -5,9 +5,7 @@
   "description": "An online store built with Moduler.",
   "workspaces": [
     "store",
-    "demo",
-    "apps/*",
-    "e2e"
+    "apps/*"
   ],
   "engines": {
     "node": ">=22.23.4"
@@ -23,15 +21,12 @@
     "migrate": "npm run migrate -w backend",
     "configure": "npm run configure -w backend",
     "import": "npm run import -w backend --",
-    "demo": "npm run demo -w backend",
     "operator": "npm run operator -w backend",
     "campaigns": "npm run campaigns -w backend",
     "dev": "concurrently --kill-others --names backend,storefront \"npm run dev -w backend\" \"npm run dev -w storefront\"",
     "build": "npm run build -w backend -w storefront",
     "start": "concurrently --kill-others --names backend,storefront \"npm start -w backend\" \"npm start -w storefront\"",
     "lint": "prettier --check . && eslint . && npm run typecheck --workspaces --if-present",
-    "test": "npm test --workspaces --if-present",
-    "e2e": "npm run e2e -w e2e",
     "audit": "npm audit --audit-level=high",
     "format": "prettier --write ."
   },

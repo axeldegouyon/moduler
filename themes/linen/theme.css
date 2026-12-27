@@ -1,0 +1,9 @@
+/*
+ * Linen: a plain and light design, the starting point of the others. It comes after the stylesheet
+ * of the kit.
+ */
+@import "./styles/tokens.css";
+@import "./styles/layout.css";
+@import "./styles/home.css";
+@import "./styles/product.css";
+@import "./styles/articles.css";

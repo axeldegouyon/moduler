@@ -1,6 +1,6 @@
 import "./src/env";
 import { defineConfig } from "@medusajs/framework/utils";
-import { modulerMedusaConfig } from "@modulerjs/medusa-plugin/config/medusa";
+import { modulerMedusaConfig } from "@modulerjs/core/config/medusa";
 import config from "@store/settings";
 import { emails } from "./src/emails";
 import { reportError } from "./src/error-tracker";

@@ -9,7 +9,6 @@
     "./messages": "./messages/index.ts"
   },
   "scripts": {
-    "test": "node --test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -30,6 +29,6 @@
     "@modulerjs/module-payment-sandbox": "1.0.0"
   },
   "devDependencies": {
-    "@modulerjs/storefront-kit": "1.0.0"
+    "@modulerjs/languages": "1.0.0"
   }
 }

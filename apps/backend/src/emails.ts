@@ -1,13 +1,10 @@
-import type { EmailOptions } from "@modulerjs/medusa-plugin/services/emails/email-composer";
-import { emailLayout } from "@modulerjs/theme/default/email";
+import type { EmailOptions } from "@modulerjs/core/services/emails/email-composer";
+import { themeEmailLayout } from "@modulerjs/core/services/emails/theme-layout";
+import config from "@store/settings";
+import { root } from "./env";
 
 /**
- * How the emails of the store look. Their words are in the admin, under Moduler, Emails.
- *
- * `emailLayout` takes a logo, colours and a font. For another design, write an `EmailLayout` of
- * `@modulerjs/config/email`.
+ * How the emails of the store look: `themes/`, in the folder `email` of the theme. Their words
+ * are in the admin, under Moduler, Emails.
  */
-export const emails: EmailOptions = {
-  // For example: emailLayout({ logo: { src: "/images/logo.png", width: 160, height: 40 } })
-  layout: emailLayout(),
-};
+export const emails: EmailOptions = { layout: themeEmailLayout(root, config.theme) };

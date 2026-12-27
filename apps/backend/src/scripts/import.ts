@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
-import { importCatalogFile } from "@modulerjs/medusa-plugin/services/store/import";
+import { importCatalogFile } from "@modulerjs/core/services/store/import";
 import { root } from "../env";
 
 /**
