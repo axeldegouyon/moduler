@@ -1,3 +1,7 @@
+# The images take the themes and the modules, and nothing private.
+local/*
+!local/modules
+!local/themes
 **/node_modules
 **/.next
 **/.medusa
@@ -6,5 +10,4 @@
 **/.env.*
 .store
 **/.sandbox
-local
 apps/backend/static

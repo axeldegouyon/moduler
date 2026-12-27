@@ -15,9 +15,9 @@
   "include": [
     "next-env.d.ts",
     "src",
-    "../../modules/*/src/browser.ts",
-    "../../modules/*/src/browser.tsx",
-    "../../themes",
+    "../../local/modules/*/src/browser.ts",
+    "../../local/modules/*/src/browser.tsx",
+    "../../local/themes",
     "next.config.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

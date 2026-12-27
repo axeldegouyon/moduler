@@ -5,11 +5,14 @@ A store copies this template once: later versions do not reach it. `version` in 
 ## 1.0.0
 
 - First version.
-- The design is in `themes/`, one folder for each theme, and starts with Linen. The admin chooses the one in use, for the shop and for the emails; the page files only load the data and give it to the theme.
-- The outside services are in `modules/`, one folder for each, with a sandbox per family. The admin turns them on, with the keys of their accounts.
-- `moduler.json` lists the themes and the modules that come from npm, with their versions. `npm run add` and `npm run update` install them; `npm run installer`, with `infra/installer`, does it from the admin.
+- The design is in `local/themes/`, one folder for each theme. It is empty at first: `npm run setup` and `npm run deploy` download Linen, and Git leaves it out. The admin chooses the one in use, for the shop and for the emails; the page files only load the data and give it to the theme.
+- `local/` holds what belongs to the store: `themes/`, `modules/`, and private files, which Git and the images leave out.
+- The outside services are in `local/modules/`, one folder for each. It is empty at first: `npm run setup` and `npm run deploy` ask which ones to download, and Git leaves them out. The admin turns them on, with the keys of their accounts.
+- `npm run add`, `npm run update` and `npm run remove` change the themes and the modules; `npm run installer`, with `infra/installer`, does it from the admin.
 - The settings, the regions, the languages, the texts and the pages are in the database. `.env` only has what the server needs to start.
 - `CDN` in `.env` names the CDN in front of the store. `infra/caddy/visitors` has a file for each CDN, which says how to know the address of a visitor.
 - The uptime checks have an SMTP account of their own, `ALERT_SMTP_…`.
 - The template has no sample product and no test: `npx @modulerjs/store-testkit` tests a store, or adds the samples to a new one, and `npx @modulerjs/theme-testkit` checks its themes.
+- `npm run import <file>` and `npm run export <file>` move the products, the pages and the customers.
+- `DATABASE_URL` is empty for the PostgreSQL that runs in Docker, on a computer and on a server. Set it for a server of your own.
 - `npm run operator` creates an owner of the store. `medusa user` creates an account without a role, which cannot open the admin.

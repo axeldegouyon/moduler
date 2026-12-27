@@ -19,7 +19,7 @@ x-backend: &backend
     network: ${BUILD_NETWORK:-default}
   environment:
     &backend-environment # The database of this server is on a network without a way out: it needs no TLS.
-    DATABASE_URL: &database ${EXTERNAL_DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run npm run setup}@postgres:5432/medusa?sslmode=disable}
+    DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run npm run setup}@postgres:5432/medusa?sslmode=disable}
     REDIS_URL: redis://:${REDIS_PASSWORD:?run npm run setup}@redis:6379
     STORE_DOMAIN: ${STORE_ADDRESS:?}
     ADMIN_URL: https://${ADMIN_ADDRESS:?}
@@ -112,8 +112,6 @@ services:
     volumes:
       - uploads:/app/apps/backend/.medusa/server/static
       - store-key:/run/store
-      # A catalog to import, and its pictures.
-      - ./local:/app/local:ro
     # Outside for a database on another server, and the rates of the supplier.
     networks: [edge, internal]
     depends_on:
@@ -143,6 +141,11 @@ services:
       <<: *backend-environment
       WORKER_MODE: worker
       DISABLE_ADMIN: "true"
+    volumes:
+      - uploads:/app/apps/backend/.medusa/server/static
+      - store-key:/run/store
+      # Tells the operators when an automatic update failed.
+      - ./.store/installer/state:/run/installer/state:ro
     networks: [edge, internal]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -316,6 +319,9 @@ services:
       AWS_SECRET_ACCESS_KEY: ${RESTIC_S3_SECRET_ACCESS_KEY:-}
     volumes:
       - uploads:/uploads:ro
+      # What npm gave to this server is not in the repository.
+      - ./local/modules:/store/local/modules:ro
+      - ./local/themes:/store/local/themes:ro
       - backup:/state
     networks: [edge, internal]
     depends_on:
