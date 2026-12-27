@@ -1,5 +1,5 @@
 # What belongs to this store: its themes, its modules, and private files such as those of
-# `npm run export`, which Git ignores. What comes from npm has a .gitignore of its own.
+# `./moduler export`, which Git ignores. What `./moduler add` installs has a .gitignore of its own.
 /*
 !/.gitignore
 !/modules/

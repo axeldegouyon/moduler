@@ -9,8 +9,6 @@
     "start": "node ../../scripts/link-uploads.mjs && cd .medusa/server && medusa start",
     "migrate": "medusa db:migrate --execute-safe-links",
     "configure": "medusa exec ./src/scripts/configure.ts",
-    "import": "medusa exec ./src/scripts/import.ts",
-    "export": "medusa exec ./src/scripts/export.ts",
     "operator": "medusa exec ./src/scripts/operator.ts",
     "typecheck": "tsc --noEmit"
   },

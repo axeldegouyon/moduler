@@ -10,7 +10,7 @@ Description=Installer of the store in %f
 [Service]
 WorkingDirectory=%f
 # A shell with the settings of the user, where Node.js is found.
-ExecStart=/bin/bash -lc "exec node node_modules/@modulerjs/cli/dist/main.js installer"
+ExecStart=/bin/bash -lc "exec node moduler installer"
 Restart=always
 RestartSec=5
 

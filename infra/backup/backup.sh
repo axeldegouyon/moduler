@@ -1,5 +1,5 @@
 #!/bin/sh
-# Back up the databases, the uploaded files, the themes and the modules, encrypted, to a place off
+# Back up the database, the uploaded files, the themes and the modules, encrypted, to a place off
 # the server.
 #
 # Usage: backup now | test | restore <folder> | schedule | state | used | code | export |
@@ -13,15 +13,16 @@
 #   state     print how many products and operators the store has
 #   used      print the folder of each module that is turned on, and of the theme in use
 #   code      write the themes and the modules of the last backup
-#   export    write the databases, and the uploaded files with "all"
+#   export    write the database, and the uploaded files with "all"
 #   import    load an archive of export, or the last backup, and write its uploaded files
 set -eu
 
 at=${BACKUP_AT:-02:30}
 
 work=$(mktemp -d)
-# Always the same path, so that restic compares a dump with the one of the day before.
+# Always the same path, so that restic compares the dump with the one of the day before.
 dumps=/tmp/dumps
+database=$MEDUSA_DATABASE_URL
 server="$work/postgres"
 trap 'pg_ctl --pgdata "$server" --mode immediate stop >/dev/null 2>&1 || true; rm -rf "$work" "$dumps"' EXIT
 export RESTIC_CACHE_DIR=/tmp/restic-cache
@@ -34,26 +35,12 @@ report() {
     "http://gatus:8080/api/v1/endpoints/jobs_backup/external?success=$1" || true
 }
 
-# The address of a database. The store's own may be on another server.
-address() {
-  case "$1" in
-    medusa) echo "$MEDUSA_DATABASE_URL" ;;
-    umami) echo "postgres://umami:$UMAMI_DB_PASSWORD@postgres:5432/umami" ;;
-    dittofeed) echo "postgres://dittofeed:$DITTOFEED_DB_PASSWORD@postgres:5432/dittofeed" ;;
-  esac
-}
-
-databases="medusa umami dittofeed"
-
-# The databases of tools that never started are empty, and that is fine.
 dump() {
   mkdir -p "$dumps"
-  for name in $databases; do
-    pg_dump --format custom --file "$dumps/$name.dump" "$(address "$name")"
-  done
+  pg_dump --format custom --file "$dumps/medusa.dump" "$database"
 }
 
-query() { psql --tuples-only --no-align --command "$1" "$(address medusa)"; }
+query() { psql --tuples-only --no-align --command "$1" "$database"; }
 
 state() {
   if [ "$(query "SELECT to_regclass('public.user') IS NOT NULL AND to_regclass('public.product') IS NOT NULL")" = t ]; then
@@ -70,9 +57,7 @@ used() {
     UNION ALL SELECT 'local/themes/' || (value->>'theme') FROM store_setting WHERE key = 'setup'"
 }
 
-# A backup made by a version of the store that did not save them has none.
 code() {
-  mkdir -p "$work/restored/store"
   restic restore latest --quiet --host store --include /store --target "$work/restored" >&2
   tar -c -C "$work/restored/store" .
 }
@@ -80,7 +65,7 @@ code() {
 export_data() {
   dump
   # tar only takes one folder, so the uploaded files are linked in it.
-  [ "${1:-databases}" != all ] || ln -s /uploads "$dumps/uploads"
+  [ "${1:-database}" != all ] || ln -s /uploads "$dumps/uploads"
   tar -c -h -C "$dumps" .
 }
 
@@ -89,16 +74,13 @@ import_data() {
   if [ "${1:-}" = latest ]; then
     restic restore latest --quiet --host store --target "$work/restored" >&2
     # The archive has the paths of the container that made it.
-    mv "$work/restored$dumps"/*.dump "$work/data"
+    mv "$work/restored$dumps/medusa.dump" "$work/data"
     [ ! -d "$work/restored/uploads" ] || mv "$work/restored/uploads"/* "$work/data/uploads" 2>/dev/null || true
   else
     tar -x -C "$work/data"
   fi
-  for name in $databases; do
-    [ -f "$work/data/$name.dump" ] || continue
-    pg_restore --clean --if-exists --no-owner --exit-on-error \
-      --dbname "$(address "$name")" "$work/data/$name.dump" >&2
-  done
+  pg_restore --clean --if-exists --no-owner --exit-on-error \
+    --dbname "$database" "$work/data/medusa.dump" >&2
   tar -c -C "$work/data/uploads" .
 }
 

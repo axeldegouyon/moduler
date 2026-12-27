@@ -1,4 +1,0 @@
-{$STATS_ADDRESS} {
-	import common
-	reverse_proxy umami:3000
-}

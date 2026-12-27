@@ -1,5 +1,5 @@
-# The whole store on one server, started by `npm run deploy`. The tools beside it start
-# with COMPOSE_PROFILES in `.env`: analytics, marketing, monitoring, backup.
+# The whole store on one server, started by `./moduler deploy`. The tools beside it start
+# with COMPOSE_PROFILES in `.env`: monitoring, backup.
 name: ${COMPOSE_PROJECT_NAME:-store}
 
 x-service: &service
@@ -17,10 +17,14 @@ x-backend: &backend
     context: .
     dockerfile: apps/backend/Dockerfile
     network: ${BUILD_NETWORK:-default}
+  # The variables of the modules and of the themes. Those below win over them.
+  env_file:
+    - { path: .store/modules.env, required: false }
+    - { path: .store/themes.env, required: false }
   environment:
     &backend-environment # The database of this server is on a network without a way out: it needs no TLS.
-    DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run npm run setup}@postgres:5432/medusa?sslmode=disable}
-    REDIS_URL: redis://:${REDIS_PASSWORD:?run npm run setup}@redis:6379
+    DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run ./moduler setup}@postgres:5432/medusa?sslmode=disable}
+    REDIS_URL: redis://:${REDIS_PASSWORD:?run ./moduler setup}@redis:6379
     STORE_DOMAIN: ${STORE_ADDRESS:?}
     ADMIN_URL: https://${ADMIN_ADDRESS:?}
     LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -59,14 +63,10 @@ services:
     environment:
       STORE_ADDRESS: ${STORE_ADDRESS:?}
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:?}
-      STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
-      MARKETING_ADDRESS: ${MARKETING_ADDRESS:-marketing.localhost}
       CDN: ${CDN:-none}
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./infra/caddy/visitors:/etc/caddy/visitors:ro
-      - ./infra/caddy/analytics.caddy:/etc/caddy/sites/analytics.caddy:ro
-      - ./infra/caddy/marketing.caddy:/etc/caddy/sites/marketing.caddy:ro
       - caddy:/data
     networks: [edge]
     depends_on:
@@ -83,6 +83,8 @@ services:
       network: ${BUILD_NETWORK:-default}
       args:
         IMAGE_HOSTS: ${IMAGE_HOSTS:-}
+    env_file:
+      - { path: .store/themes.env, required: false }
     environment:
       MEDUSA_URL: http://backend:9000
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
@@ -154,10 +156,8 @@ services:
     <<: *service
     image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run npm run setup}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./moduler setup}
       MEDUSA_DB_PASSWORD: ${MEDUSA_DB_PASSWORD:?}
-      UMAMI_DB_PASSWORD: ${UMAMI_DB_PASSWORD:?}
-      DITTOFEED_DB_PASSWORD: ${DITTOFEED_DB_PASSWORD:?}
     volumes:
       - postgres:/var/lib/postgresql/data
       - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
@@ -185,93 +185,6 @@ services:
     networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
-      interval: 5s
-      retries: 20
-
-  umami:
-    <<: *service
-    profiles: [analytics]
-    image: ghcr.io/umami-software/umami:3.5.1@sha256:3a7d6bc4a873db874c0674fd38cddb2507d416dc7beccacd19e2d196d02222a0
-    cap_drop: ["ALL"]
-    environment:
-      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?}@postgres:5432/umami
-      APP_SECRET: ${UMAMI_APP_SECRET:?}
-      TWO_FACTOR_ENCRYPTION_KEY: ${UMAMI_TWO_FACTOR_KEY:?}
-      DISABLE_TELEMETRY: "1"
-    networks: [edge, internal]
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/heartbeat"]
-      interval: 10s
-      start_period: 60s
-      retries: 10
-    depends_on:
-      postgres: { condition: service_healthy }
-
-  dittofeed:
-    <<: *service
-    profiles: [marketing]
-    image: dittofeed/dittofeed-lite:v0.23.0@sha256:f8e55e9469892434b8e9afe2953d023da70772df67dd98ae742f4f07f9ea6617
-    command:
-      [
-        "node",
-        "--max-old-space-size=824",
-        "./packages/lite/dist/scripts/startLite.js",
-        "--workspace-name=Default",
-      ]
-    environment:
-      NODE_ENV: production
-      DATABASE_USER: dittofeed
-      DATABASE_PASSWORD: ${DITTOFEED_DB_PASSWORD:?}
-      DATABASE_HOST: postgres
-      DATABASE_PORT: "5432"
-      CLICKHOUSE_USER: dittofeed
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
-      CLICKHOUSE_HOST: http://clickhouse:8123
-      TEMPORAL_ADDRESS: temporal:7233
-      WORKSPACE_NAME: Default
-      AUTH_MODE: single-tenant
-      SECRET_KEY: ${DITTOFEED_SECRET_KEY:?}
-      PASSWORD: ${DITTOFEED_PASSWORD:?}
-      DASHBOARD_API_BASE: https://${MARKETING_ADDRESS:-marketing.localhost}
-      # The unsubscribe links: without it, they lead to the publisher's own service.
-      DASHBOARD_URL: https://${MARKETING_ADDRESS:-marketing.localhost}
-      BOOTSTRAP: "true"
-    networks: [edge, internal]
-    depends_on:
-      postgres: { condition: service_healthy }
-      clickhouse: { condition: service_healthy }
-      temporal: { condition: service_started }
-
-  temporal:
-    <<: *service
-    profiles: [marketing]
-    image: temporalio/auto-setup:1.22.4@sha256:b8bdd2208877ba6178bd9e46e162590965b170577659f4b1add95d9f1a69a5c2
-    environment:
-      DB: postgresql
-      DB_PORT: "5432"
-      POSTGRES_USER: dittofeed
-      POSTGRES_PWD: ${DITTOFEED_DB_PASSWORD:?}
-      POSTGRES_SEEDS: postgres
-      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/store.yaml
-    volumes:
-      - ./infra/temporal/dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/store.yaml:ro
-    networks: [internal]
-    depends_on:
-      postgres: { condition: service_healthy }
-
-  clickhouse:
-    <<: *service
-    profiles: [marketing]
-    image: clickhouse/clickhouse-server:24.12.6.70-alpine@sha256:cd450891db46cc6ffe313ca2b0fb7dbfb897a6873ca74a724cbe050a2cf62621
-    environment:
-      CLICKHOUSE_USER: dittofeed
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
-      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-    volumes:
-      - clickhouse:/var/lib/clickhouse
-    networks: [internal]
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--output-document", "-", "http://127.0.0.1:8123/ping"]
       interval: 5s
       retries: 20
 
@@ -306,8 +219,6 @@ services:
       dockerfile: infra/backup/Dockerfile
     environment:
       MEDUSA_DATABASE_URL: *database
-      UMAMI_DB_PASSWORD: ${UMAMI_DB_PASSWORD:?}
-      DITTOFEED_DB_PASSWORD: ${DITTOFEED_DB_PASSWORD:?}
       BACKUP_REPORT_TOKEN: ${BACKUP_REPORT_TOKEN:?}
       BACKUP_AT: ${BACKUP_AT:-02:30}
       BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-14}
@@ -340,5 +251,4 @@ volumes:
   uploads:
   store-key:
   caddy:
-  clickhouse:
   backup:

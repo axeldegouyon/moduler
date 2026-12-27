@@ -2,6 +2,9 @@
 local/*
 !local/modules
 !local/themes
+# The commands run on the server, not in the containers.
+cli
+moduler
 **/node_modules
 **/.next
 **/.medusa

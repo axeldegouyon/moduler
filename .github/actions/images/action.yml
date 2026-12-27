@@ -18,8 +18,7 @@ runs:
         IMAGE_PREFIX: ${{ inputs.prefix }}
         RELEASE: ${{ github.sha }}
       run: |
-        npm run tools
-        npm run setup
+        node moduler setup --no-questions
         docker compose --profile '*' config --quiet
         docker compose --profile backup build
     - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
