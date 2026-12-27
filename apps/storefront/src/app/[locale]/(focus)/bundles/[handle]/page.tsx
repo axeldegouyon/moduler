@@ -1,8 +1,8 @@
-import { landingView } from "@modulerjs/storefront-kit/server";
+import { landingView } from "@modulerjs/storefront/server";
 import { notFound } from "next/navigation";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
-import { theme } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 
 type Props = PageProps<"/[locale]/bundles/[handle]">;
 
@@ -15,6 +15,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** The landing page of a bundle, for emails and other warm traffic. */
 export default async function BundlePage(props: Props) {
+  const theme = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   return <theme.Landing {...view.props} />;

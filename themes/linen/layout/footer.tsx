@@ -1,7 +1,7 @@
-import { ConsentSettingsButton, LocaleSwitcher } from "@modulerjs/storefront-kit";
-import type { LogoProps } from "@modulerjs/storefront-kit/theme";
+import { ConsentSettingsButton, LocaleSwitcher } from "@modulerjs/storefront";
+import type { LogoProps } from "@modulerjs/storefront/theme";
 import Link from "next/link";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** The links that the law asks for in every page, the languages and the company. */
 export function Footer({ context }: LogoProps<LinenText>) {

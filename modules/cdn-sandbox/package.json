@@ -1,0 +1,29 @@
+{
+  "name": "@modulerjs/module-cdn-sandbox",
+  "version": "1.0.0",
+  "description": "Says which pages a CDN would forget, for the development of a Moduler store.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/module-cdn-sandbox"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@modulerjs/config": "^1.0.0"
+  }
+}

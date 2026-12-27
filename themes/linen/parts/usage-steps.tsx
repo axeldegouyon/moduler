@@ -1,6 +1,6 @@
-import { HowTo } from "@modulerjs/storefront-kit";
-import type { ThemeContext } from "@modulerjs/storefront-kit/theme";
-import type { LinenText } from "../texts.ts";
+import { HowTo } from "@modulerjs/storefront";
+import type { ThemeContext } from "@modulerjs/storefront/theme";
+import type { LinenText } from "../content/index.ts";
 
 /** How to use the products, before and after the purchase. */
 export function UsageSteps(props: { context: ThemeContext<LinenText>; title: string }) {

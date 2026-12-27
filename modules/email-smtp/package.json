@@ -1,0 +1,32 @@
+{
+  "name": "@modulerjs/module-email-smtp",
+  "version": "1.0.0",
+  "description": "Emails of a Moduler store through any SMTP server.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/module-email-smtp"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "nodemailer": "11.1.0"
+  },
+  "peerDependencies": {
+    "@modulerjs/config": "^1.0.0"
+  }
+}

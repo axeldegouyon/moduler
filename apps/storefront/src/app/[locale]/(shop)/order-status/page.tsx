@@ -1,4 +1,4 @@
-import { OrderStatusPage } from "@modulerjs/storefront-kit";
+import { OrderStatusPage } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/order-status", "status.title");

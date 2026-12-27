@@ -1,12 +1,15 @@
-import "./src/env";
+import { root } from "./src/env";
 import { defineConfig } from "@medusajs/framework/utils";
 import { modulerMedusaConfig } from "@modulerjs/core/config/medusa";
-import config from "@store/settings";
-import { emails } from "./src/emails";
+import { loadModules } from "@modulerjs/core/services/modules/load-modules";
+import { loadThemes } from "@modulerjs/core/services/themes/themes";
 import { reportError } from "./src/error-tracker";
-import { integrations } from "./src/integrations";
-import { supplierConnectors } from "./src/suppliers";
 
+// The folders of `modules/` and `themes/`: the admin turns them on and sets their accounts.
 export default defineConfig(
-  modulerMedusaConfig({ config, supplierConnectors, integrations, emails, onError: reportError }),
+  modulerMedusaConfig({
+    modules: loadModules(root),
+    themes: loadThemes(root),
+    onError: reportError,
+  }),
 );

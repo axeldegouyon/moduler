@@ -11,7 +11,6 @@
     "configure": "medusa exec ./src/scripts/configure.ts",
     "import": "medusa exec ./src/scripts/import.ts",
     "operator": "medusa exec ./src/scripts/operator.ts",
-    "campaigns": "medusa exec ./src/scripts/campaigns.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -24,17 +23,7 @@
     "@medusajs/utils": "2.25.4",
     "@modulerjs/config": "1.0.0",
     "@modulerjs/core": "1.0.0",
-    "@modulerjs/module-analytics-meta": "1.0.0",
-    "@modulerjs/module-analytics-sandbox": "1.0.0",
-    "@modulerjs/module-email-sandbox": "1.0.0",
-    "@modulerjs/module-email-smtp": "1.0.0",
-    "@modulerjs/module-marketing-dittofeed": "1.0.0",
-    "@modulerjs/module-marketing-sandbox": "1.0.0",
-    "@modulerjs/module-payment-paypal": "1.0.0",
-    "@modulerjs/module-payment-sandbox": "1.0.0",
-    "@modulerjs/module-supplier-sandbox": "1.0.0",
     "@sentry/node": "11.29.0",
-    "@store/settings": "0.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

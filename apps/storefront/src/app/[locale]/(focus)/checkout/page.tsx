@@ -1,5 +1,5 @@
-import { Checkout } from "@modulerjs/storefront-kit";
-import { loadPage, paymentMethods, privateMetadata } from "@/lib/pages";
+import { Checkout } from "@modulerjs/storefront";
+import { loadPage, privateMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 
 export const generateMetadata = privateMetadata("/checkout", "checkout.title");
@@ -10,10 +10,7 @@ export default async function CheckoutPage(props: PageProps<"/[locale]/checkout"
   return (
     <>
       <h1>{t("checkout.title")}</h1>
-      <Checkout
-        paymentMethods={paymentMethods()}
-        termsPath={await store.pages.pathOf(locale, "terms")}
-      />
+      <Checkout termsPath={await store.pages.pathOf(locale, "terms")} />
     </>
   );
 }

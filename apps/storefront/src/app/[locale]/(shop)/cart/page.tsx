@@ -1,4 +1,4 @@
-import { CartPage } from "@modulerjs/storefront-kit";
+import { CartPage } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/cart", "cart.title");

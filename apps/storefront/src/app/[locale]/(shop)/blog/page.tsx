@@ -1,20 +1,17 @@
-import { blogView, JsonLd } from "@modulerjs/storefront-kit/server";
+import { blogView, JsonLd } from "@modulerjs/storefront/server";
 import { notFound } from "next/navigation";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
-import { theme } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 
 type Props = PageProps<"/[locale]/blog">;
 
-const load = async (props: Props) => {
-  const context = await loadContext(props);
-  const { t } = context;
-  return blogView(store, context, { title: t("blog.title"), description: t("blog.description") });
-};
+const load = async (props: Props) => blogView(store, await loadContext(props));
 export const generateMetadata = viewMetadata(load);
 
 /** Every article: a new one shows by itself. */
 export default async function BlogPage(props: Props) {
+  const theme = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   return (

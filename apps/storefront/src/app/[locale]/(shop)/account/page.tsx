@@ -1,4 +1,4 @@
-import { AccountPage } from "@modulerjs/storefront-kit";
+import { AccountPage } from "@modulerjs/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/account", "account.title");

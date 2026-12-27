@@ -1,22 +1,10 @@
 import "server-only";
-import { pageMetadata, readContext, type View } from "@modulerjs/storefront-kit/server";
+import type { MessageKey } from "@modulerjs/storefront";
+import { pageMetadata, readContext, type View } from "@modulerjs/storefront/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { store } from "./storefront";
-import { type StoreText, textsOf } from "./texts";
-
-/** How the accepted payment methods are named above the button. */
-const METHODS: Readonly<Record<string, string[]>> = {
-  stripe: ["Visa", "Mastercard", "Apple Pay", "Google Pay"],
-  paypal: ["PayPal"],
-  system: ["Test"],
-};
-
-/** @returns The names of what the store accepts, in the order it chose. */
-export function paymentMethods(): string[] {
-  const providers = new Set(store.base.regions.flatMap((region) => region.paymentProviders));
-  return [...providers].flatMap((provider) => METHODS[provider] ?? []);
-}
+import { loadTheme } from "./theme";
 
 interface LocaleParams {
   params: Promise<{ locale: string }>;
@@ -26,18 +14,23 @@ interface LocaleParams {
  * Read the locale of a page.
  *
  * @param props The props of the page.
- * @returns The locale and its texts; a language the store does not have is a missing page.
+ * @returns The locale, and what writes the texts of the theme and of the storefront package. A
+ *   language the store does not have is a missing page.
  */
 export async function loadPage({ params }: LocaleParams) {
   const { locale } = await params;
-  if (!store.base.locales.includes(locale)) notFound();
-  return { locale, ...textsOf(locale) };
+  const { locales } = await store.readConfig();
+  if (!locales.includes(locale)) notFound();
+  const { content } = await loadTheme();
+  const { t } = await store.readShop(locale, content);
+  return { locale, t };
 }
 
 /** @param props The props of a page. @returns What the theme receives in all its parts. */
 export async function loadContext(props: LocaleParams) {
-  const { locale, t } = await loadPage(props);
-  return readContext(store, { locale, t, paymentMethods: paymentMethods() });
+  const { locale } = await loadPage(props);
+  const { content } = await loadTheme();
+  return readContext(store, { locale, content });
 }
 
 /**
@@ -57,7 +50,7 @@ export function viewMetadata<Props>(load: (props: Props) => Promise<View<unknown
  * @param title Its title, one of the texts.
  * @returns Next's `generateMetadata`.
  */
-export function privateMetadata(path: string, title: Parameters<StoreText>[0]) {
+export function privateMetadata(path: string, title: MessageKey) {
   return async (props: LocaleParams): Promise<Metadata> => {
     const { locale, t } = await loadPage(props);
     return pageMetadata(await store.readConfig(), {

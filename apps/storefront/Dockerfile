@@ -4,13 +4,13 @@ FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 STANDALONE=1
 COPY package.json package-lock.json .npmrc ./
-COPY store/package.json store/
 COPY apps/backend/package.json apps/backend/
 COPY apps/storefront/package.json apps/storefront/
-RUN --mount=type=cache,target=/root/.npm npm ci -w storefront -w store --no-audit
-COPY tsconfig.base.json ./
-COPY store store
+COPY modules modules
 COPY themes themes
+# The packages of the storefront and of each module, whose browser part goes in the pages.
+RUN --mount=type=cache,target=/root/.npm npm ci -w storefront $(printf -- '-w %s ' modules/*) --no-audit
+COPY tsconfig.base.json ./
 COPY apps/storefront apps/storefront
 ARG IMAGE_HOSTS=
 RUN npm run build -w storefront
@@ -24,6 +24,8 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/apps/storefront/.next/standalone ./
 COPY --from=build --chown=node:node /app/apps/storefront/.next/static apps/storefront/.next/static
 COPY --from=build --chown=node:node /app/apps/storefront/public apps/storefront/public
+# The styles of the themes, which are read while the store runs.
+COPY --chown=node:node themes themes
 USER 1000
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 \

@@ -1,8 +1,8 @@
-import { contentView, JsonLd } from "@modulerjs/storefront-kit/server";
+import { contentView, JsonLd } from "@modulerjs/storefront/server";
 import { notFound } from "next/navigation";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
-import { theme } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 
 type Props = PageProps<"/[locale]/[...slug]">;
 
@@ -13,8 +13,9 @@ const load = async (props: Props) =>
   contentView(store, await loadContext(props), (await props.params).slug.join("/"));
 export const generateMetadata = viewMetadata(load);
 
-/** A page written in the admin or in `store/content`: legal pages, articles and any other. */
+/** A page written in the admin: legal pages, articles and any other. */
 export default async function ContentPage(props: Props) {
+  const theme = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   return (

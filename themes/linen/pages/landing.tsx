@@ -5,11 +5,11 @@ import {
   RatingSummary,
   Reviews,
   SafetyInfo,
-} from "@modulerjs/storefront-kit";
-import type { LandingProps } from "@modulerjs/storefront-kit/theme";
+} from "@modulerjs/storefront";
+import type { LandingProps } from "@modulerjs/storefront/theme";
 import { BuyArea } from "../parts/buy-area.tsx";
 import { ProductStory } from "../parts/product-story.tsx";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** The landing page of a bundle, for emails and other warm traffic, with one thing to do. */
 export function Landing(props: LandingProps<LinenText>) {

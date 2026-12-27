@@ -1,7 +1,7 @@
-import { Picture } from "@modulerjs/storefront-kit";
-import type { BlogProps } from "@modulerjs/storefront-kit/theme";
+import { Picture } from "@modulerjs/storefront";
+import type { BlogProps } from "@modulerjs/storefront/theme";
 import Link from "next/link";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** Articles with their picture, their title and what they are about. */
 export function ArticleList(props: BlogProps<LinenText> & { headingLevel: 2 | 3 }) {

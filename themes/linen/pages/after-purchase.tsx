@@ -1,7 +1,7 @@
-import { RelatedProducts } from "@modulerjs/storefront-kit";
-import type { AfterPurchaseProps } from "@modulerjs/storefront-kit/theme";
+import { RelatedProducts } from "@modulerjs/storefront";
+import type { AfterPurchaseProps } from "@modulerjs/storefront/theme";
 import { UsageSteps } from "../parts/usage-steps.tsx";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** Says how to use the products, and suggests one that goes with them. */
 export function AfterPurchase({ context, products }: AfterPurchaseProps<LinenText>) {

@@ -11,7 +11,6 @@ x-service: &service
 
 x-backend: &backend
   <<: *service
-  extends: { file: infra/settings.yaml, service: settings }
   image: ${IMAGE_PREFIX:-store}-backend:${RELEASE:-latest}
   cap_drop: ["ALL"]
   build:
@@ -22,8 +21,10 @@ x-backend: &backend
     &backend-environment # The database of this server is on a network without a way out: it needs no TLS.
     DATABASE_URL: &database ${EXTERNAL_DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run npm run setup}@postgres:5432/medusa?sslmode=disable}
     REDIS_URL: redis://:${REDIS_PASSWORD:?run npm run setup}@redis:6379
+    STORE_DOMAIN: ${STORE_ADDRESS:?}
     ADMIN_URL: https://${ADMIN_ADDRESS:?}
     LOG_LEVEL: ${LOG_LEVEL:-info}
+    CATALOG_CACHE_SECONDS: ${CATALOG_CACHE_SECONDS:-}
     RELEASE: ${RELEASE:-latest}
     JWT_SECRET: ${JWT_SECRET:?}
     COOKIE_SECRET: ${COOKIE_SECRET:?}
@@ -32,17 +33,8 @@ x-backend: &backend
     STOREFRONT_URL: http://storefront:3000
     STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
     PUBLISHABLE_KEY_FILE: /run/store/publishable-key
+    INSTALLER_FOLDER: /run/installer
     # Set only what the store uses; an empty value counts as missing.
-    STRIPE_API_KEY: ${STRIPE_API_KEY:-}
-    STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-    STRIPE_CONNECT_WEBHOOK_SECRET: ${STRIPE_CONNECT_WEBHOOK_SECRET:-}
-    PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
-    PAYPAL_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-}
-    PAYPAL_PAYOUTS_WEBHOOK_ID: ${PAYPAL_PAYOUTS_WEBHOOK_ID:-}
-    DITTOFEED_WRITE_KEY: ${DITTOFEED_WRITE_KEY:-}
-    DITTOFEED_ADMIN_KEY: ${DITTOFEED_ADMIN_KEY:-}
-    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-    META_CAPI_ACCESS_TOKEN: ${META_CAPI_ACCESS_TOKEN:-}
     SENTRY_DSN: ${SENTRY_DSN:-}
     S3_BUCKET: ${S3_BUCKET:-}
     S3_REGION: ${S3_REGION:-}
@@ -69,7 +61,7 @@ services:
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:?}
       STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
       MARKETING_ADDRESS: ${MARKETING_ADDRESS:-marketing.localhost}
-      CDN: ${STORE_CDN_ADAPTER_KEY:-none}
+      CDN: ${CDN:-none}
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./infra/caddy/visitors:/etc/caddy/visitors:ro
@@ -83,7 +75,6 @@ services:
 
   storefront:
     <<: *service
-    extends: { file: infra/settings.yaml, service: settings }
     image: ${IMAGE_PREFIX:-store}-storefront:${RELEASE:-latest}
     cap_drop: ["ALL"]
     build:
@@ -97,18 +88,13 @@ services:
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
       PUBLISHABLE_KEY_FILE: /run/store/publishable-key
       IMAGE_HOSTS: ${IMAGE_HOSTS:-}
-      # The secret of the CDN, only here.
-      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
-      FASTLY_API_TOKEN: ${FASTLY_API_TOKEN:-}
-      CLOUDFRONT_ACCESS_KEY_ID: ${CLOUDFRONT_ACCESS_KEY_ID:-}
-      CLOUDFRONT_SECRET_ACCESS_KEY: ${CLOUDFRONT_SECRET_ACCESS_KEY:-}
     volumes:
       - store-key:/run/store:ro
     networks: [edge, internal]
     depends_on:
       backend: { condition: service_healthy }
 
-  # Updates the database, fills what it lacks and applies the store config, then stops; the apps wait for it.
+  # Updates the database and fills what it lacks, then stops; the apps wait for it.
   migrate:
     <<: *backend
     restart: "no"
@@ -120,8 +106,8 @@ services:
       ]
     environment:
       <<: *backend-environment
-      # The first settings of a new store. Later ones are in the admin.
-      SETUP_SETTINGS:
+      # What a new store starts with. The admin changes it later.
+      SETUP_ANSWERS:
     healthcheck: { disable: true }
     volumes:
       - uploads:/app/apps/backend/.medusa/server/static
@@ -139,6 +125,13 @@ services:
     environment:
       <<: *backend-environment
       WORKER_MODE: server
+    volumes:
+      - uploads:/app/apps/backend/.medusa/server/static
+      - store-key:/run/store
+      # What the admin asks `moduler installer` for, and what it answers. Nothing else of the
+      # server is within reach of the store.
+      - ./.store/installer/requests:/run/installer/requests
+      - ./.store/installer/state:/run/installer/state:ro
     networks: [edge, internal]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -287,11 +280,11 @@ services:
     environment:
       PUBLIC_STORE_URL: https://${STORE_ADDRESS:?}
       BACKUP_REPORT_TOKEN: ${BACKUP_REPORT_TOKEN:?}
-      SMTP_HOST: ${STORE_EMAIL_SMTP_HOST:-localhost}
-      SMTP_PORT: ${STORE_EMAIL_SMTP_PORT:-587}
-      SMTP_USER: ${STORE_EMAIL_SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      ALERT_FROM: ${STORE_EMAIL_FROM_ADDRESS:-store@example.com}
+      SMTP_HOST: ${ALERT_SMTP_HOST:-localhost}
+      SMTP_PORT: ${ALERT_SMTP_PORT:-587}
+      SMTP_USER: ${ALERT_SMTP_USER:-}
+      SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+      ALERT_FROM: ${ALERT_FROM:-store@example.com}
       ALERT_TO: ${ALERT_TO:-operator@example.com}
     # The status page is for operators: open it through an SSH tunnel.
     ports:

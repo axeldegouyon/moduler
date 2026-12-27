@@ -1,0 +1,29 @@
+{
+  "name": "@modulerjs/module-marketing-sandbox",
+  "version": "1.0.0",
+  "description": "A marketing tool in memory for a Moduler store, for development.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axeldegouyon/moduler.git",
+    "directory": "packages/module-marketing-sandbox"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.*"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@modulerjs/config": "^1.0.0"
+  }
+}

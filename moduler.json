@@ -1,0 +1,72 @@
+{
+  "packages": {
+    "@modulerjs/module-analytics-google-tag": {
+      "version": "1.0.0",
+      "integrity": "sha256-HNi8RarhqlWQVCZ1srZphdOflvOtfwswymKACqbBrG8="
+    },
+    "@modulerjs/module-analytics-meta": {
+      "version": "1.0.0",
+      "integrity": "sha256-7wUjlK55j+MzTqzAzMMxmXFnp3X4FOUbvn6T2ZMlnJ8="
+    },
+    "@modulerjs/module-analytics-sandbox": {
+      "version": "1.0.0",
+      "integrity": "sha256-CUjbNUzYn7SSqUKpUEohzPEAfHXi/xo8FrYrLd+sjWE="
+    },
+    "@modulerjs/module-analytics-umami": {
+      "version": "1.0.0",
+      "integrity": "sha256-5c3agKx0n2Tlzq2w0dHEia19bTRDKy034NVCK5QpCrc="
+    },
+    "@modulerjs/module-cdn-cloudflare": {
+      "version": "1.0.0",
+      "integrity": "sha256-0DoFbMy3pjBTyrIirGxJYwgOd1G8hdKHHaEuyzXhEc0="
+    },
+    "@modulerjs/module-cdn-cloudfront": {
+      "version": "1.0.0",
+      "integrity": "sha256-KomT4Q68l9F5zscfrIgqL0h0JlNaTHtp2VMUo+w7r7o="
+    },
+    "@modulerjs/module-cdn-fastly": {
+      "version": "1.0.0",
+      "integrity": "sha256-wKS++DluEBGFLz3e7q7qljhogn20zKDoeD1UTxHBQzI="
+    },
+    "@modulerjs/module-cdn-sandbox": {
+      "version": "1.0.0",
+      "integrity": "sha256-F3XGaJkTPaJ3B9BTQkoEBEKx7QTH8eIePpHZwJbRzUI="
+    },
+    "@modulerjs/module-email-sandbox": {
+      "version": "1.0.0",
+      "integrity": "sha256-APSvLbjDCxQMs1a3qWwCE3CJTNMjwQeoDoDjyNBMQB4="
+    },
+    "@modulerjs/module-email-smtp": {
+      "version": "1.0.0",
+      "integrity": "sha256-enL6076MeUwyKHtlh+uBTvM6fdotIssPCproq4VL5kw="
+    },
+    "@modulerjs/module-marketing-dittofeed": {
+      "version": "1.0.0",
+      "integrity": "sha256-Hv6XXahWn3fIA1j/oTr4BzRMleuij1js7kSmMMuYxa8="
+    },
+    "@modulerjs/module-marketing-sandbox": {
+      "version": "1.0.0",
+      "integrity": "sha256-RXDPzceIXxHn3d/xp8wR7TGbpqO3S7dGTxwYgUo2YAw="
+    },
+    "@modulerjs/module-payment-paypal": {
+      "version": "1.0.0",
+      "integrity": "sha256-qGbCbmEJctGAQmCwmcycv5JuEiE88Hwhrl8gTowVjdc="
+    },
+    "@modulerjs/module-payment-sandbox": {
+      "version": "1.0.0",
+      "integrity": "sha256-HziV12Al5mEvX6SOJO0+o37M/kk2TEqKu2CwPTL/dic="
+    },
+    "@modulerjs/module-payment-stripe": {
+      "version": "1.0.0",
+      "integrity": "sha256-GkQpYLO0VQiSDrCWJhLmpu3Ci6IrIBRpX2EeiJCbxio="
+    },
+    "@modulerjs/module-supplier-sandbox": {
+      "version": "1.0.0",
+      "integrity": "sha256-6dp15khMuDJP/NOnn6dmGwGOgiOLvHJdOLmZGIsBgEA="
+    },
+    "@modulerjs/theme-linen": {
+      "version": "1.0.0",
+      "integrity": "sha256-e/TwejlCmp4NMjZzz339yz3mMEhNj2SkFcZocnPvd0k="
+    }
+  }
+}

@@ -10,11 +10,11 @@ import {
   RelatedProducts,
   Reviews,
   SafetyInfo,
-} from "@modulerjs/storefront-kit";
-import type { ProductProps } from "@modulerjs/storefront-kit/theme";
+} from "@modulerjs/storefront";
+import type { ProductProps } from "@modulerjs/storefront/theme";
 import { BuyArea } from "../parts/buy-area.tsx";
 import { ProductStory } from "../parts/product-story.tsx";
-import type { LinenText } from "../texts.ts";
+import type { LinenText } from "../content/index.ts";
 
 /** A product, from what it changes for the customer to the proof and the related products. */
 export function StandardProduct(props: ProductProps<LinenText>) {

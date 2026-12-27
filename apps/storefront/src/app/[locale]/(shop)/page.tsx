@@ -1,18 +1,15 @@
-import { homeView } from "@modulerjs/storefront-kit/server";
+import { homeView } from "@modulerjs/storefront/server";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
-import { theme } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 
 type Props = PageProps<"/[locale]">;
 
-const load = async (props: Props) => {
-  const context = await loadContext(props);
-  const { t } = context;
-  return homeView(store, context, { title: t("home.title"), description: t("home.description") });
-};
+const load = async (props: Props) => homeView(store, await loadContext(props));
 export const generateMetadata = viewMetadata(load);
 
 /** The home page. */
 export default async function HomePage(props: Props) {
+  const theme = await loadTheme();
   return <theme.Home {...(await load(props)).props} />;
 }
