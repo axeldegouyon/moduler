@@ -11,6 +11,7 @@
     "configure": "medusa exec ./src/scripts/configure.ts",
     "import": "medusa exec ./src/scripts/import.ts",
     "demo": "medusa exec ./src/scripts/demo.ts",
+    "operator": "medusa exec ./src/scripts/operator.ts",
     "emails": "medusa exec ./src/scripts/emails.ts",
     "typecheck": "tsc --noEmit"
   },

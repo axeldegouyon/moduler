@@ -9,10 +9,15 @@ export const en = {
   "home.guides": "Guides",
   "home.capture": "Receive our care guide by email when you join our list",
 
+  "blog.title": "Blog",
+  "blog.description": "Ideas, advice and news from the store.",
+  "blog.more": "More to read",
+
   "nav.main": "Main",
   "nav.skip": "Skip to the content",
   "nav.menu": "Menu",
   "nav.account": "Account",
+  "nav.blog": "Blog",
   "footer.pages": "Information",
   "footer.help": "Help",
   "footer.order": "Where is my order?",

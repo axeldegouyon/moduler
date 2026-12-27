@@ -12,10 +12,15 @@ export const de: ThemeMessages = {
   "home.guides": "Ratgeber",
   "home.capture": "Unseren Pflegeratgeber per E-Mail erhalten, wenn Sie sich anmelden",
 
+  "blog.title": "Blog",
+  "blog.description": "Ideen, Tipps und Neues aus dem Shop.",
+  "blog.more": "Mehr lesen",
+
   "nav.main": "Hauptnavigation",
   "nav.skip": "Zum Inhalt springen",
   "nav.menu": "Menü",
   "nav.account": "Konto",
+  "nav.blog": "Blog",
 
   "footer.pages": "Informationen",
   "footer.help": "Hilfe",

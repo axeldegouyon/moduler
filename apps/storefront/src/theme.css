@@ -1,0 +1,11 @@
+/*
+ * The styles of every page: the kit's, then those of the theme that `src/lib/theme.ts` names.
+ * Import the theme of your own here to use another one.
+ */
+@import "@modulerjs/storefront-kit/styles.css";
+@import "@modulerjs/theme/default/theme.css";
+
+/* What this store changes in the theme. Keep text at a contrast of 4.5:1 or more. */
+:root {
+  /* --color-accent: #1d5a49; */
+}

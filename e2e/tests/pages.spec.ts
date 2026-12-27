@@ -10,6 +10,7 @@ const PAGES = [
   "/en/products/breakfast-set",
   "/en/bundles/breakfast-set",
   "/en/guides/choose-a-mug",
+  "/en/blog",
   "/en/contact",
   "/en/privacy",
   "/en/cart",

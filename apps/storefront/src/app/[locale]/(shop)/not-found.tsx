@@ -2,12 +2,12 @@
 
 import { useStore } from "@modulerjs/storefront-kit";
 import Link from "next/link";
-import type { ThemeText } from "@/lib/texts";
+import type { StoreText } from "@/lib/texts";
 
 /** A page that does not exist. */
 export default function NotFound() {
   const { href, t: write } = useStore();
-  const t = write as ThemeText;
+  const t = write as StoreText;
   return (
     <div className="narrow">
       <h1>{t("notFound.title")}</h1>
