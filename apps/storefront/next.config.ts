@@ -1,6 +1,6 @@
 import { root } from "./env.ts";
 import { join } from "node:path";
-import { checkContent, securityHeaders } from "@modulerjs/storefront-kit/next-config";
+import { checkContent, securityHeaders, themeAlias } from "@modulerjs/storefront-kit/next-config";
 import config from "@store/settings";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
@@ -15,7 +15,8 @@ export default async function nextConfig(phase: string): Promise<NextConfig> {
     outputFileTracingRoot: root,
     outputFileTracingIncludes: { "/**": ["../../store/content/**/*"] },
     poweredByHeader: false,
-    transpilePackages: ["@store/settings", "@store/theme"],
+    transpilePackages: ["@store/settings"],
+    turbopack: { resolveAlias: themeAlias(config, root) },
     images: {
       formats: ["image/avif", "image/webp"],
       remotePatterns: imageHosts.map((hostname) => ({ protocol: "https", hostname })),

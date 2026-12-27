@@ -1,17 +1,12 @@
 import type { EmailLayout } from "@modulerjs/config/email";
-import type { EmailDesignOptions } from "./options.ts";
 import { standardEmail } from "./standard.ts";
 
-export type { EmailColors, EmailDesignOptions } from "./options.ts";
+// For example, with a logo: { logo: { src: "/images/logo.png", width: 160, height: 40 } }
+const standard = standardEmail();
 
 /**
- * Build the design of the emails. Each other file of this folder is one design.
- *
- * @param options The logo, the colours and the font of the store.
- * @returns The design, for `modulerMedusaConfig`.
+ * The design of the emails. Each other file of this folder is one design. One is enough here: a
+ * theme that has several chooses one from `email.template`.
  */
-export function emailLayout(options: EmailDesignOptions = {}): EmailLayout {
-  const standard = standardEmail(options);
-  // One design is enough here. A theme that has several chooses one from `email.template`.
-  return (email) => standard(email);
-}
+const layout: EmailLayout = (email) => standard(email);
+export default layout;

@@ -15,11 +15,6 @@ apps/backend/static/
 # What the sandboxes receive in development
 .sandbox/
 
-# Tests and reports
-coverage/
-playwright-report/
-test-results/
-
 # Secrets and local settings
 .env
 .env.*

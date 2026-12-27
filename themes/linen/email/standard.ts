@@ -9,8 +9,8 @@ import {
 import { COLORS, type EmailDesignOptions, FONT } from "./options.ts";
 
 /**
- * Build a design with the name of the store above one light panel. It uses tables and inline styles, because many mailboxes still
- * ignore the rest.
+ * Build a design with the name of the store above one light panel. It uses tables and inline
+ * styles, because many mailboxes still ignore the rest.
  *
  * @param options The logo, the colours and the font of the store.
  * @returns The design.

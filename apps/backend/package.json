@@ -10,7 +10,6 @@
     "migrate": "medusa db:migrate --execute-safe-links",
     "configure": "medusa exec ./src/scripts/configure.ts",
     "import": "medusa exec ./src/scripts/import.ts",
-    "demo": "medusa exec ./src/scripts/demo.ts",
     "operator": "medusa exec ./src/scripts/operator.ts",
     "campaigns": "medusa exec ./src/scripts/campaigns.ts",
     "typecheck": "tsc --noEmit"
@@ -35,9 +34,7 @@
     "@modulerjs/module-payment-sandbox": "1.0.0",
     "@modulerjs/module-supplier-sandbox": "1.0.0",
     "@sentry/node": "11.29.0",
-    "@store/demo": "0.0.0",
     "@store/settings": "0.0.0",
-    "@store/theme": "0.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -1,13 +1,10 @@
 import type { EmailOptions } from "@modulerjs/core/services/emails/email-composer";
-import { emailLayout } from "@store/theme/email";
+import { themeEmailLayout } from "@modulerjs/core/services/emails/theme-layout";
+import config from "@store/settings";
+import { root } from "./env";
 
 /**
- * How the emails of the store look. Their words are in the admin, under Moduler, Emails.
- *
- * `emailLayout` takes a logo, colours and a font. The designs are in `themes/`, in the folder
- * `email` of the theme.
+ * How the emails of the store look: `themes/`, in the folder `email` of the theme. Their words
+ * are in the admin, under Moduler, Emails.
  */
-export const emails: EmailOptions = {
-  // For example: emailLayout({ logo: { src: "/images/logo.png", width: 160, height: 40 } })
-  layout: emailLayout(),
-};
+export const emails: EmailOptions = { layout: themeEmailLayout(root, config.theme) };

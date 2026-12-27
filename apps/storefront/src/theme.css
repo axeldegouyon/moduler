@@ -1,6 +1,6 @@
 /*
  * The styles of every page: the kit's, then those of the theme. Change the colours, the fonts and
- * the spaces in `themes/`.
+ * the spaces in `themes/`. `next.config.ts` finds the theme that the store config names.
  */
 @import "@modulerjs/storefront-kit/styles.css";
-@import "@store/theme/theme.css";
+@import "@theme/theme.css";

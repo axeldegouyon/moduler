@@ -3,8 +3,6 @@
     "target": "ES2021",
     "module": "Node16",
     "moduleResolution": "Node16",
-    // The files of the theme name each other with `.ts`, which Node asks for.
-    "rewriteRelativeImportExtensions": true,
     "lib": ["ES2023"],
     "esModuleInterop": true,
     "emitDecoratorMetadata": true,

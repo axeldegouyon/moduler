@@ -5,12 +5,9 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 STANDALONE=1
 COPY package.json package-lock.json .npmrc ./
 COPY store/package.json store/
-COPY themes/package.json themes/
-COPY demo/package.json demo/
 COPY apps/backend/package.json apps/backend/
 COPY apps/storefront/package.json apps/storefront/
-COPY e2e/package.json e2e/
-RUN --mount=type=cache,target=/root/.npm npm ci -w storefront -w store -w themes --no-audit
+RUN --mount=type=cache,target=/root/.npm npm ci -w storefront -w store --no-audit
 COPY tsconfig.base.json ./
 COPY store store
 COPY themes themes
