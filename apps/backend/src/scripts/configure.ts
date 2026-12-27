@@ -8,7 +8,7 @@ import { setupStore, type StoreAnswers } from "@modulerjs/core/services/store/se
  * regions, the taxes, the languages and the shipping options. It runs at every deployment, and
  * changes neither a product nor a setting that exists.
  *
- * `SETUP_ANSWERS` holds what a new store starts with, as JSON; `npm run deploy` writes it.
+ * `SETUP_ANSWERS` holds what a new store starts with, as JSON; `./moduler deploy` writes it.
  *
  * @param args Medusa's container.
  * @throws If something cannot be applied.

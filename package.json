@@ -12,42 +12,34 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "setup": "moduler setup",
-    "deploy": "moduler deploy",
-    "update": "moduler update",
-    "list": "moduler list",
-    "add": "moduler add",
-    "remove": "moduler remove",
-    "installer": "moduler installer",
-    "backup": "moduler backup",
-    "restore": "moduler restore",
-    "tools": "npm ci --omit=dev --workspaces=false --no-audit --no-fund",
     "services": "docker compose -f compose.dev.yaml up -d --wait",
     "migrate": "npm run migrate -w backend",
     "configure": "npm run configure -w backend",
-    "import": "moduler import",
-    "export": "moduler export",
     "operator": "npm run operator -w backend",
     "dev": "concurrently --kill-others --names backend,storefront \"npm run dev -w backend\" \"npm run dev -w storefront\"",
     "build": "npm run build -w backend -w storefront",
     "start": "concurrently --kill-others --names backend,storefront \"npm start -w backend\" \"npm start -w storefront\"",
-    "lint": "prettier --check . && eslint . && npm run typecheck --workspaces --if-present",
+    "lint": "prettier --check . && eslint . && tsc -p cli && npm run typecheck --workspaces --if-present",
+    "test": "vitest run --root cli",
     "audit": "npm audit --audit-level=high",
     "format": "prettier --write ."
   },
   "dependencies": {
-    "@modulerjs/cli": "1.0.0"
+    "fflate": "0.8.4",
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.8",
+    "@types/semver": "7.8.0",
     "concurrently": "10.1.0",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
   },
   "overrides": {
     "@mapbox/node-pre-gyp": {

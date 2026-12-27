@@ -1,4 +1,0 @@
-# Settings of the workflow engine behind Dittofeed's journeys; the defaults are enough here.
-limit.maxIDLength:
-  - value: 255
-    constraints: {}
