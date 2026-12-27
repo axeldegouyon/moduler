@@ -6,10 +6,9 @@ ENV NEXT_TELEMETRY_DISABLED=1 STANDALONE=1
 COPY package.json package-lock.json .npmrc ./
 COPY apps/backend/package.json apps/backend/
 COPY apps/storefront/package.json apps/storefront/
-COPY modules modules
-COPY themes themes
+COPY local local
 # The packages of the storefront and of each module, whose browser part goes in the pages.
-RUN --mount=type=cache,target=/root/.npm npm ci -w storefront $(printf -- '-w %s ' modules/*) --no-audit
+RUN --mount=type=cache,target=/root/.npm npm ci -w storefront $(find local/modules -mindepth 2 -maxdepth 2 -name package.json -printf '-w %h ') --no-audit
 COPY tsconfig.base.json ./
 COPY apps/storefront apps/storefront
 ARG IMAGE_HOSTS=
@@ -25,7 +24,7 @@ COPY --from=build --chown=node:node /app/apps/storefront/.next/standalone ./
 COPY --from=build --chown=node:node /app/apps/storefront/.next/static apps/storefront/.next/static
 COPY --from=build --chown=node:node /app/apps/storefront/public apps/storefront/public
 # The styles of the themes, which are read while the store runs.
-COPY --chown=node:node themes themes
+COPY --chown=node:node local/themes local/themes
 USER 1000
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 \

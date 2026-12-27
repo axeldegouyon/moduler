@@ -1,7 +1,9 @@
 #!/bin/sh
-# Back up the databases and the uploaded files, encrypted, to a place off the server.
+# Back up the databases, the uploaded files, the themes and the modules, encrypted, to a place off
+# the server.
 #
-# Usage: backup now | test | restore <folder> | schedule | state | export | import [latest]
+# Usage: backup now | test | restore <folder> | schedule | state | used | code | export |
+#        import [latest]
 #   now       back up, then forget what is older than the retention
 #   test      restore the last backup into a temporary Postgres and count the orders
 #   restore   write the last backup to a folder of the container
@@ -9,6 +11,8 @@
 #
 # Used by the `moduler` commands, which exchange tar archives through the input and output:
 #   state     print how many products and operators the store has
+#   used      print the folder of each module that is turned on, and of the theme in use
+#   code      write the themes and the modules of the last backup
 #   export    write the databases, and the uploaded files with "all"
 #   import    load an archive of export, or the last backup, and write its uploaded files
 set -eu
@@ -49,13 +53,28 @@ dump() {
   done
 }
 
+query() { psql --tuples-only --no-align --command "$1" "$(address medusa)"; }
+
 state() {
-  query() { psql --tuples-only --no-align --command "$1" "$(address medusa)"; }
   if [ "$(query "SELECT to_regclass('public.user') IS NOT NULL AND to_regclass('public.product') IS NOT NULL")" = t ]; then
     query 'SELECT (SELECT count(*) FROM product WHERE deleted_at IS NULL) || chr(32) || (SELECT count(*) FROM "user" WHERE deleted_at IS NULL)'
   else
     echo "0 0"
   fi
+}
+
+# The module "payment:payPal" is in the folder "local/modules/payment-pay-pal".
+used() {
+  query "SELECT 'local/modules/' || lower(regexp_replace(replace(key, ':', '-'), '([A-Z])', '-\\1', 'g'))
+    FROM store_module WHERE is_active AND deleted_at IS NULL
+    UNION ALL SELECT 'local/themes/' || (value->>'theme') FROM store_setting WHERE key = 'setup'"
+}
+
+# A backup made by a version of the store that did not save them has none.
+code() {
+  mkdir -p "$work/restored/store"
+  restic restore latest --quiet --host store --include /store --target "$work/restored" >&2
+  tar -c -C "$work/restored/store" .
 }
 
 export_data() {
@@ -86,7 +105,7 @@ import_data() {
 backup() {
   restic cat config >/dev/null 2>&1 || restic init
   dump
-  restic backup --quiet --host store "$dumps" /uploads
+  restic backup --quiet --host store --exclude node_modules "$dumps" /uploads /store
   restic forget --quiet --host store --group-by host --prune \
     --keep-daily "${BACKUP_KEEP_DAILY:-14}" --keep-weekly "${BACKUP_KEEP_WEEKLY:-8}" \
     --keep-monthly "${BACKUP_KEEP_MONTHLY:-12}"
@@ -123,6 +142,8 @@ case "${1:-}" in
   test) check ;;
   restore) restic restore latest --host store --target "$2" ;;
   state) state ;;
+  used) used ;;
+  code) code ;;
   export) export_data "${2:-}" ;;
   import) import_data "${2:-}" ;;
   schedule)
@@ -139,7 +160,7 @@ case "${1:-}" in
     done
     ;;
   *)
-    echo "Usage: backup now | test | restore <folder> | schedule | state | export | import" >&2
+    echo "Usage: backup now | test | restore <folder> | schedule | state | used | code | export | import" >&2
     exit 64
     ;;
 esac

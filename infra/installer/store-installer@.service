@@ -1,5 +1,5 @@
-# Installs the themes and the modules that the owners choose in the admin. It runs as the user who
-# deploys the store. From the folder of the store:
+# Installs, updates and removes the themes and the modules that the owners choose in the admin, and
+# looks for new versions every night. It runs as the user who deploys the store. From the folder of the store:
 #
 #   mkdir -p ~/.config/systemd/user && cp infra/installer/store-installer@.service ~/.config/systemd/user/
 #   systemctl --user enable --now "store-installer@$(systemd-escape --path "$PWD").service"
