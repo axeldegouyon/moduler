@@ -69,8 +69,10 @@ services:
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:?}
       STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
       MARKETING_ADDRESS: ${MARKETING_ADDRESS:-marketing.localhost}
+      CDN: ${STORE_CDN_ADAPTER_KEY:-none}
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/visitors:/etc/caddy/visitors:ro
       - ./infra/caddy/analytics.caddy:/etc/caddy/sites/analytics.caddy:ro
       - ./infra/caddy/marketing.caddy:/etc/caddy/sites/marketing.caddy:ro
       - caddy:/data
@@ -95,6 +97,11 @@ services:
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
       PUBLISHABLE_KEY_FILE: /run/store/publishable-key
       IMAGE_HOSTS: ${IMAGE_HOSTS:-}
+      # The secret of the CDN, only here.
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      FASTLY_API_TOKEN: ${FASTLY_API_TOKEN:-}
+      CLOUDFRONT_ACCESS_KEY_ID: ${CLOUDFRONT_ACCESS_KEY_ID:-}
+      CLOUDFRONT_SECRET_ACCESS_KEY: ${CLOUDFRONT_SECRET_ACCESS_KEY:-}
     volumes:
       - store-key:/run/store:ro
     networks: [edge, internal]

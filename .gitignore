@@ -12,6 +12,9 @@ next-env.d.ts
 apps/backend/static/
 .store/
 
+# What the sandboxes receive in development
+.sandbox/
+
 # Tests and reports
 coverage/
 playwright-report/

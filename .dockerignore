@@ -5,6 +5,7 @@
 **/.env
 **/.env.*
 .store
+**/.sandbox
 local
 apps/backend/static
 e2e/*

@@ -1,8 +1,9 @@
 "use client";
 
-import { googleTagTrackers } from "@modulerjs/integration-analytics-google-tag/browser";
-import { metaTrackers } from "@modulerjs/integration-analytics-meta/browser";
-import { umamiTrackers } from "@modulerjs/integration-analytics-umami/browser";
+import { googleTagTrackers } from "@modulerjs/module-analytics-google-tag/browser";
+import { metaTrackers } from "@modulerjs/module-analytics-meta/browser";
+import { sandboxTrackers } from "@modulerjs/module-analytics-sandbox/browser";
+import { umamiTrackers } from "@modulerjs/module-analytics-umami/browser";
 import type { Trackers } from "@modulerjs/storefront-kit";
 
 /**
@@ -14,4 +15,5 @@ export const trackers: Trackers = {
   umami: umamiTrackers,
   meta: metaTrackers,
   googleTag: googleTagTrackers,
+  sandbox: sandboxTrackers,
 };

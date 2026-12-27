@@ -1,5 +1,5 @@
 import type { SupplierConnector } from "@modulerjs/config";
-import { SandboxSupplierAdapter } from "@modulerjs/supplier-testkit";
+import { SandboxSupplierAdapter } from "@modulerjs/module-supplier-sandbox";
 import catalog from "@store/demo/catalog.json";
 
 /**
