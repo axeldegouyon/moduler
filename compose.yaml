@@ -9,20 +9,20 @@ x-service: &service
   logging:
     driver: ${LOG_DRIVER:-local}
 
-x-backend: &backend
+x-core: &core
   <<: *service
-  image: ${IMAGE_PREFIX:-store}-backend:${RELEASE:-latest}
+  image: ${IMAGE_PREFIX:-store}-core:${RELEASE:-latest}
   cap_drop: ["ALL"]
   build:
     context: .
-    dockerfile: apps/backend/Dockerfile
+    dockerfile: apps/core/Dockerfile
     network: ${BUILD_NETWORK:-default}
   # The variables of the modules and of the themes. Those below win over them.
   env_file:
     - { path: .store/modules.env, required: false }
     - { path: .store/themes.env, required: false }
   environment:
-    &backend-environment # The database of this server is on a network without a way out: it needs no TLS.
+    &core-environment # The database of this server is on a network without a way out: it needs no TLS.
     DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run ./moduler setup}@postgres:5432/medusa?sslmode=disable}
     REDIS_URL: redis://:${REDIS_PASSWORD:?run ./moduler setup}@redis:6379
     STORE_DOMAIN: ${STORE_ADDRESS:?}
@@ -47,7 +47,7 @@ x-backend: &backend
     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
   volumes:
-    - uploads:/app/apps/backend/.medusa/server/static
+    - uploads:/app/apps/core/.medusa/server/static
     - store-key:/run/store
 
 services:
@@ -71,7 +71,7 @@ services:
     networks: [edge]
     depends_on:
       storefront: { condition: service_healthy }
-      backend: { condition: service_healthy }
+      core: { condition: service_healthy }
 
   storefront:
     <<: *service
@@ -86,7 +86,7 @@ services:
     env_file:
       - { path: .store/themes.env, required: false }
     environment:
-      MEDUSA_URL: http://backend:9000
+      MEDUSA_URL: http://core:9000
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
       PUBLISHABLE_KEY_FILE: /run/store/publishable-key
       IMAGE_HOSTS: ${IMAGE_HOSTS:-}
@@ -94,11 +94,11 @@ services:
       - store-key:/run/store:ro
     networks: [edge, internal]
     depends_on:
-      backend: { condition: service_healthy }
+      core: { condition: service_healthy }
 
   # Updates the database and fills what it lacks, then stops; the apps wait for it.
   migrate:
-    <<: *backend
+    <<: *core
     restart: "no"
     command:
       [
@@ -107,12 +107,12 @@ services:
         "medusa db:migrate --execute-safe-links && medusa exec ./src/scripts/configure.js",
       ]
     environment:
-      <<: *backend-environment
+      <<: *core-environment
       # What a new store starts with. The admin changes it later.
       SETUP_ANSWERS:
     healthcheck: { disable: true }
     volumes:
-      - uploads:/app/apps/backend/.medusa/server/static
+      - uploads:/app/apps/core/.medusa/server/static
       - store-key:/run/store
     # Outside for a database on another server, and the rates of the supplier.
     networks: [edge, internal]
@@ -120,13 +120,13 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
 
-  backend:
-    <<: *backend
+  core:
+    <<: *core
     environment:
-      <<: *backend-environment
+      <<: *core-environment
       WORKER_MODE: server
     volumes:
-      - uploads:/app/apps/backend/.medusa/server/static
+      - uploads:/app/apps/core/.medusa/server/static
       - store-key:/run/store
       # What the admin asks `moduler installer` for, and what it answers. Nothing else of the
       # server is within reach of the store.
@@ -138,13 +138,13 @@ services:
 
   # Scheduled jobs and events, apart so that they never slow a customer down.
   worker:
-    <<: *backend
+    <<: *core
     environment:
-      <<: *backend-environment
+      <<: *core-environment
       WORKER_MODE: worker
       DISABLE_ADMIN: "true"
     volumes:
-      - uploads:/app/apps/backend/.medusa/server/static
+      - uploads:/app/apps/core/.medusa/server/static
       - store-key:/run/store
       # Tells the operators when an automatic update failed.
       - ./.store/installer/state:/run/installer/state:ro

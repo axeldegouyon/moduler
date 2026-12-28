@@ -33,8 +33,8 @@ endpoints:
       - "[CERTIFICATE_EXPIRATION] > 168h"
     alerts:
       - type: email
-  - name: backend
-    url: "http://backend:9000/health"
+  - name: core
+    url: "http://core:9000/health"
     interval: 1m
     conditions:
       - "[STATUS] == 200"
@@ -42,7 +42,7 @@ endpoints:
       - type: email
   # Refused because it is not signed, which shows that signed ones are read.
   - name: callbacks
-    url: "http://backend:9000/hooks/moduler/supplier"
+    url: "http://core:9000/hooks/moduler/supplier"
     method: POST
     body: "{}"
     headers:

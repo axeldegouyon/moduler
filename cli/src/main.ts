@@ -64,7 +64,7 @@ interface Context {
 }
 
 /** @param root The folder of the store. @returns Whether its applications are installed here. */
-const isDevelopment = (root: string) => existsSync(join(root, "node_modules/backend"));
+const isDevelopment = (root: string) => existsSync(join(root, "node_modules/core"));
 
 /** Write `.env`, and give a new store its first theme. A developer also chooses its modules. */
 async function runSetup({ root, prompter, packages, runner, log }: Context): Promise<void> {

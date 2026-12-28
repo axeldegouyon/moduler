@@ -1,6 +1,6 @@
 import type { ExecArgs } from "@medusajs/framework/types";
-import type { StoreFileKind } from "@modulerjs/config";
-import { importStoreFile } from "@modulerjs/core/services/transfer/import";
+import type { StoreFileKind } from "@moduler/config";
+import { importStoreFile } from "@moduler/core/services/transfer/import";
 
 /**
  * Add the products, the pages and the customers of a file, or update them. `./moduler import`

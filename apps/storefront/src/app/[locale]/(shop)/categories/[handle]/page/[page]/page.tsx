@@ -1,4 +1,4 @@
-import { categoryView, JsonLd } from "@modulerjs/storefront/server";
+import { categoryView, JsonLd } from "@moduler/storefront/server";
 import { notFound } from "next/navigation";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";

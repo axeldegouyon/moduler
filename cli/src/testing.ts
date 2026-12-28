@@ -23,7 +23,7 @@ export interface Sample {
 /** @param sample What is different. @returns The folder of a module, to delete after the test. */
 export function sampleFolder({ name = "module-email-own", version = "1.0.0", ...more }: Sample) {
   const folder = mkdtempSync(join(tmpdir(), "module-"));
-  const about = { name, version, peerDependencies: { "@modulerjs/config": "^1.0.0" } };
+  const about = { name, version, peerDependencies: { "@moduler/config": "^1.0.0" } };
   const files = {
     ...MODULE,
     "package.json": JSON.stringify({ ...about, scripts: { postinstall: "x" }, ...more.manifest }),

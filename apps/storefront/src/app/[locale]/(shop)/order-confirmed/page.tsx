@@ -1,4 +1,4 @@
-import { OrderConfirmation } from "@modulerjs/storefront";
+import { OrderConfirmation } from "@moduler/storefront";
 import { loadContext, privateMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";

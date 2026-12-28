@@ -15,7 +15,7 @@ import { Installer, installerFolders, type InstallerState } from "./installer.ts
 import type { CatalogEntry } from "./packages.ts";
 import { packed } from "./testing.ts";
 
-const NAME = "@modulerjs/module-email-post";
+const NAME = "@moduler/module-email-post";
 const ENTRY: CatalogEntry = {
   name: NAME,
   folder: "local/modules/email-post",
@@ -99,7 +99,7 @@ describe("the installer", () => {
   it.each<[string, unknown]>([
     ["another scope", { id: "a", action: "install", names: [NAME, "@someone/module-email-post"] }],
     ["an option of npm", { id: "a", action: "install", names: ["--registry=http://x"] }],
-    ["a path", { id: "a", action: "install", names: ["@modulerjs/module-../../x"] }],
+    ["a path", { id: "a", action: "install", names: ["@moduler/module-../../x"] }],
     ["another action", { id: "a", action: "deploy", names: [NAME] }],
     ["another id", { id: "../a", action: "install", names: [NAME] }],
     ["no name", { id: "a", action: "remove", names: [] }],
@@ -192,10 +192,10 @@ describe("the installer", () => {
   describe("with new versions", () => {
     const one = (short: string, version: string, latest: string, more = {}): CatalogEntry => ({
       ...ENTRY,
-      ...{ name: `@modulerjs/${short}`, version, latest, state: "installed" as const },
+      ...{ name: `@moduler/${short}`, version, latest, state: "installed" as const },
       ...more,
     });
-    const names = ["@modulerjs/module-a", "@modulerjs/theme-b"];
+    const names = ["@moduler/module-a", "@moduler/theme-b"];
     const turn = async (service: Installer, isOn: boolean) => {
       ask({ id: "switch", action: "automatic", isOn });
       await service.work();

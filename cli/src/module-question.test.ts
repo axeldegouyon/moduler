@@ -4,7 +4,7 @@ import type { CatalogEntry } from "./packages.ts";
 import { type ChoiceQuestion, EnvironmentPrompter, type Prompter } from "./prompter.ts";
 
 const entry = (name: string, more: Partial<CatalogEntry> = {}): CatalogEntry => ({
-  ...{ name: `@modulerjs/${name}`, folder: name.replace("module-", "local/modules/") },
+  ...{ name: `@moduler/${name}`, folder: name.replace("module-", "local/modules/") },
   ...{ description: "", version: null, latest: "1.0.0", next: null, state: "available", ...more },
 });
 const search = vi.fn(async () => [

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ModuleLoader } from "@modulerjs/storefront";
+import type { ModuleLoader } from "@moduler/storefront";
 
 /**
  * Loads the browser part of a module, such as the button of a payment or a measuring tool: the file

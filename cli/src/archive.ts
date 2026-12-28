@@ -49,7 +49,7 @@ const THEME_FILES = [
 type Files = Record<string, Uint8Array>;
 
 /** A theme or a module of any author, once checked. */
-export interface PackedPackage {
+interface PackedPackage {
   name: string;
   version: string;
   manifest: Manifest;
@@ -174,7 +174,7 @@ function manifestIn(files: Files): Manifest {
 
 /** @returns What is wrong with the name of a package. */
 function aboutName(name: string, folder: string): string[] {
-  if (isOfficial(name)) return ["@modulerjs is the scope of Moduler: use yours, or none"];
+  if (isOfficial(name)) return ["@moduler is the scope of Moduler: use yours, or none"];
   if (!isModule(folder)) return [];
   const family = familyOf(folder);
   const own = folder.slice(`local/modules/${family}-`.length);
@@ -212,9 +212,9 @@ function aboutPackages(manifest: Manifest): string[] {
   ];
   const isBundled = manifest.bundleDependencies || manifest.bundledDependencies;
   return [
-    ...(peers["@modulerjs/config"]
+    ...(peers["@moduler/config"]
       ? []
-      : ['peerDependencies needs "@modulerjs/config", with the versions that it goes with']),
+      : ['peerDependencies needs "@moduler/config", with the versions that it goes with']),
     // An address could give another code every day, and npm would check nothing.
     ...all
       .filter(([, range]) => typeof range !== "string" || semver.validRange(range) === null)

@@ -1,5 +1,5 @@
 import type { ExecArgs } from "@medusajs/framework/types";
-import { createOperator } from "@modulerjs/core/services/store/operator";
+import { createOperator } from "@moduler/core/services/store/operator";
 
 /**
  * Create the operator of `OPERATOR_EMAIL` and `OPERATOR_PASSWORD`, who opens the admin. The

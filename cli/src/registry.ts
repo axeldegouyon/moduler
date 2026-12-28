@@ -22,7 +22,7 @@ interface Release {
 }
 
 /** The last versions of a package, for one store. */
-export interface Versions {
+interface Versions {
   /** The last one that goes with this version of the store; null when none does. */
   latest: string | null;
   /** A later one, which waits for an update of the store; null when there is none. */
@@ -66,7 +66,7 @@ export class Registry {
   async search(): Promise<Found[]> {
     const found = await this.#ask<{ name: string; description?: string }[]>([
       "search",
-      "@modulerjs",
+      "@moduler",
       "--searchlimit=250",
     ]);
     return found

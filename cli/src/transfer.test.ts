@@ -87,7 +87,7 @@ it("uses the backend of this folder on the computer of a developer", async () =>
   write("shop.json", "{}");
   await transfer.import(at("shop.json"));
   await transfer.export(at("copy.json"), "customer");
-  const start = "npm exec --no --workspace backend -- medusa exec ./src/scripts/";
+  const start = "npm exec --no --workspace core -- medusa exec ./src/scripts/";
   expect(run.mock.calls.map(([command]) => command.join(" "))).toEqual([
     `${start}import.ts ${at("shop.json")}`,
     `${start}export.ts ${at("copy.json")} customer`,

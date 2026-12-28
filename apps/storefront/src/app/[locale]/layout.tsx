@@ -5,15 +5,15 @@ import {
   messagesFor,
   StoreProvider,
   TrackingScripts,
-} from "@modulerjs/storefront";
-import { storeUrl } from "@modulerjs/storefront/server";
+} from "@moduler/storefront";
+import { storeUrl } from "@moduler/storefront/server";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { loadModule } from "@/lib/modules";
 import { loadPage } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";
-import "@modulerjs/storefront/styles.css";
+import "@moduler/storefront/styles.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = await store.readConfig();

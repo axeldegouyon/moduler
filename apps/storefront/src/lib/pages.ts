@@ -1,6 +1,6 @@
 import "server-only";
-import type { MessageKey } from "@modulerjs/storefront";
-import { pageMetadata, readContext, type View } from "@modulerjs/storefront/server";
+import type { MessageKey } from "@moduler/storefront";
+import { pageMetadata, readContext, type View } from "@moduler/storefront/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { store } from "./storefront";

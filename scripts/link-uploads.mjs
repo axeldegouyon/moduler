@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
-const backend = join(import.meta.dirname, "../apps/backend");
+const backend = join(import.meta.dirname, "../apps/core");
 const uploads = join(backend, "static");
 const link = join(backend, ".medusa/server/static");
 

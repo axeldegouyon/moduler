@@ -1,12 +1,12 @@
 import { CommandError } from "./env-file.ts";
 
-const SCOPE = "@modulerjs/";
+const SCOPE = "@moduler/";
 /** What a store without any theme starts with: nothing can be shown without one. */
 export const FIRST_THEME = "theme-linen";
 /** The scope of an author, then the kind and the name. `theme-testkit` tests the themes, and is none. */
 const NAME = /^(?:@[a-z0-9][\w.-]*\/)?(theme|module)-((?!testkit$)[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
-/** What the modules are for, as `@modulerjs/config` knows them. */
+/** What the modules are for, as `@moduler/config` knows them. */
 export const FAMILIES: Readonly<Record<string, { label: string; isSingle: boolean }>> = {
   payment: { label: "Payment", isSingle: false },
   email: { label: "Emails", isSingle: true },

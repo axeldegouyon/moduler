@@ -1,4 +1,4 @@
-import { CheckoutLayout } from "@modulerjs/storefront/server";
+import { CheckoutLayout } from "@moduler/storefront/server";
 import type { ReactNode } from "react";
 import { loadContext } from "@/lib/pages";
 import { loadTheme } from "@/lib/theme";

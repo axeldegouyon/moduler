@@ -1,4 +1,4 @@
-import { homeView } from "@modulerjs/storefront/server";
+import { homeView } from "@moduler/storefront/server";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";

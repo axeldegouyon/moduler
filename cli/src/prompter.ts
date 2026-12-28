@@ -34,6 +34,9 @@ export interface Prompter {
   choices(question: ChoiceQuestion): Promise<string[]>;
 }
 
+/** What the operator types to empty an optional variable, because Enter keeps it. */
+const EMPTY = "-";
+
 /** @param answer The answer. @param question Its question. @returns What is wrong with it. */
 function problemOf(answer: string, { isOptional, check }: TextQuestion): string | undefined {
   if (!answer) return isOptional ? undefined : "An answer is needed.";
@@ -103,9 +106,15 @@ export class TerminalPrompter implements Prompter {
   async text(question: TextQuestion): Promise<string> {
     const { label, current, isSecret, isOptional } = question;
     const known = isSecret && current ? "keep the current one" : current;
-    const hint = known ? ` [${known}]` : isOptional ? " [none]" : "";
+    const canEmpty = Boolean(isOptional && known);
+    const hint = known
+      ? ` [${known}${canEmpty ? `; ${EMPTY} for none` : ""}]`
+      : isOptional
+        ? " [none]"
+        : "";
     for (;;) {
-      const answer = (await readLine(`${label}${hint}: `, isSecret)) || (current ?? "");
+      const typed = await readLine(`${label}${hint}: `, isSecret);
+      const answer = canEmpty && typed === EMPTY ? "" : typed || (current ?? "");
       const problem = problemOf(answer, question);
       if (!problem) return answer;
       console.log(`  ${problem}`);

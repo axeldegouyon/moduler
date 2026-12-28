@@ -1,6 +1,6 @@
 import type { Runner } from "./runner.ts";
 
-/** Runs a script of `apps/backend/src/scripts/`, in a container or in this folder. */
+/** Runs a script of `apps/core/src/scripts/`, in a container or in this folder. */
 export type RunScript = (name: string, args: readonly string[]) => Promise<void>;
 
 /**
@@ -12,6 +12,6 @@ export type RunScript = (name: string, args: readonly string[]) => Promise<void>
 export function backendHere(runner: Runner): RunScript {
   return async (name, args) => {
     const command = ["medusa", "exec", `./src/scripts/${name}.ts`, ...args];
-    await runner.run(["npm", "exec", "--no", "--workspace", "backend", "--", ...command]);
+    await runner.run(["npm", "exec", "--no", "--workspace", "core", "--", ...command]);
   };
 }

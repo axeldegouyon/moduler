@@ -1,6 +1,6 @@
 # Changelog of the template
 
-A store copies this template once: later versions do not reach it. `version` in `package.json` is the version it started from. For each newer version, this file says what a store should copy by hand, and why. What is in the `@modulerjs` packages comes with their updates and is not here.
+A store copies this template once: later versions do not reach it. `version` in `package.json` is the version it started from. For each newer version, this file says what a store should copy by hand, and why. What is in the `@moduler` packages comes with their updates and is not here.
 
 ## 1.0.0
 
@@ -15,7 +15,7 @@ A store copies this template once: later versions do not reach it. `version` in 
 - The settings, the regions, the languages, the texts and the pages are in the database. `.env` only has what the server needs to start.
 - `CDN` in `.env` names the CDN in front of the store. `infra/caddy/visitors` has a file for each CDN, which says how to know the address of a visitor.
 - The uptime checks have an SMTP account of their own, `ALERT_SMTP_…`.
-- The template has no sample product and no test: `npx @modulerjs/store-testkit` tests a store, or adds the samples to a new one, and `npx @modulerjs/theme-testkit` checks its themes.
+- The template has no sample product and no test: `npx @moduler/store-testkit` tests a store, or adds the samples to a new one, and `npx @moduler/theme-testkit` checks its themes.
 - `./moduler import` and `./moduler export` move the products, the pages and the customers, or one of the three.
 - `DATABASE_URL` is empty for the PostgreSQL that runs in Docker, on a computer and on a server. Set it for a server of your own.
 - `npm run operator` creates an owner of the store. `medusa user` creates an account without a role, which cannot open the admin.

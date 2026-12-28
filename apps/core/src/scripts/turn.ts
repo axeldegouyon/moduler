@@ -1,5 +1,5 @@
 import type { ExecArgs } from "@medusajs/framework/types";
-import { getRuntime } from "@modulerjs/core/runtime";
+import { getRuntime } from "@moduler/core/runtime";
 
 /**
  * Turn modules on or off, with the accounts that they have. `./moduler on` and `./moduler off` run

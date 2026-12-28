@@ -1,6 +1,6 @@
 "use client";
 
-import { useStore } from "@modulerjs/storefront";
+import { useStore } from "@moduler/storefront";
 
 /** What a visitor sees when a page fails; the details stay in the server's logs. */
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {

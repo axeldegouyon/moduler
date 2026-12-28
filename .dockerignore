@@ -13,4 +13,4 @@ moduler
 **/.env.*
 .store
 **/.sandbox
-apps/backend/static
+apps/core/static

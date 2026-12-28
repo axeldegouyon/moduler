@@ -1,6 +1,6 @@
 "use client";
 
-import { useStore } from "@modulerjs/storefront";
+import { useStore } from "@moduler/storefront";
 import Link from "next/link";
 
 /** A page that does not exist. */
