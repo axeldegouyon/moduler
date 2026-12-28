@@ -1,5 +1,5 @@
 import type { CatalogEntry, Packages } from "./packages.ts";
-import { FAMILIES, familyOf, isModule, NO_MODULE, shortName } from "./package-names.ts";
+import { FAMILIES, familyOf, isModule, NO_MODULE, packageOf } from "./package-names.ts";
 import { listOf, type Prompter } from "./prompter.ts";
 
 const NAME = "MODULER_MODULES";
@@ -15,7 +15,8 @@ const isSandbox = ({ name }: CatalogEntry) => name.endsWith("-sandbox");
  * @param packages The packages of the store.
  * @param log Tells the operator what happens.
  * @param withSandboxes Whether those that stand for a real service are shown too.
- * @returns The names of the modules; none when npm does not answer.
+ * @returns The full names of the modules; none when npm does not answer.
+ * @throws {CommandError} If the environment names something else than modules.
  */
 export async function askModules(
   prompter: Prompter,
@@ -24,14 +25,15 @@ export async function askModules(
   withSandboxes = false,
 ): Promise<string[]> {
   if (!prompter.isInteractive) {
-    return listOf(await prompter.text({ name: NAME, label: LABEL, isOptional: true }));
+    const answer = await prompter.text({ name: NAME, label: LABEL, isOptional: true });
+    return listOf(answer).map((name) => packageOf("module", name));
   }
   let found: CatalogEntry[];
   try {
     log("Looking for the modules");
     found = await packages.search();
   } catch {
-    log("npm did not give the list of modules: install them later, with ./moduler add.");
+    log("npm did not give the list of modules: install them later, with ./moduler add --module.");
     return [];
   }
   const available = found
@@ -44,14 +46,15 @@ export async function askModules(
     if (modules.length === 0) continue;
     const options = Object.fromEntries([
       [NO_MODULE, "None"],
-      ...modules.map(({ name, description }) => [
-        shortName(name),
-        `${shortName(name).padEnd(30)} ${description}`.trimEnd(),
-      ]),
+      ...modules.map(({ folder, description }) => {
+        const name = folder.split("/").at(-1)!;
+        return [name, `${name.padEnd(24)} ${description}`.trimEnd()];
+      }),
     ]) as Record<string, string>;
     const question = { name: NAME, label, options, current: NO_MODULE };
     const answers = isSingle ? [await prompter.choice(question)] : await prompter.choices(question);
-    chosen.push(...answers.filter((answer) => answer !== NO_MODULE));
+    const names = answers.filter((answer) => answer !== NO_MODULE);
+    chosen.push(...names.map((name) => packageOf("module", name)));
   }
   return chosen;
 }

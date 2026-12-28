@@ -6,10 +6,9 @@
   "scripts": {
     "dev": "medusa develop",
     "build": "medusa build",
-    "start": "node ../../scripts/link-uploads.mjs && cd .medusa/server && medusa start",
+    "start": "cd .medusa/server && medusa start",
     "migrate": "medusa db:migrate --execute-safe-links",
-    "configure": "medusa exec ./src/scripts/configure.ts",
-    "operator": "medusa exec ./src/scripts/operator.ts",
+    "setup": "medusa exec ./src/scripts/setup.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

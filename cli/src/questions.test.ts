@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EnvFile } from "./env-file.ts";
 import { EnvironmentPrompter } from "./prompter.ts";
-import { Questions } from "./questions.ts";
+import { missingIdentity, Questions } from "./questions.ts";
 
 /** Answer from variables, in a store whose `.env` holds a text. */
 function ask(answers: Record<string, string>, text = "") {
@@ -42,15 +42,18 @@ describe("Questions", () => {
     await expect(ask({ CDN: "own" }).questions.cdn()).rejects.toThrow("to: none, cloudflare");
   });
 
-  it("asks for the main language of the store, English by default", async () => {
+  it("keeps what a new store starts with, and names what is missing", async () => {
     const answers = {
       MODULER_STORE_NAME: "Harbour",
       MODULER_SUPPORT_EMAIL: "help@example.com",
-      MODULER_COMPANY_NAME: "Harbour SAS",
       MODULER_COMPANY_ADDRESS: "1 Rue Haute",
       MODULER_COMPANY_COUNTRY: "fr",
     };
-    expect((await ask(answers).questions.identity()).setup).toEqual({ defaultLocale: "en" });
+    const { env, questions } = ask(answers);
+    await questions.identity();
+    expect(env.get("MODULER_LANGUAGE")).toBe("en");
+    expect(env.get("MODULER_COMPANY_ADDRESS")).toBe("1 Rue Haute");
+    expect(missingIdentity(env)).toEqual(["MODULER_COMPANY_NAME"]);
     const french = ask({ ...answers, MODULER_LANGUAGE: "French" });
     await expect(french.questions.identity()).rejects.toThrow("MODULER_LANGUAGE");
   });

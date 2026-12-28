@@ -4,19 +4,17 @@ import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";
 
-type Props = PageProps<"/[locale]/categories/[handle]/page/[page]">;
+type Props = PageProps<"/[locale]/categories/[path]">;
 
 /** Built at the first visit, then kept and refreshed. */
 export const generateStaticParams = () => [];
 
-const load = async (props: Props) => {
-  const { handle, page } = await props.params;
-  return categoryView(store, await loadContext(props), handle, Number(page));
-};
+const load = async (props: Props) =>
+  categoryView(store, await loadContext(props), (await props.params).path);
 export const generateMetadata = viewMetadata(load);
 
-/** The next pages of a category. */
-export default async function CategoryNextPage(props: Props) {
+/** The first page of a category, in the layout that the theme chooses for it. */
+export default async function CategoryPage(props: Props) {
   const theme = await loadTheme();
   const view = await load(props);
   if (!view) notFound();

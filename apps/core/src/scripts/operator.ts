@@ -3,7 +3,7 @@ import { createOperator } from "@moduler/core/services/store/operator";
 
 /**
  * Create the operator of `OPERATOR_EMAIL` and `OPERATOR_PASSWORD`, who opens the admin. The
- * password is never written in `.env`.
+ * password is never written in a file.
  *
  * @param args Medusa's container.
  * @throws If a variable is missing or refused.

@@ -20,7 +20,10 @@ FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713
 # Security updates since the base image, without the package managers the app never runs.
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
     /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
-ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps PATH=/app/node_modules/.bin:$PATH
+# The modules say no "type" in their package.json, because `medusa build` refuses it: Node.js warns
+# about each one, at every start and every command.
+ENV NODE_ENV=production PATH=/app/node_modules/.bin:$PATH
+ENV NODE_OPTIONS="--enable-source-maps --disable-warning=MODULE_TYPELESS_PACKAGE_JSON"
 WORKDIR /app/apps/core/.medusa/server
 COPY --from=production /app/node_modules /app/node_modules
 COPY --from=production /app/package.json /app/
@@ -29,6 +32,8 @@ COPY --from=build /app/apps/core/.medusa/server ./
 # The folders that volumes cover belong to the user that runs the app.
 RUN mkdir -p static /run/store && chown node:node static /run/store
 USER 1000
+# Medusa collects statistics by default, and says so at each command.
+RUN medusa telemetry --disable
 EXPOSE 9000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=6 \
   CMD ["node", "-e", "fetch('http://localhost:9000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

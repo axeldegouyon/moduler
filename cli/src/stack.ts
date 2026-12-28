@@ -1,26 +1,29 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { type ContentFile, REFUSED, type StoreCommand, variablesFor } from "./backend.ts";
 import { CommandError, type EnvFile } from "./env-file.ts";
+import { ENV_FILE } from "./paths.ts";
 import { listOf } from "./prompter.ts";
-import type { FirstAnswers } from "./questions.ts";
 import type { Runner, RunOptions } from "./runner.ts";
 
+/** Where the files of an import and of an export are, in a container. */
+const DATA_FOLDER = "/tmp/data";
+const SCRIPT = "medusa exec ./src/scripts/command.js";
 /**
- * Run in a container with the name of a file: its folder travels as an archive, because the user
- * of the container could not read the files of the server, nor write there.
+ * The files travel as an archive, because the user of the container could not read those of the
+ * server, nor write there.
  */
-const IMPORT = `mkdir /tmp/data && tar -x -C /tmp/data &&
-  exec medusa exec ./src/scripts/import.js "/tmp/data/$1" $2`;
+const IMPORT = `mkdir ${DATA_FOLDER} && tar -x -C ${DATA_FOLDER} && exec ${SCRIPT}`;
 /** The messages go aside: the archive is what this writes. */
-const EXPORT = `mkdir /tmp/data && medusa exec ./src/scripts/export.js "/tmp/data/$1" $2 >&2 &&
-  cd /tmp/data && tar -c *`;
+const EXPORT = `mkdir ${DATA_FOLDER} && ${SCRIPT} >&2 && cd ${DATA_FOLDER} && tar -c *`;
 
 /** The parts of the store itself, apart from its data and its tools. */
 const APPS = ["core", "worker", "storefront"] as const;
 const IMAGES = ["core", "storefront", "backup"] as const;
+export type Image = (typeof IMAGES)[number];
+/** What Compose is asked to do, among its flags. */
+const TASKS: readonly string[] = ["build", "pull", "up", "ps", "run", "exec", "rm", "logs"];
 /** The service of each tool that `COMPOSE_PROFILES` turns on. */
 const TOOLS = { monitoring: "gatus", backup: "backup" } as const;
-/** What a new store starts without. The certificates of Caddy stay: they are counted. */
-const DATA = ["postgres", "redis", "uploads", "store-key"] as const;
 /** Folder of the uploaded files in the image of the core. */
 const UPLOADS = "/app/apps/core/.medusa/server/static";
 
@@ -46,10 +49,6 @@ interface PageReport {
   skipped: number;
 }
 
-/** What can be imported or exported alone. */
-export const FILE_KINDS = ["product", "page", "customer"] as const;
-export type FileKind = (typeof FILE_KINDS)[number];
-
 interface StoreState {
   products: number;
   operators: number;
@@ -62,7 +61,7 @@ export class Stack {
   readonly #patience: number;
 
   /**
-   * @param env The `.env` of the store.
+   * @param env The variables of the store.
    * @param runner Runs Docker.
    * @param patience How long an app may take to answer, in milliseconds.
    */
@@ -77,26 +76,33 @@ export class Stack {
     return this.#env.get("IMAGE_PREFIX")?.includes("/") ?? false;
   }
 
-  /** Get the images of the release: from the registry when there is one, or by building them. */
-  async prepare(): Promise<void> {
-    await this.#compose(["--profile", "backup", this.isFromRegistry ? "pull" : "build", ...IMAGES]);
+  /**
+   * Get the images of the release: from the registry when there is one, or by building them.
+   *
+   * @param images Those to get; all of them by default.
+   */
+  async prepare(images: readonly Image[] = IMAGES): Promise<void> {
+    await this.#compose(["--profile", "backup", this.isFromRegistry ? "pull" : "build", ...images]);
   }
 
   /**
    * Update the database, then start or update everything. A tool that was turned off stops.
    *
-   * @param answers What a new store starts with. What the database has already stays as it is.
    * @throws {CommandError} If a part does not start or does not answer.
    */
-  async start(answers?: FirstAnswers): Promise<void> {
-    await this.#compose(["up", "--detach", "--remove-orphans"], {
-      ...(answers && { env: { SETUP_ANSWERS: JSON.stringify(answers) } }),
-    });
-    await this.#stopTools();
-    const deadline = Date.now() + this.#patience;
-    while (!(await this.#isHealthy())) {
-      if (Date.now() > deadline) throw new CommandError("The store does not answer.");
-      await sleep(Math.min(2000, this.#patience));
+  async start(): Promise<void> {
+    try {
+      await this.#compose(["up", "--detach", "--remove-orphans"]);
+      await this.#stopTools();
+      const deadline = Date.now() + this.#patience;
+      while (!(await this.#isHealthy())) {
+        if (Date.now() > deadline) throw new CommandError("The store does not answer.");
+        await sleep(Math.min(2000, this.#patience));
+      }
+    } catch (error) {
+      // The containers say why, and the version before takes their place next.
+      await this.#compose(["logs", "--tail", "20", "migrate", ...APPS]).catch(() => undefined);
+      throw error;
     }
   }
 
@@ -140,86 +146,88 @@ export class Stack {
   }
 
   /**
-   * Write the database, and the uploaded files if asked, to a file.
+   * Write a backup: a .zip file that starts with the files of an archive, then has the database,
+   * and the uploaded files if asked.
    *
-   * @param file The file.
+   * @param file The backup.
+   * @param first The archive.
    * @param withUploads Whether the uploaded files go too.
    */
-  async export(file: string, withUploads: boolean): Promise<void> {
-    await this.#backup(["export", withUploads ? "all" : "database"], { output: file });
+  async export(file: string, first: string, withUploads: boolean): Promise<void> {
+    await this.#backup(["export", withUploads ? "all" : "database"], {
+      ...{ input: first, output: file },
+    });
   }
 
-  /** @param file Receives the themes and the modules of the last nightly backup. */
+  /** Send a backup off this server now, as every night. */
+  async backupOutside(): Promise<void> {
+    await this.#backup(["now"], {});
+  }
+
+  /** @param file Receives the themes and the modules of the last backup off this server. */
   async exportCode(file: string): Promise<void> {
     await this.#backup(["code"], { output: file });
   }
 
   /**
-   * Replace the data of the store. The apps must be stopped.
+   * Replace the database: all of it, or nothing. The apps must be stopped.
    *
-   * @param source A file of {@link export}, or null for the last nightly backup.
-   * @param uploads Where the uploaded files can be written for a moment.
+   * @param source A file of {@link export}, or null for the last backup off this server.
+   * @param uploads Receives the uploaded files of the backup, for {@link importUploads}.
    */
-  async import(source: string | null, uploads: string): Promise<void> {
+  async importDatabase(source: string | null, uploads: string): Promise<void> {
     await this.#backup(source ? ["import"] : ["import", "latest"], {
       ...(source && { input: source }),
       output: uploads,
     });
-    const extract = ["--entrypoint", "tar", "migrate", "x", "-C", UPLOADS];
-    await this.#compose(["run", "--rm", "-T", "--no-deps", ...extract], { input: uploads });
   }
 
-  /** Delete the data of the store, apart from its certificates. */
-  async wipe(): Promise<void> {
-    await this.#compose(["--profile", "*", "down", "--remove-orphans"]);
-    const names = (await this.#volumes()).filter((name) =>
-      DATA.some((volume) => name === `${this.#project}_${volume}`),
-    );
-    if (names.length > 0) await this.#runner.run(["docker", "volume", "rm", ...names]);
+  /**
+   * Put back uploaded files, and forget what Redis keeps: the events that wait there and the
+   * answers are about the data before.
+   *
+   * @param uploads The archive of {@link importDatabase}.
+   */
+  async importUploads(uploads: string): Promise<void> {
+    const extract = ["--entrypoint", "tar", "migrate", "x", "-C", UPLOADS];
+    await this.#run(["--no-deps", ...extract], { input: uploads });
+    await this.#compose(["rm", "--stop", "--force", "redis"]);
+    const volume = `${this.#env.get("COMPOSE_PROJECT_NAME") ?? "store"}_redis`;
+    if ((await this.#volumes()).includes(volume)) {
+      await this.#runner.run(["docker", "volume", "rm", volume]);
+    }
   }
 
   /** @param email The operator. @param password Their password, which only this call sees. */
   async createOperator(email: string, password: string): Promise<void> {
-    await this.script("operator", [], { OPERATOR_EMAIL: email, OPERATOR_PASSWORD: password });
+    const command = ["medusa", "exec", "./src/scripts/operator.js"];
+    await this.#script(command, { OPERATOR_EMAIL: email, OPERATOR_PASSWORD: password });
   }
 
   /**
-   * Run a script of the backend.
+   * Ask the backend for something.
    *
-   * @param name Its name, in `apps/core/src/scripts/`.
-   * @param args What it reads.
-   * @param variables Given to it by their names only, because every user of the server can read the
-   *   arguments of a program. `RELEASE` chooses the image that runs.
-   * @throws {CommandError} If it fails.
+   * @param command What to do.
+   * @param variables Other variables for it. `RELEASE` chooses the image that runs.
+   * @throws {CommandError} If the store refuses.
    */
-  async script(
-    name: string,
-    args: readonly string[],
+  async command(
+    command: StoreCommand,
     variables: Readonly<Record<string, string>> = {},
   ): Promise<void> {
-    const names = Object.keys(variables).flatMap((variable) => ["-e", variable]);
-    const command = ["medusa", "exec", `./src/scripts/${name}.js`, ...args];
-    await this.#compose(["run", "--rm", "-T", ...names, "migrate", ...command], {
-      env: variables,
-    });
+    await this.#script(SCRIPT.split(" "), { ...variables, ...variablesFor(command) });
   }
 
-  /**
-   * @param archive A file of products, pages and customers, with its pictures.
-   * @param name Its name.
-   * @param kind What to take of it; everything by default.
-   */
-  async importFile(archive: string, name: string, kind?: FileKind): Promise<void> {
-    await this.#shell(IMPORT, [name, kind ?? ""], { input: archive });
+  /** @param archive The files of content, with their pictures. @param files Where they are in it. */
+  async importFiles(archive: string, files: readonly ContentFile[]): Promise<void> {
+    const variables = variablesFor({ action: "import", files: files.map(inContainer) });
+    await this.#script(["sh", "-c", IMPORT], variables, { input: archive });
   }
 
-  /**
-   * @param archive Receives the products, the pages and the customers.
-   * @param name Their file.
-   * @param kind What to write; everything by default.
-   */
-  async exportFile(archive: string, name: string, kind?: FileKind): Promise<void> {
-    await this.#shell(EXPORT, [name, kind ?? ""], { output: archive });
+  /** @param archive Receives the files of content. @param files Where they go in it. */
+  async exportFiles(archive: string, files: readonly ContentFile[]): Promise<void> {
+    const variables = variablesFor({ action: "export", files: files.map(inContainer) });
+    await this.#script(["sh", "-c", EXPORT], variables, { output: archive });
   }
 
   /** @param releases The releases to keep. Delete the images of the others. */
@@ -260,33 +268,62 @@ export class Stack {
     );
   }
 
-  get #project(): string {
-    return this.#env.get("COMPOSE_PROJECT_NAME") ?? "store";
-  }
-
-  /** @returns The volumes of this store. */
+  /** @returns The volumes of this store. The certificates of Caddy are no data of it. */
   async #volumes(): Promise<string[]> {
-    const label = `label=com.docker.compose.project=${this.#project}`;
+    const project = this.#env.get("COMPOSE_PROJECT_NAME") ?? "store";
+    const label = `label=com.docker.compose.project=${project}`;
     const text = await this.#runner.run(["docker", "volume", "ls", "--quiet", "--filter", label], {
       capture: true,
     });
     return text.split("\n").filter((name) => name && !name.endsWith("_caddy"));
   }
 
-  #shell(script: string, args: string[], options: RunOptions): Promise<string> {
-    const command = ["migrate", "sh", "-c", script, "sh", ...args];
-    return this.#compose(["run", "--rm", "-T", ...command], options);
+  /**
+   * Run a program in a container of the backend.
+   *
+   * @param command The program.
+   * @param variables Given to it by their names only, because every user of the server can read the
+   *   arguments of a program.
+   * @param options Its input and its output.
+   */
+  async #script(
+    command: readonly string[],
+    variables: Readonly<Record<string, string>>,
+    options: RunOptions = {},
+  ): Promise<void> {
+    const names = Object.keys(variables).flatMap((variable) => ["-e", variable]);
+    await this.#run([...names, "migrate", ...command], {
+      ...options,
+      env: variables,
+      failure: REFUSED,
+    });
   }
 
   #backup(args: string[], options: RunOptions): Promise<string> {
-    return this.#compose(["run", "--rm", "-T", "backup", ...args], options);
+    return this.#run(["backup", ...args], options);
+  }
+
+  /** Run a container for one task. Only the task speaks: Compose says nothing of the containers. */
+  #run(args: string[], options: RunOptions): Promise<string> {
+    return this.#compose(["run", "--rm", "-T", ...args], {
+      ...options,
+      env: { ...options.env, COMPOSE_PROGRESS: "quiet" },
+    });
   }
 
   #compose(args: string[], options: RunOptions = {}): Promise<string> {
-    // Compose prefers the environment to `.env`, which must be what counts here.
-    return this.#runner.run(["docker", "compose", ...args], {
+    const task = args.find((arg) => TASKS.includes(arg));
+    // Compose prefers the environment to the file, which must be what counts here.
+    return this.#runner.run(["docker", "compose", "--env-file", ENV_FILE, ...args], {
+      failure: `"docker compose ${task}" failed.`,
       ...options,
       without: this.#env.names(),
     });
   }
 }
+
+/** @param file A file of content. @returns It, where the container has it. */
+const inContainer = ({ type, path }: ContentFile): ContentFile => ({
+  type,
+  path: `${DATA_FOLDER}/${path}`,
+});

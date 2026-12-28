@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { EnvFile } from "./env-file.ts";
 import { variablesOf } from "./package-env.ts";
 import { foldersOf } from "./packages.ts";
+import { ENV_FILE } from "./paths.ts";
 
 /** What `.env.example` says of a secret that the store creates itself. */
 const RANDOM = "<random>";
@@ -16,13 +17,13 @@ function readExample(root: string): EnvFile {
   return new EnvFile(readFileSync(join(root, ".env.example"), "utf8"));
 }
 
-/** @param root The folder of the store. @returns Its `.env`, or null when there is none. */
+/** @param root The folder of the store. @returns Its variables, or null when it has no file for them. */
 export function readEnv(root: string): EnvFile | null {
-  const path = join(root, ".env");
+  const path = join(root, ENV_FILE);
   return existsSync(path) ? new EnvFile(readFileSync(path, "utf8")) : null;
 }
 
-/** @param root The folder of the store. @returns A `.env` with new random secrets. */
+/** @param root The folder of the store. @returns Its first variables, with new random secrets. */
 export function newEnv(root: string): EnvFile {
   const env = readExample(root);
   for (const name of env.defined()) {
@@ -34,10 +35,10 @@ export function newEnv(root: string): EnvFile {
 }
 
 /**
- * Give a `.env` the variables that it misses, of the store, its themes and its modules.
+ * Give a store the variables that it misses: its own, and those of its themes and its modules.
  *
  * @param root The folder of the store.
- * @param env Its `.env`, which is not saved.
+ * @param env Its variables, which are not saved.
  * @returns The names of the variables that were added.
  */
 export function addMissing(root: string, env: EnvFile): string[] {
@@ -52,23 +53,26 @@ export function addMissing(root: string, env: EnvFile): string[] {
   return added.map(([name]) => name);
 }
 
-/**
- * Write `.env` with a random value for each secret of the store. A file that exists only
- * receives the variables it misses.
- *
- * @param root The folder of the store.
- * @returns The variables that were added, and whether the file is new.
- */
-export function setup(root: string): { isNew: boolean; added: string[] } {
-  const known = readEnv(root);
-  const env = known ?? newEnv(root);
-  const added = known ? addMissing(root, env) : [...env.defined()];
-  if (added.length > 0) env.save(join(root, ".env"));
-  return { isNew: !known, added };
+/** @param root The folder of the store. @param env Its variables, to save. */
+export function saveEnv(root: string, env: EnvFile): void {
+  env.save(join(root, ENV_FILE));
 }
 
 /**
- * Take variables out of `.env`, with their values.
+ * Give `local/.env` the variables that it misses.
+ *
+ * @param root The folder of the store.
+ * @returns Their names; none without this file, which `./moduler setup --store` writes.
+ */
+export function completeEnv(root: string): string[] {
+  const env = readEnv(root);
+  const added = env ? addMissing(root, env) : [];
+  if (env && added.length > 0) saveEnv(root, env);
+  return added;
+}
+
+/**
+ * Take variables out of `local/.env`, with their values.
  *
  * @param root The folder of the store.
  * @param names The variables.
@@ -77,5 +81,5 @@ export function forgetVariables(root: string, names: Iterable<string>): void {
   const env = readEnv(root);
   if (!env) return;
   for (const name of names) env.remove(name);
-  env.save(join(root, ".env"));
+  saveEnv(root, env);
 }
