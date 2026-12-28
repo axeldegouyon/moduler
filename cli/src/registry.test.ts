@@ -3,16 +3,16 @@ import { CommandError } from "./env-file.ts";
 import { fits, manifestText, Registry } from "./registry.ts";
 import type { Runner } from "./runner.ts";
 
-const NAME = "@modulerjs/module-email-post";
+const NAME = "@moduler/module-email-post";
 const registryWith = (answers: Record<string, unknown>) => {
   const runner: Runner = {
     run: async ([, action]) => JSON.stringify(answers[action!]) ?? "",
   };
   return new Registry(runner);
 };
-const store = new Map([["@modulerjs/config", "1.4.0"]]);
+const store = new Map([["@moduler/config", "1.4.0"]]);
 const release = (version: string, config: string, more = {}) => ({
-  ...{ version, peerDependencies: { "@modulerjs/config": config } },
+  ...{ version, peerDependencies: { "@moduler/config": config } },
   ...more,
 });
 
@@ -21,16 +21,16 @@ describe("the packages on npm", () => {
     const found = await registryWith({
       search: [
         { name: NAME, version: "1.1.0", description: "Emails by post." },
-        { name: "@modulerjs/theme-linen" },
-        { name: "@modulerjs/core" },
-        { name: "@modulerjs/theme-testkit" },
+        { name: "@moduler/theme-linen" },
+        { name: "@moduler/core" },
+        { name: "@moduler/theme-testkit" },
         { name: "module-email-other" },
         { name: "@someone/module-email-other" },
       ],
     }).search();
     expect(found).toEqual([
       { name: NAME, description: "Emails by post." },
-      { name: "@modulerjs/theme-linen", description: "" },
+      { name: "@moduler/theme-linen", description: "" },
     ]);
   });
 
@@ -63,10 +63,10 @@ describe("the packages on npm", () => {
 
   it("go with a store that has what they expect, or that says nothing of it", () => {
     expect(fits(undefined, store)).toBe(true);
-    expect(fits({ "@modulerjs/config": "^1.0.0", react: "^19.0.0" }, store)).toBe(true);
-    expect(fits({ "@modulerjs/config": "^1.5.0" }, store)).toBe(false);
+    expect(fits({ "@moduler/config": "^1.0.0", react: "^19.0.0" }, store)).toBe(true);
+    expect(fits({ "@moduler/config": "^1.5.0" }, store)).toBe(false);
     expect(
-      fits({ "@modulerjs/config": "^1.0.0" }, new Map([["@modulerjs/config", "1.5.0-beta.1"]])),
+      fits({ "@moduler/config": "^1.0.0" }, new Map([["@moduler/config", "1.5.0-beta.1"]])),
     ).toBe(true);
   });
 

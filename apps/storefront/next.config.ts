@@ -1,5 +1,5 @@
 import { root } from "./env.ts";
-import { securityHeaders } from "@modulerjs/storefront/next-config";
+import { securityHeaders } from "@moduler/storefront/next-config";
 import type { NextConfig } from "next";
 
 const imageHosts = (process.env.IMAGE_HOSTS ?? "").split(",").filter(Boolean);

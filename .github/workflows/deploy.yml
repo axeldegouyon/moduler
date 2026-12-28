@@ -36,7 +36,7 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for image in backend storefront backup; do docker push "$PREFIX-$image:$GITHUB_SHA"; done
+          for image in core storefront backup; do docker push "$PREFIX-$image:$GITHUB_SHA"; done
           docker logout ghcr.io
 
   server:

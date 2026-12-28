@@ -46,7 +46,7 @@ export type PackageAction = "install" | "update" | "remove";
 export type PackageSource = string | Uint8Array;
 
 /** A theme or a module that is in the store. */
-export interface PackageState {
+interface PackageState {
   name: string;
   version: string;
   folder: string;
@@ -70,7 +70,7 @@ export interface CatalogEntry extends Found {
 }
 
 /** A change that is downloaded and checked, and that the store does not have yet. */
-export interface PackageChange {
+interface PackageChange {
   /** The packages that change. Those that are already right are not there. */
   names: string[];
   /** Put it in the store: all of it, or nothing. */
@@ -550,7 +550,7 @@ function copy(from: string, to: string): void {
  * @param folder The folder of a theme or a module.
  * @returns The hash of its files. Git may write their line ends in another way on Windows.
  */
-export function integrityOf(folder: string): string {
+function integrityOf(folder: string): string {
   const files = readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join("/"))

@@ -37,9 +37,9 @@
 	import common
 	header X-Frame-Options DENY
 
-	@backend path /app /app/* /admin/* /auth/* /cloud/* /hooks/*
-	handle @backend {
-		import app backend:9000
+	@core path /app /app/* /admin/* /auth/* /cloud/* /hooks/*
+	handle @core {
+		import app core:9000
 	}
 	handle / {
 		redir * /app

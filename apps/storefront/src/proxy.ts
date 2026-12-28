@@ -1,4 +1,4 @@
-import { storeProxy } from "@modulerjs/storefront/proxy";
+import { storeProxy } from "@moduler/storefront/proxy";
 import { BACKEND_URL, publishableKey } from "@/lib/backend";
 
 /**

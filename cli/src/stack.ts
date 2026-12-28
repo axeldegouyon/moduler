@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { CommandError, type EnvFile } from "./env-file.ts";
+import { listOf } from "./prompter.ts";
 import type { FirstAnswers } from "./questions.ts";
 import type { Runner, RunOptions } from "./runner.ts";
 
@@ -14,12 +15,14 @@ const EXPORT = `mkdir /tmp/data && medusa exec ./src/scripts/export.js "/tmp/dat
   cd /tmp/data && tar -c *`;
 
 /** The parts of the store itself, apart from its data and its tools. */
-const APPS = ["backend", "worker", "storefront"] as const;
-const IMAGES = ["backend", "storefront", "backup"] as const;
+const APPS = ["core", "worker", "storefront"] as const;
+const IMAGES = ["core", "storefront", "backup"] as const;
+/** The service of each tool that `COMPOSE_PROFILES` turns on. */
+const TOOLS = { monitoring: "gatus", backup: "backup" } as const;
 /** What a new store starts without. The certificates of Caddy stay: they are counted. */
 const DATA = ["postgres", "redis", "uploads", "store-key"] as const;
-/** Folder of the uploaded files in the backend's image. */
-const UPLOADS = "/app/apps/backend/.medusa/server/static";
+/** Folder of the uploaded files in the image of the core. */
+const UPLOADS = "/app/apps/core/.medusa/server/static";
 
 /**
  * Runs in the container of the storefront, which holds the secret: it never leaves it. The
@@ -36,7 +39,7 @@ const OPEN_PAGES = `
     .catch(() => process.exit(1));
 `;
 
-export interface PageReport {
+interface PageReport {
   opened: number;
   failed: number;
   /** Pages left aside, because it took too long. */
@@ -47,7 +50,7 @@ export interface PageReport {
 export const FILE_KINDS = ["product", "page", "customer"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
-export interface StoreState {
+interface StoreState {
   products: number;
   operators: number;
 }
@@ -80,7 +83,7 @@ export class Stack {
   }
 
   /**
-   * Update the database, then start or update everything.
+   * Update the database, then start or update everything. A tool that was turned off stops.
    *
    * @param answers What a new store starts with. What the database has already stays as it is.
    * @throws {CommandError} If a part does not start or does not answer.
@@ -89,6 +92,7 @@ export class Stack {
     await this.#compose(["up", "--detach", "--remove-orphans"], {
       ...(answers && { env: { SETUP_ANSWERS: JSON.stringify(answers) } }),
     });
+    await this.#stopTools();
     const deadline = Date.now() + this.#patience;
     while (!(await this.#isHealthy())) {
       if (Date.now() > deadline) throw new CommandError("The store does not answer.");
@@ -182,7 +186,7 @@ export class Stack {
   /**
    * Run a script of the backend.
    *
-   * @param name Its name, in `apps/backend/src/scripts/`.
+   * @param name Its name, in `apps/core/src/scripts/`.
    * @param args What it reads.
    * @param variables Given to it by their names only, because every user of the server can read the
    *   arguments of a program. `RELEASE` chooses the image that runs.
@@ -232,6 +236,15 @@ export class Stack {
           .catch(() => undefined);
       }
     }
+  }
+
+  /** Remove the tools that are turned off: Compose leaves them running. Their data stays. */
+  async #stopTools(): Promise<void> {
+    const chosen = listOf(this.#env.get("COMPOSE_PROFILES"));
+    const off = Object.entries(TOOLS).flatMap(([profile, service]) =>
+      chosen.includes(profile) ? [] : [service],
+    );
+    if (off.length > 0) await this.#compose(["--profile", "*", "rm", "--stop", "--force", ...off]);
   }
 
   /** @returns Whether every app answers. */

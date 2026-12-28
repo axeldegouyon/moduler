@@ -1,4 +1,4 @@
-import { WithdrawalPage } from "@modulerjs/storefront";
+import { WithdrawalPage } from "@moduler/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 

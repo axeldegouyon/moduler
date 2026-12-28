@@ -40,7 +40,7 @@ const ANSWERS = {
 };
 const [OLD, NEW] = ["a", "b"].map((letter) => letter.repeat(40)) as [string, string];
 const HEALTHY = JSON.stringify(
-  ["backend", "worker", "storefront"].map((Service) => ({ Service, Health: "healthy" })),
+  ["core", "worker", "storefront"].map((Service) => ({ Service, Health: "healthy" })),
 );
 
 /** @param folder Where. @param path A file. @param text What it holds. */
@@ -159,8 +159,8 @@ describe("a store without any theme", () => {
     rmSync(join(root, ".env"));
     await expect(storeWith(ANSWERS).create()).rejects.toThrow("npm did not answer");
     expect(server.that("npm view", " build ")).toEqual([
-      expect.stringContaining("@modulerjs/theme-linen@"),
-      expect.stringContaining("@modulerjs/theme-linen@"),
+      expect.stringContaining("@moduler/theme-linen@"),
+      expect.stringContaining("@moduler/theme-linen@"),
     ]);
   });
 
@@ -182,7 +182,7 @@ describe("a store without any theme", () => {
   it("keeps the one it had when an update leaves it to npm", async () => {
     const file = "local/themes/linen/package.json";
     setup(root);
-    write(root, file, JSON.stringify({ name: "@modulerjs/theme-linen", version: "1.0.0" }));
+    write(root, file, JSON.stringify({ name: "@moduler/theme-linen", version: "1.0.0" }));
     server.onCheckout = () => rmSync(join(root, "local/themes/linen"), { recursive: true });
     await storeWith().update(NEW);
     expect(existsSync(join(root, file))).toBe(true);
@@ -234,7 +234,7 @@ describe("a new store", () => {
     // The first one is there already, and the store has no npm to ask for the other.
     await expect(storeWith(answers).create()).rejects.toThrow("npm did not answer");
     expect(server.that("npm", " build ")).toEqual([
-      expect.stringContaining("npm view @modulerjs/module-email-post@"),
+      expect.stringContaining("npm view @moduler/module-email-post@"),
     ]);
     await storeWith({ ...answers, IMAGE_PREFIX: "ghcr.io/a/b" }).create();
     expect(server.that("npm")).toHaveLength(1);
@@ -334,13 +334,25 @@ describe("a deployment", () => {
   it("restores the nightly backup into an empty database, with the apps stopped", async () => {
     setup(root);
     await storeWith({ RESTIC_REPOSITORY: "s3:bucket", MODULER_RESTORE: "latest" }).deploy();
-    expect(server.that(" rm --stop", "import", " tar", " up ")).toEqual([
-      "docker compose rm --stop --force backend worker storefront",
+    expect(server.that("compose rm --stop", "import", " tar", " up ")).toEqual([
+      "docker compose rm --stop --force core worker storefront",
       "docker compose run --rm -T backup import latest",
-      "docker compose run --rm -T --no-deps --entrypoint tar migrate x -C /app/apps/backend/.medusa/server/static",
+      "docker compose run --rm -T --no-deps --entrypoint tar migrate x -C /app/apps/core/.medusa/server/static",
       "docker compose up --detach --remove-orphans",
     ]);
     expect(server.that("operator.js")).toEqual([]);
+  });
+
+  it("stops the tools that are turned off, and only them", async () => {
+    setup(root);
+    server.state = "3 1";
+    await storeWith({ COMPOSE_PROFILES: "" }).deploy();
+    await storeWith({ COMPOSE_PROFILES: "backup" }).deploy();
+    await storeWith({ COMPOSE_PROFILES: "monitoring,backup" }).deploy();
+    expect(server.that("--profile * rm")).toEqual([
+      "docker compose --profile * rm --stop --force gatus backup",
+      "docker compose --profile * rm --stop --force gatus",
+    ]);
   });
 
   it("downloads the images when a registry has them", async () => {
@@ -372,7 +384,7 @@ describe("an update", () => {
     expect(server.that("export", "checkout", " build ", " up ", "npm")).toEqual([
       "docker compose run --rm -T backup export database",
       `git checkout --quiet --force --detach ${NEW}`,
-      "docker compose --profile backup build backend storefront backup",
+      "docker compose --profile backup build core storefront backup",
       "docker compose up --detach --remove-orphans",
     ]);
   });
@@ -390,7 +402,7 @@ describe("an update", () => {
     const code = "local/modules/email-smtp/src/index.ts";
     const read = () => readFileSync(join(root, code), "utf8");
     const put = (version: string, text: string) => {
-      const about = { name: "@modulerjs/module-email-smtp", version };
+      const about = { name: "@moduler/module-email-smtp", version };
       write(root, "local/modules/email-smtp/package.json", JSON.stringify(about));
       write(root, code, text);
     };
@@ -451,7 +463,7 @@ describe("an update", () => {
 });
 
 describe("a change of the modules on the server", () => {
-  const NAME = "@modulerjs/module-email-post";
+  const NAME = "@moduler/module-email-post";
   const FILE = "local/modules/email-post/package.json";
   const dispose = vi.fn();
   /** Stands for the download of the package. */
@@ -477,7 +489,7 @@ describe("a change of the modules on the server", () => {
     expect(env()).toMatch(new RegExp(`^RELEASE=${OLD}-[0-9a-f]{12}$`, "m"));
     expect(server.that("export", " build ", " up ", "git checkout")).toEqual([
       "docker compose run --rm -T backup export database",
-      "docker compose --profile backup build backend storefront backup",
+      "docker compose --profile backup build core storefront backup",
       "docker compose up --detach --remove-orphans",
     ]);
     expect(backups()).toEqual([expect.stringMatching(/-modules$/)]);
@@ -673,7 +685,7 @@ describe("a restoration", () => {
 
   describe("on a server without the modules of the backup", () => {
     const FILE = "local/modules/email-post/package.json";
-    const ABOUT = JSON.stringify({ name: "@modulerjs/module-email-post", version: "1.0.0" });
+    const ABOUT = JSON.stringify({ name: "@moduler/module-email-post", version: "1.0.0" });
     const latest = () =>
       storeWith({ RESTIC_REPOSITORY: "s3:bucket", MODULER_RESTORE: "latest" }).deploy();
     beforeEach(() => {

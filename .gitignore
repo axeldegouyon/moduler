@@ -9,7 +9,7 @@ next-env.d.ts
 *.tsbuildinfo
 
 # Pictures uploaded in development, and the key of the local storefront
-apps/backend/static/
+apps/core/static/
 .store/
 
 # What the sandboxes receive in development

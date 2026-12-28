@@ -23,7 +23,7 @@ const isReady = Object.entries(read("package.json").dependencies).every(
 );
 if (!isReady) {
   // On the computer of a developer, that command would remove the applications.
-  if (existsSync(join(__dirname, "node_modules/backend"))) {
+  if (existsSync(join(__dirname, "node_modules/core"))) {
     console.error('The packages of the store changed: run "npm install" first.');
     process.exit(1);
   }

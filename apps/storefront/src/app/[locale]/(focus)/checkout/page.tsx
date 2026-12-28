@@ -1,4 +1,4 @@
-import { Checkout } from "@modulerjs/storefront";
+import { Checkout } from "@moduler/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 

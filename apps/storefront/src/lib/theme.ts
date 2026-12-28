@@ -1,5 +1,5 @@
 import "server-only";
-import type { Theme } from "@modulerjs/storefront/theme";
+import type { Theme } from "@moduler/storefront/theme";
 import { store } from "./storefront";
 
 /**

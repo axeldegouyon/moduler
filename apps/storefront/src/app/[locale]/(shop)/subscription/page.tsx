@@ -1,4 +1,4 @@
-import { SubscriptionLinkPage } from "@modulerjs/storefront";
+import { SubscriptionLinkPage } from "@moduler/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/subscription", "account.subscriptions");

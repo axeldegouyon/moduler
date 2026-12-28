@@ -1,5 +1,5 @@
 import type { ExecArgs } from "@medusajs/framework/types";
-import { getRuntime } from "@modulerjs/core/runtime";
+import { getRuntime } from "@moduler/core/runtime";
 
 /**
  * Delete the data of themes and modules, with their own `remove.ts`. `./moduler remove` runs it.

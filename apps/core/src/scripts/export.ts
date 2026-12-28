@@ -1,6 +1,6 @@
 import type { ExecArgs } from "@medusajs/framework/types";
-import type { StoreFileKind } from "@modulerjs/config";
-import { exportStoreFile } from "@modulerjs/core/services/transfer/export";
+import type { StoreFileKind } from "@moduler/config";
+import { exportStoreFile } from "@moduler/core/services/transfer/export";
 
 /**
  * Write the products, the pages and the customers of the store to a file, with the pictures next

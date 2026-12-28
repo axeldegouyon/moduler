@@ -17,9 +17,9 @@ import { Packages } from "./packages.ts";
 import type { Runner } from "./runner.ts";
 import { packed } from "./testing.ts";
 
-const POST = "@modulerjs/module-email-post";
-const PIGEON = "@modulerjs/module-email-pigeon";
-const LINEN = "@modulerjs/theme-linen";
+const POST = "@moduler/module-email-post";
+const PIGEON = "@moduler/module-email-pigeon";
+const LINEN = "@moduler/theme-linen";
 const POST_FILE = "local/modules/email-post/src/index.ts";
 
 interface Release {
@@ -50,8 +50,8 @@ const storeRuns = (version: string) =>
     JSON.stringify({
       packages: {
         "": { version: "9.9.9" },
-        "node_modules/@modulerjs/config": { version },
-        "node_modules/x/node_modules/@modulerjs/config": { version: "0.0.1" },
+        "node_modules/@moduler/config": { version },
+        "node_modules/x/node_modules/@moduler/config": { version: "0.0.1" },
       },
     }),
   );
@@ -64,7 +64,7 @@ function pack(spec: string, folder: string): void {
   if (!release) throw new CommandError("E404");
   const about = {
     ...{ name, version, scripts: { test: "x" }, devDependencies: { vitest: "1" } },
-    peerDependencies: { "@modulerjs/config": release.config },
+    peerDependencies: { "@moduler/config": release.config },
   };
   const source = mkdtempSync(join(tmpdir(), "published-"));
   mkdirSync(join(source, "package/src"), { recursive: true });
@@ -94,7 +94,7 @@ const runner: Runner = {
     if (releases.length === 0) throw new CommandError("E404");
     const list = releases.map(([version, { config }]) => ({
       version,
-      peerDependencies: { "@modulerjs/config": config },
+      peerDependencies: { "@moduler/config": config },
     }));
     return JSON.stringify(list.length === 1 ? list[0] : list);
   },
@@ -136,7 +136,7 @@ describe("the themes and the modules of a store", () => {
     expect(read(POST_FILE)).toBe("export default 1;\n");
     expect(JSON.parse(read("local/modules/email-post/package.json"))).toEqual({
       ...{ name: POST, version: "1.0.0" },
-      peerDependencies: { "@modulerjs/config": "^1.0.0" },
+      peerDependencies: { "@moduler/config": "^1.0.0" },
     });
     expect(states()).toEqual([
       ["local/modules/email-post", "1.0.0", "installed"],
@@ -308,7 +308,7 @@ describe("the themes and the modules of a store", () => {
     });
 
     it("must go with the store, also after an update of the store", async () => {
-      const manifest = { peerDependencies: { "@modulerjs/config": "^2.0.0" } };
+      const manifest = { peerDependencies: { "@moduler/config": "^2.0.0" } };
       await expect(add({ manifest })).rejects.toThrow("needs another version of the store");
       await add();
       const saved = join(root, "saved");

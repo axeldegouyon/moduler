@@ -29,7 +29,7 @@ const ID = /^[\w-]{1,64}$/;
 const ACTIONS: readonly unknown[] = ["install", "update", "remove"] satisfies PackageAction[];
 
 /** Something that the admin asks for. */
-export type InstallerRequest = { id: string } & (
+type InstallerRequest = { id: string } & (
   | {
       action: PackageAction;
       names: string[];
@@ -45,7 +45,7 @@ export type InstallerRequest = { id: string } & (
 );
 
 /** A change of the themes and the modules, and what became of it. */
-export interface InstallJob {
+interface InstallJob {
   id: string;
   action: PackageAction;
   names: string[];

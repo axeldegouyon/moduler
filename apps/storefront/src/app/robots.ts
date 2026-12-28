@@ -1,4 +1,4 @@
-import { buildRobots } from "@modulerjs/storefront/server";
+import { buildRobots } from "@moduler/storefront/server";
 import { store } from "@/lib/storefront";
 
 // The address of the store is only known when the store runs.

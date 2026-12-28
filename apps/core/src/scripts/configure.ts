@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
-import { setupStore, type StoreAnswers } from "@modulerjs/core/services/store/setup";
+import { setupStore, type StoreAnswers } from "@moduler/core/services/store/setup";
 
 /**
  * Prepare the database: what a new store starts with, then what the operators decided, such as the

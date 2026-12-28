@@ -1,4 +1,4 @@
-import { buildSitemap } from "@modulerjs/storefront/server";
+import { buildSitemap } from "@moduler/storefront/server";
 import { store } from "@/lib/storefront";
 
 // Built when it is asked for: the backend does not run while the image is built.

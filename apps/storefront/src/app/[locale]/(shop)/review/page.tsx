@@ -1,4 +1,4 @@
-import { ReviewFormPage } from "@modulerjs/storefront";
+import { ReviewFormPage } from "@moduler/storefront";
 import { loadPage, privateMetadata } from "@/lib/pages";
 
 export const generateMetadata = privateMetadata("/review", "reviews.formTitle");
