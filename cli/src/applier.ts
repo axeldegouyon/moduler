@@ -94,8 +94,8 @@ interface Dependencies {
 }
 
 /**
- * Prepare the two folders that the store and `moduler apply` share. The store writes in the first
- * one, and only reads the other.
+ * Prepare the two folders that the store and this program share. The store writes in the first one,
+ * and only reads the other.
  *
  * @param root The folder of the store.
  * @returns The folders.
@@ -114,7 +114,7 @@ export function applyFolders(root: string): { requests: string; state: string } 
 /**
  * Does what an owner chose in the admin: install, update and remove themes and modules. It also
  * looks for new versions every night. The admin leaves a request in a folder, which makes systemd
- * start `moduler apply`: it never controls Docker nor the server.
+ * start `infra/server/apply.mjs`: it never controls Docker nor the server.
  */
 export class Applier {
   readonly #folders: { requests: string; state: string };

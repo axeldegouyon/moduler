@@ -134,8 +134,8 @@ services:
     volumes:
       - uploads:/app/apps/core/.medusa/server/static
       - store-key:/run/store
-      # What the admin asks `moduler apply` for, and what it answers. Nothing else of the server is
-      # within reach of the store.
+      # What the admin asks infra/server/apply.mjs for, and what it answers. Nothing else of the
+      # server is within reach of the store.
       - ./local/state/apply/requests:/run/apply/requests
       - ./local/state/apply/state:/run/apply/state:ro
     networks: [edge, internal]

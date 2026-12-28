@@ -104,7 +104,7 @@ StartLimitBurst=20
 Type=oneshot
 User=$user
 WorkingDirectory=$root
-ExecStart=/bin/sh $root/moduler apply
+ExecStart=/usr/bin/env node infra/server/apply.mjs
 UNIT
 cat >"$units/$name.path" <<UNIT
 [Unit]
@@ -121,7 +121,7 @@ cat >"$units/$name.timer" <<UNIT
 Description=Looks for new versions of the modules of the store in $root, at night
 
 [Timer]
-# The command knows when the night of the store is, and stops at once the rest of the time.
+# The script knows when the night of the store is, and stops at once the rest of the time.
 OnCalendar=hourly
 RandomizedDelaySec=5min
 
@@ -130,7 +130,7 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 # The first run gives the admin its list of modules, and installs what the commands need.
-runuser --user "$user" -- /bin/sh "$root/moduler" apply ||
+runuser --user "$user" -- node "$root/infra/server/apply.mjs" ||
   echo "npm did not answer: the admin will have the list of the modules later."
 systemctl enable --quiet "$name.path" "$name.timer"
 systemctl restart "$name.path" "$name.timer"

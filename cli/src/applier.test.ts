@@ -33,7 +33,7 @@ type Dependencies = ConstructorParameters<typeof Applier>[1];
 const search = vi.fn<Dependencies["search"]>();
 const catalog = vi.fn<Dependencies["catalog"]>();
 const change = vi.fn<Dependencies["change"]>();
-/** Each run of the command is a new program. */
+/** Each run is a new program. */
 const apply = () =>
   new Applier(root, { search, catalog, change, nightAt: () => "03:30", now: () => now }).run();
 const state = () =>
@@ -60,7 +60,7 @@ afterEach(() => {
 const update = (...names: string[]) => names.map((name) => ({ action: "update", name }));
 const request = (id: string, tasks: unknown) => ({ id, action: "change", tasks });
 
-describe("moduler apply", () => {
+describe("the requests of the admin", () => {
   beforeEach(() => {
     // npm already said what it has, so that nothing is asked in the middle of a test.
     writeFileSync(

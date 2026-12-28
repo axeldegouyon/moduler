@@ -184,16 +184,6 @@ store to a new server.`,
     flags: {},
     examples: ["pack local/modules/email-own"],
   },
-  apply: {
-    summary: "do what the admin asks for, then stop",
-    about: "The server runs it by itself when the admin needs it: see setup --server.",
-    flags: {
-      "allow-unsigned": {
-        about: "Take packages that npm did not sign, from a registry of your own",
-      },
-    },
-    examples: ["apply"],
-  },
 } as const satisfies Record<string, Command>;
 export type CommandName = keyof typeof COMMANDS;
 

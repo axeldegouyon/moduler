@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Applier } from "./applier.ts";
+import { createApplier } from "./apply.ts";
 import { MAX_ARCHIVE_BYTES, pack } from "./archive.ts";
 import {
   type Backend,
@@ -20,7 +20,6 @@ import { type PackageAction, Packages, type PackageTask } from "./packages.ts";
 import { ENV_FILE, stateFile } from "./paths.ts";
 import { EnvironmentPrompter, type Prompter, TerminalPrompter } from "./prompter.ts";
 import { ProcessRunner, type Runner } from "./runner.ts";
-import { readKeys } from "./signature.ts";
 import { Stack } from "./stack.ts";
 import { completeEnv, forgetVariables, readEnv } from "./store-env.ts";
 import { StoreSetup } from "./store-setup.ts";
@@ -235,31 +234,9 @@ function writeArchive({ given, log }: Context): void {
   log(`${target} is written. In another store: ./moduler add ${flag} ${target}`);
 }
 
-/** @returns What does the requests of the admin. */
-function applierOf({ root, given, runner }: Context): Applier {
-  const keys = given.has("allow-unsigned") ? undefined : readKeys;
-  const packagesWith = (log: (line: string) => void) => new Packages(root, runner, log, keys);
-  const silent = packagesWith(() => undefined);
-  return new Applier(root, {
-    search: () => silent.search(),
-    catalog: (known) => silent.catalog(known),
-    change: (tasks, options, log) =>
-      new Store(root, runner, new EnvironmentPrompter({}), log).change(tasks, {
-        ...{ packages: packagesWith(log), ...options },
-      }),
-    nightAt: () => hourAfter(readEnv(root)?.get("BACKUP_AT") || "02:30"),
-  });
-}
-
-/** @param time A time such as `02:30`, at which the backup starts. @returns An hour later. */
-function hourAfter(time: string): string {
-  const [hours, minutes] = time.split(":");
-  return `${(Number(hours) + 1) % 24}:${minutes}`;
-}
-
 /** Another version of the store takes other versions of the modules: tell the admin, if it asks. */
-async function refreshCatalog(context: Context): Promise<void> {
-  if (existsSync(stateFile(context.root))) await applierOf(context).check();
+async function refreshCatalog({ root, runner }: Context): Promise<void> {
+  if (existsSync(stateFile(root))) await createApplier(root, { runner }).check();
 }
 
 /** @returns The refusal of a command that has nothing to do. */
@@ -306,7 +283,6 @@ const ACTIONS: Readonly<Record<CommandName, (context: Context) => Promise<void> 
     else await store.restore(given.arguments[0]);
   },
   pack: writeArchive,
-  apply: (context) => applierOf(context).run(),
 };
 
 /** Run the command of the arguments. */
@@ -327,8 +303,7 @@ async function main(): Promise<void> {
   };
   const work = async () => ACTIONS[given.command](context);
   if (given.command === "pack") return work();
-  // An owner who asks for a change in the admin does not have to ask again.
-  await alone(root, work, given.command === "apply");
+  await alone(root, work);
 }
 
 main().catch((error: unknown) => {

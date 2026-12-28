@@ -21,7 +21,7 @@ export function stateFolder(root: string): string {
   return closedFolder(join(root, STATE));
 }
 
-/** @param root The folder of the store. @returns What the admin reads of `./moduler apply`. */
+/** @param root The folder of the store. @returns What the admin reads of its requests. */
 export const stateFile = (root: string): string => join(root, STATE, "apply/state/state.json");
 
 /** @param root The folder of the store. @returns The folder of its backups, which exists. */
