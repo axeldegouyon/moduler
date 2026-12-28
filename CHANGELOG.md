@@ -21,4 +21,4 @@ A store copies this template once: later versions do not reach it. `version` in 
 - `./moduler backup` writes one `.zip` file with the whole store, which is not encrypted, and `./moduler restore` puts it back. `--external` does it off the server.
 - Redis is needed on a server. In development, `npm run services` starts it with PostgreSQL, and an empty `REDIS_URL` runs the store without it. It keeps the answers about the catalog for five minutes at most (`CATALOG_CACHE_SECONDS`).
 - `DATABASE_URL` is empty for the PostgreSQL that runs in Docker, on a computer and on a server. Set it for a server of your own.
-- `npm run operator` creates an owner of the store. `medusa user` creates an account without a role, which cannot open the admin.
+- On your computer, `npm run setup` prepares the database and asks for the owner of the store, `npm start` builds the store and starts it, and `npm stop` stops it with PostgreSQL and Redis. `medusa user` creates an account without a role, which cannot open the admin.

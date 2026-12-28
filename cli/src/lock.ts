@@ -7,7 +7,7 @@ import { clearWork, stateFolder } from "./paths.ts";
 const LOOK_EVERY_MS = 2000;
 
 /** @param id A process. @returns Whether it still runs. */
-function isRunning(id: number): boolean {
+export function isRunning(id: number): boolean {
   // After a power cut, a lock can be empty. And 0 would stand for this process and its group.
   if (!(id > 0)) return false;
   try {

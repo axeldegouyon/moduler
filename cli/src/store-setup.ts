@@ -58,7 +58,7 @@ export class StoreSetup {
     saveEnv(root, env);
     log(`The answers are in ${ENV_FILE}, with the secrets of the store.`);
     await this.#install(modules);
-    if (isDeveloper) return log('Next: "npm run services", "npm run migrate", "npm run dev".');
+    if (isDeveloper) return log('Next: "npm run services", "npm run setup", "npm run dev".');
     log(`Keep a copy of ${ENV_FILE} off this server: without it, nobody can read the backups.`);
     log("Next: ./moduler deploy");
   }
