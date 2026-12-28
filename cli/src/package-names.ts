@@ -31,11 +31,41 @@ export const isOfficial = (name: string): boolean => name.startsWith(SCOPE) && N
  */
 export function fullName(text: string): string {
   if (!NAME.test(text)) {
-    throw new CommandError(
-      `"${text}" is no theme and no module. Type a name such as module-email-smtp.`,
-    );
+    throw new CommandError(`"${text}" is no theme and no module. Type a name such as email-smtp.`);
   }
   return text.startsWith("@") ? text : `${SCOPE}${text}`;
+}
+
+/** What a flag names: a module or a theme. */
+export type PackageKind = "module" | "theme";
+
+/**
+ * Find the package that an operator names with a flag.
+ *
+ * @param kind The flag.
+ * @param text What follows it, such as `email-smtp` or `@someone/module-email-own`.
+ * @returns Its full name.
+ * @throws {CommandError} If it cannot be one.
+ */
+export function packageOf(kind: PackageKind, text: string): string {
+  const [, scope = "", name = ""] = /^(@[^/]+\/)?(.*)$/.exec(text)!;
+  const other = kind === "module" ? "theme" : "module";
+  if (name.startsWith(`${other}-`)) {
+    throw new CommandError(`"${text}" is no ${kind}: name it with --${other}.`);
+  }
+  const full = fullName(`${scope}${name.startsWith(`${kind}-`) ? "" : `${kind}-`}${name}`);
+  if (kind === "module" && !Object.hasOwn(FAMILIES, familyOf(folderOf(full)))) {
+    const starts = Object.keys(FAMILIES).join("-, ");
+    throw new CommandError(`"${text}" is no module: its name starts with ${starts}-.`);
+  }
+  return full;
+}
+
+/** @param name A theme or a module. @returns The flag that names it in a command. */
+export function flagOf(name: string): string {
+  const [, scope = ""] = /^(@[^/]+\/)/.exec(name) ?? [];
+  const [, kind, short] = NAME.exec(name)!;
+  return `--${kind} ${scope === SCOPE ? "" : scope}${short}`;
 }
 
 /** @param name A theme or a module. @returns The name that the operator types. */

@@ -38,27 +38,29 @@ describe("the first modules of a store", () => {
   it("are chosen in each family, among those that it can have, and none by default", async () => {
     expect(await askModules(prompter, { search }, log)).toEqual([]);
     expect(optionsOf()).toEqual([
-      ["Payment", ["none", "module-payment-post"]],
-      ["Emails", ["none", "module-email-smtp"]],
+      ["Payment", ["none", "payment-post"]],
+      ["Emails", ["none", "email-smtp"]],
     ]);
     asked = [];
     answers = {
-      Emails: "module-email-smtp",
-      Payment: "module-payment-sandbox,module-payment-post",
+      Emails: "email-smtp",
+      Payment: "payment-sandbox,payment-post",
     };
     expect(await askModules(prompter, { search }, log, true)).toEqual([
-      ...["module-payment-sandbox", "module-payment-post", "module-email-smtp"],
+      "@moduler/module-payment-sandbox",
+      "@moduler/module-payment-post",
+      "@moduler/module-email-smtp",
     ]);
     expect(optionsOf()).toEqual([
-      ["Payment", ["none", "module-payment-post", "module-payment-sandbox"]],
-      ["Emails", ["none", "module-email-smtp"]],
+      ["Payment", ["none", "payment-post", "payment-sandbox"]],
+      ["Emails", ["none", "email-smtp"]],
     ]);
   });
 
   it("wait when npm does not answer, or has none", async () => {
     search.mockRejectedValueOnce(new Error("no network")).mockResolvedValueOnce([]);
     expect(await askModules(prompter, { search }, log)).toEqual([]);
-    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("./moduler add"));
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("./moduler add --module"));
     expect(await askModules(prompter, { search }, log)).toEqual([]);
     expect(asked).toEqual([]);
   });
@@ -68,7 +70,10 @@ describe("the first modules of a store", () => {
     const silent = (text?: string) =>
       askModules(new EnvironmentPrompter({ MODULER_MODULES: text }), { search }, log);
     expect(await silent()).toEqual([]);
-    expect(await silent("module-a, module-b")).toEqual(["module-a", "module-b"]);
+    expect(await silent("email-smtp, @you/module-cdn-own")).toEqual([
+      ...["@moduler/module-email-smtp", "@you/module-cdn-own"],
+    ]);
+    await expect(silent("theme-linen")).rejects.toThrow("is no module");
     expect(search).not.toHaveBeenCalled();
   });
 });

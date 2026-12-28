@@ -15,6 +15,7 @@ import semver from "semver";
 import { MARKER, unpack } from "./archive.ts";
 import { CommandError } from "./env-file.ts";
 import {
+  flagOf,
   folderOf,
   fullName,
   isModule,
@@ -22,6 +23,7 @@ import {
   isPackageName,
   shortName,
 } from "./package-names.ts";
+import { workFolder } from "./paths.ts";
 import { fits, type Found, type Manifest, manifestText, Registry } from "./registry.ts";
 import type { Runner } from "./runner.ts";
 import type { RegistryKey } from "./signature.ts";
@@ -42,8 +44,14 @@ const AT_ONCE = 4;
 /** What can be done with a theme or a module. */
 export type PackageAction = "install" | "update" | "remove";
 
-/** What names a theme or a module: its name, or for an installation the archive that holds it. */
-export type PackageSource = string | Uint8Array;
+/** One theme or module to change. */
+export interface PackageTask {
+  action: PackageAction;
+  /** Its name, or for an installation the archive that holds it. */
+  source: string | Uint8Array;
+  /** For a removal: whether its data goes too. */
+  withData?: boolean;
+}
 
 /** A theme or a module that is in the store. */
 interface PackageState {
@@ -71,8 +79,10 @@ export interface CatalogEntry extends Found {
 
 /** A change that is downloaded and checked, and that the store does not have yet. */
 interface PackageChange {
-  /** The packages that change. Those that are already right are not there. */
-  names: string[];
+  /** The folders that change. Those that are already right are not there. */
+  folders: string[];
+  /** Among those that go, the ones whose data goes too. */
+  withData: string[];
   /** Put it in the store: all of it, or nothing. */
   apply: () => Promise<void>;
   /** Delete the downloads. */
@@ -81,7 +91,6 @@ interface PackageChange {
 
 /** One folder of a change. */
 interface Step {
-  name: string;
   folder: string;
   /** The new files; null to delete the folder. */
   fresh: string | null;
@@ -186,18 +195,18 @@ export class Packages {
   }
 
   /**
-   * Install, update or remove themes and modules.
+   * Install, update and remove themes and modules.
    *
-   * @param action What to do.
-   * @param sources Their names, such as `theme-linen` or `module-payment-paypal`, or archives.
+   * @param tasks What to do.
+   * @param isLenient Whether one that the store changed is left as it is, instead of stopping all.
    * @returns Whether the store changed.
    * @throws {CommandError} If one of them cannot change; then none did.
    */
-  async change(action: PackageAction, sources: readonly PackageSource[]): Promise<boolean> {
-    const change = await this.prepare(action, sources);
+  async change(tasks: readonly PackageTask[], isLenient = false): Promise<boolean> {
+    const change = await this.prepare(tasks, isLenient);
     try {
-      if (change.names.length > 0) await change.apply();
-      return change.names.length > 0;
+      if (change.folders.length > 0) await change.apply();
+      return change.folders.length > 0;
     } finally {
       change.dispose();
     }
@@ -206,33 +215,29 @@ export class Packages {
   /**
    * Check and download a change, without touching the store.
    *
-   * @param action What to do.
-   * @param sources The names of the themes and the modules, or archives to install.
+   * @param tasks What to do.
    * @param isLenient Whether one that the store changed is left as it is, instead of stopping all.
    * @returns The change.
    * @throws {CommandError} If one of them cannot change.
    */
-  async prepare(
-    action: PackageAction,
-    sources: readonly PackageSource[],
-    isLenient = false,
-  ): Promise<PackageChange> {
-    const parent = join(this.#root, ".store");
-    mkdirSync(parent, { recursive: true, mode: 0o700 });
-    const work = mkdtempSync(join(parent, "package-"));
+  async prepare(tasks: readonly PackageTask[], isLenient = false): Promise<PackageChange> {
+    const work = workFolder(this.#root, "package");
     const steps = new Map<string, Step>();
+    const withData = new Set<string>();
     try {
-      for (const source of new Set(sources)) {
-        const folder = mkdtempSync(join(work, "one-"));
-        const step = await this.#stepOf(action, source, folder, isLenient);
-        if (step) steps.set(step.folder, step);
+      for (const task of tasks) {
+        const step = await this.#stepOf(task, mkdtempSync(join(work, "one-")), isLenient);
+        if (!step) continue;
+        steps.set(step.folder, step);
+        if (task.action === "remove" && task.withData) withData.add(step.folder);
       }
     } catch (error) {
       rmSync(work, { recursive: true, force: true });
       throw error;
     }
     return {
-      names: [...steps.values()].map(({ name }) => name),
+      folders: [...steps.keys()],
+      withData: [...withData],
       apply: () => this.#apply([...steps.values()], work),
       dispose: () => rmSync(work, { recursive: true, force: true }),
     };
@@ -304,16 +309,12 @@ export class Packages {
       );
     }
     if (tooOld.length === 0) return this.#lock();
-    await this.change(
-      "update",
-      tooOld.map(({ name }) => name),
-    );
+    await this.change(tooOld.map(({ name }) => ({ action: "update", source: name })));
   }
 
   /** @returns The step of one package; null when there is nothing to do. */
   async #stepOf(
-    action: PackageAction,
-    source: PackageSource,
+    { action, source }: PackageTask,
     work: string,
     isLenient: boolean,
   ): Promise<Step | null> {
@@ -353,7 +354,7 @@ export class Packages {
     writeFileSync(join(fresh, MARKER), `${JSON.stringify({ integrity: integrityOf(fresh) })}\n`);
     if (!found) writeFileSync(join(fresh, IGNORE), IGNORE_TEXT);
     else copy(join(this.#root, folder, IGNORE), join(fresh, IGNORE));
-    return { name, folder, fresh, said: `${name} ${version} is in ${folder}` };
+    return { folder, fresh, said: `${name} ${version} is in ${folder}` };
   }
 
   /** @returns Whether the folder of an archive is not as it came. */
@@ -374,13 +375,13 @@ export class Packages {
     }
     const folder = folderOf(name);
     if (existsSync(join(this.#root, folder))) {
-      const command = `./moduler update ${shortName(name)}`;
+      const command = `./moduler update ${flagOf(name)}`;
       throw new CommandError(`The store has ${folder} already. To update it: ${command}`);
     }
     const latest = await this.#latest(name);
     const fresh = await this.#registry.download(name, latest, work);
     writeFileSync(join(fresh, IGNORE), IGNORE_TEXT);
-    return { name, folder, fresh, said: `${name} ${latest} is in ${folder}` };
+    return { folder, fresh, said: `${name} ${latest} is in ${folder}` };
   }
 
   /** @returns The step that updates or removes a package; null when there is nothing to do. */
@@ -393,7 +394,7 @@ export class Packages {
     const folder = folderOf(asked);
     const found = this.list().find((one) => one.folder === folder);
     if (!found) {
-      const command = `./moduler add ${shortName(asked)}`;
+      const command = `./moduler add ${flagOf(asked)}`;
       throw new CommandError(`The store has no ${folder}. To install it: ${command}`);
     }
     if (found.state === "own") {
@@ -402,11 +403,11 @@ export class Packages {
     const { name, version, state } = found;
     if (state === "archive") {
       if (action === "update") {
-        const command = "./moduler add <file.zip>";
+        const command = `./moduler add --${isModule(folder) ? "module" : "theme"} <file.zip>`;
         throw new CommandError(`${folder} came from an archive. Add its new version: ${command}`);
       }
       if (this.#isArchiveChanged(folder)) throw new CommandError(changedMessage(folder));
-      return { name, folder, fresh: null, said: `${folder} is removed` };
+      return { folder, fresh: null, said: `${folder} is removed` };
     }
     const latest = action === "update" ? await this.#latest(name) : null;
     if (latest && !isNewer(latest, version)) {
@@ -418,13 +419,13 @@ export class Packages {
       this.#log(`${folder} was changed in this store: it is left as it is`);
       return null;
     }
-    if (!latest) return { name, folder, fresh: null, said: `${folder} is removed` };
+    if (!latest) return { folder, fresh: null, said: `${folder} is removed` };
     const target = join(work, "latest");
     mkdirSync(target);
     const fresh = await this.#registry.download(name, latest, target);
     // The store may keep this one in its repository.
     copy(join(this.#root, folder, IGNORE), join(fresh, IGNORE));
-    return { name, folder, fresh, said: `${name} ${latest} is in ${folder}` };
+    return { folder, fresh, said: `${name} ${latest} is in ${folder}` };
   }
 
   /** @returns The last version of a package that goes with this store. */
@@ -442,10 +443,8 @@ export class Packages {
     const place = join(work, "original");
     mkdirSync(place);
     const original = await this.#registry.download(name, version, place).catch((error: unknown) => {
-      throw new CommandError(
-        `npm did not give ${name} ${version}, which tells whether this store changed it.`,
-        { cause: error },
-      );
+      const about = `npm did not give ${name} ${version}, which tells whether this store changed it`;
+      throw new CommandError(`${about}: ${(error as Error).message}`, { cause: error });
     });
     return integrityOf(original) !== integrityOf(join(this.#root, folder));
   }

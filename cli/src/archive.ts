@@ -61,10 +61,10 @@ interface PackedPackage {
  * Check a theme or a module, and put it in an archive that a store can install.
  *
  * @param folder Its folder.
- * @returns The name of the archive, and its content.
+ * @returns The name of the package, the one of its archive, and the archive.
  * @throws {CommandError} If a store would refuse it; the message lists every problem.
  */
-export function pack(folder: string): { file: string; content: Uint8Array } {
+export function pack(folder: string): { name: string; file: string; content: Uint8Array } {
   if (!existsSync(join(folder, "package.json"))) {
     throw new CommandError(
       `${folder} has no package.json: give the folder of a theme or a module.`,
@@ -75,7 +75,7 @@ export function pack(folder: string): { file: string; content: Uint8Array } {
   const entries = Object.entries(files).map(([path, bytes]) => [`${top}/${path}`, bytes]);
   const content = zipSync(Object.fromEntries(entries) as Files, { level: 9, mtime: DATE });
   if (content.length > MAX_ARCHIVE_BYTES) throw new CommandError(TOO_LARGE);
-  return { file: `${top}.zip`, content };
+  return { name, file: `${top}.zip`, content };
 }
 
 const TOO_LARGE = `The archive is too large: ${MAX_ARCHIVE_BYTES / 1_000_000} MB and ${MAX_FILES} files at most.`;

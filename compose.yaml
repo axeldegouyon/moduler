@@ -1,5 +1,6 @@
 # The whole store on one server, started by `./moduler deploy`. The tools beside it start
-# with COMPOSE_PROFILES in `.env`: monitoring, backup.
+# with COMPOSE_PROFILES in `local/.env`: monitoring, backup. By hand, name this file too:
+# docker compose --env-file local/.env ps
 name: ${COMPOSE_PROJECT_NAME:-store}
 
 x-service: &service
@@ -19,12 +20,12 @@ x-core: &core
     network: ${BUILD_NETWORK:-default}
   # The variables of the modules and of the themes. Those below win over them.
   env_file:
-    - { path: .store/modules.env, required: false }
-    - { path: .store/themes.env, required: false }
+    - { path: local/state/modules.env, required: false }
+    - { path: local/state/themes.env, required: false }
   environment:
     &core-environment # The database of this server is on a network without a way out: it needs no TLS.
-    DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run ./moduler setup}@postgres:5432/medusa?sslmode=disable}
-    REDIS_URL: redis://:${REDIS_PASSWORD:?run ./moduler setup}@redis:6379
+    DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run ./moduler setup --store}@postgres:5432/medusa?sslmode=disable}
+    REDIS_URL: redis://:${REDIS_PASSWORD:?run ./moduler setup --store}@redis:6379
     STORE_DOMAIN: ${STORE_ADDRESS:?}
     ADMIN_URL: https://${ADMIN_ADDRESS:?}
     LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -37,7 +38,7 @@ x-core: &core
     STOREFRONT_URL: http://storefront:3000
     STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
     PUBLISHABLE_KEY_FILE: /run/store/publishable-key
-    INSTALLER_FOLDER: /run/installer
+    APPLY_FOLDER: /run/apply
     # Set only what the store uses; an empty value counts as missing.
     SENTRY_DSN: ${SENTRY_DSN:-}
     S3_BUCKET: ${S3_BUCKET:-}
@@ -84,7 +85,7 @@ services:
       args:
         IMAGE_HOSTS: ${IMAGE_HOSTS:-}
     env_file:
-      - { path: .store/themes.env, required: false }
+      - { path: local/state/themes.env, required: false }
     environment:
       MEDUSA_URL: http://core:9000
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
@@ -109,7 +110,12 @@ services:
     environment:
       <<: *core-environment
       # What a new store starts with. The admin changes it later.
-      SETUP_ANSWERS:
+      MODULER_LANGUAGE: ${MODULER_LANGUAGE:-}
+      MODULER_STORE_NAME: ${MODULER_STORE_NAME:-}
+      MODULER_SUPPORT_EMAIL: ${MODULER_SUPPORT_EMAIL:-}
+      MODULER_COMPANY_NAME: ${MODULER_COMPANY_NAME:-}
+      MODULER_COMPANY_ADDRESS: ${MODULER_COMPANY_ADDRESS:-}
+      MODULER_COMPANY_COUNTRY: ${MODULER_COMPANY_COUNTRY:-}
     healthcheck: { disable: true }
     volumes:
       - uploads:/app/apps/core/.medusa/server/static
@@ -128,10 +134,10 @@ services:
     volumes:
       - uploads:/app/apps/core/.medusa/server/static
       - store-key:/run/store
-      # What the admin asks `moduler installer` for, and what it answers. Nothing else of the
-      # server is within reach of the store.
-      - ./.store/installer/requests:/run/installer/requests
-      - ./.store/installer/state:/run/installer/state:ro
+      # What the admin asks `moduler apply` for, and what it answers. Nothing else of the server is
+      # within reach of the store.
+      - ./local/state/apply/requests:/run/apply/requests
+      - ./local/state/apply/state:/run/apply/state:ro
     networks: [edge, internal]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -147,7 +153,7 @@ services:
       - uploads:/app/apps/core/.medusa/server/static
       - store-key:/run/store
       # Tells the operators when an automatic update failed.
-      - ./.store/installer/state:/run/installer/state:ro
+      - ./local/state/apply/state:/run/apply/state:ro
     networks: [edge, internal]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -156,7 +162,7 @@ services:
     <<: *service
     image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./moduler setup}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./moduler setup --store}
       MEDUSA_DB_PASSWORD: ${MEDUSA_DB_PASSWORD:?}
     volumes:
       - postgres:/var/lib/postgresql/data

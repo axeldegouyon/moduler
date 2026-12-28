@@ -9,12 +9,14 @@
 #   restore   write the last backup to a folder of the container
 #   schedule  back up every day at BACKUP_AT (UTC), and test on the first of the month
 #
-# Used by the `moduler` commands, which exchange tar archives through the input and output:
+# Used by the `moduler` commands, through the input and the output:
 #   state     print how many products and operators the store has
 #   used      print the folder of each module that is turned on, and of the theme in use
-#   code      write the themes and the modules of the last backup
-#   export    write the database, and the uploaded files with "all"
-#   import    load an archive of export, or the last backup, and write its uploaded files
+#   code      write the themes and the modules of the last backup, as a tar archive
+#   export    write a .zip file: the files of the tar archive that comes in, then the database, and
+#             the uploaded files with "all"
+#   import    load a .zip file of export, or the last backup, and write its uploaded files as a tar
+#             archive
 set -eu
 
 at=${BACKUP_AT:-02:30}
@@ -64,9 +66,15 @@ code() {
 
 export_data() {
   dump
-  # tar only takes one folder, so the uploaded files are linked in it.
-  [ "${1:-database}" != all ] || ln -s /uploads "$dumps/uploads"
-  tar -c -h -C "$dumps" .
+  set -- "${1:-database}" medusa.dump
+  # bsdtar only takes one folder, so the uploaded files are linked in it.
+  if [ "$1" = all ]; then
+    ln -s /uploads "$dumps/uploads"
+    set -- "$@" uploads
+  fi
+  shift
+  # The dump and the pictures are compressed already: more effort would only take time.
+  bsdtar -c -f - --format zip --options zip:compression-level=1 -L @- -C "$dumps" "$@"
 }
 
 import_data() {
@@ -77,9 +85,10 @@ import_data() {
     mv "$work/restored$dumps/medusa.dump" "$work/data"
     [ ! -d "$work/restored/uploads" ] || mv "$work/restored/uploads"/* "$work/data/uploads" 2>/dev/null || true
   else
-    tar -x -C "$work/data"
+    bsdtar -x -f - -C "$work/data" --exclude env --exclude 'code/*'
   fi
-  pg_restore --clean --if-exists --no-owner --exit-on-error \
+  # In one transaction: a backup that cannot be read leaves the data as it was.
+  pg_restore --clean --if-exists --no-owner --single-transaction \
     --dbname "$database" "$work/data/medusa.dump" >&2
   tar -c -C "$work/data/uploads" .
 }

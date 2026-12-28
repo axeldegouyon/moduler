@@ -21,15 +21,23 @@ export function databaseProblem(address: string): string | undefined {
   return "A container cannot reach localhost: write the name of the server, or leave it empty for the PostgreSQL of Docker.";
 }
 
-/** What a new store starts with, in its database. The admin changes all of it after. */
-export interface FirstAnswers {
-  settings: Record<string, string>;
-  setup: { defaultLocale: string };
-}
-
 type Field = Omit<TextQuestion, "name" | "current"> & { fallback?: string };
 
-/** Asks about a store, and writes in its `.env` what belongs to the server. */
+/** What a new store starts with, in its database: the legal pages show it. */
+const IDENTITY: Readonly<Record<string, Field>> = {
+  MODULER_LANGUAGE: { label: "Main language of the store", fallback: "en", check: isLanguage },
+  MODULER_STORE_NAME: { label: "Name of the store" },
+  MODULER_SUPPORT_EMAIL: { label: "Email customers write to", check: isEmail },
+  MODULER_COMPANY_NAME: { label: "Company" },
+  MODULER_COMPANY_ADDRESS: { label: "Address of the company" },
+  MODULER_COMPANY_COUNTRY: { label: "Country of the company", check: isCountry },
+};
+
+/** @param env The variables of a store. @returns What a new one still needs before it opens. */
+export const missingIdentity = (env: EnvFile): string[] =>
+  Object.keys(IDENTITY).filter((name) => !env.get(name));
+
+/** Asks about a store, and writes the answers in its variables. */
 export class Questions {
   readonly #env: EnvFile;
   readonly #prompter: Prompter;
@@ -41,39 +49,15 @@ export class Questions {
   }
 
   /**
-   * Ask for the main language, the name, the contact and the company, which the legal pages show.
-   * They go to the database, so they are asked once, before it is filled.
-   *
-   * @returns The answers.
+   * The main language, the name, the contact and the company. The database takes them when it is
+   * new; the admin changes them after.
    */
-  async identity(): Promise<FirstAnswers> {
-    const ask = (name: string, label: string, check?: TextQuestion["check"]) =>
-      this.#prompter.text({ name, label, ...(check && { check }) });
-    const defaultLocale = await this.#prompter.text({
-      name: "MODULER_LANGUAGE",
-      label: "Main language of the store",
-      current: "en",
-      check: isLanguage,
-    });
-    const settings = {
-      "identity.name": await ask("MODULER_STORE_NAME", "Name of the store"),
-      "identity.supportEmail": await ask(
-        "MODULER_SUPPORT_EMAIL",
-        "Email customers write to",
-        isEmail,
-      ),
-      "identity.legalEntity.name": await ask("MODULER_COMPANY_NAME", "Company"),
-      "identity.legalEntity.address": await ask(
-        "MODULER_COMPANY_ADDRESS",
-        "Address of the company",
-      ),
-      "identity.legalEntity.country": await ask(
-        "MODULER_COMPANY_COUNTRY",
-        "Country of the company",
-        isCountry,
-      ),
-    };
-    return { settings, setup: { defaultLocale } };
+  async identity(): Promise<void> {
+    // Without anybody to ask, the first deployment says what is still missing.
+    const isOptional = !this.#prompter.isInteractive;
+    for (const [name, field] of Object.entries(IDENTITY)) {
+      await this.#text(name, { ...field, isOptional });
+    }
   }
 
   /** The host names, for which Caddy gets the certificates. */

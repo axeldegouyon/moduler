@@ -18,9 +18,9 @@ runs:
         IMAGE_PREFIX: ${{ inputs.prefix }}
         RELEASE: ${{ github.sha }}
       run: |
-        node moduler setup --no-questions
-        docker compose --profile '*' config --quiet
-        docker compose --profile backup build
+        ./moduler setup --store --no-questions
+        docker compose --env-file local/.env --profile '*' config --quiet
+        docker compose --env-file local/.env --profile backup build
     - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
         image-ref: ${{ inputs.prefix }}-core:${{ github.sha }}

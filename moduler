@@ -1,33 +1,13 @@
-#!/usr/bin/env node
-// The commands of the store: `./moduler <command>`, or `node moduler <command>` on Windows.
-const { execFileSync } = require("node:child_process");
-const { existsSync, readFileSync } = require("node:fs");
-const { join } = require("node:path");
+#!/bin/sh
+# The commands of the store: ./moduler <command>. On Windows, moduler.cmd stands for this file.
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
-/** @param {string} path A file of the store. @returns What it holds; nothing when it is missing. */
-function read(path) {
-  try {
-    return JSON.parse(readFileSync(join(__dirname, path), "utf8"));
-  } catch {
-    return {};
-  }
-}
-
-if (!process.features.typescript) {
-  console.error(`Moduler needs Node.js ${read("package.json").engines.node}.`);
-  process.exit(1);
-}
-// A server only has these packages, and an update of the store can change them.
-const isReady = Object.entries(read("package.json").dependencies).every(
-  ([name, version]) => read(`node_modules/${name}/package.json`).version === version,
-);
-if (!isReady) {
-  // On the computer of a developer, that command would remove the applications.
-  if (existsSync(join(__dirname, "node_modules/core"))) {
-    console.error('The packages of the store changed: run "npm install" first.');
-    process.exit(1);
-  }
-  const options = ["--omit=dev", "--workspaces=false", "--ignore-scripts", "--no-audit"];
-  execFileSync("npm", ["ci", ...options], { cwd: __dirname, stdio: "inherit" });
-}
-void import("./cli/src/main.ts");
+# A new server has no Node.js yet, so this one command does without.
+if [ $# -eq 2 ] && [ "$1" = setup ] && { [ "$2" = --server ] || [ "$2" = -r ]; }; then
+  exec bash "$root/infra/server/setup.sh"
+fi
+if ! command -v node >/dev/null; then
+  echo "Node.js is missing. To install what a server needs: ./moduler setup --server" >&2
+  exit 1
+fi
+exec node "$root/cli/start.js" "$@"

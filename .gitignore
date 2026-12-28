@@ -8,9 +8,8 @@ dist/
 next-env.d.ts
 *.tsbuildinfo
 
-# Pictures uploaded in development, and the key of the local storefront
+# Pictures uploaded in development
 apps/core/static/
-.store/
 
 # What the sandboxes receive in development
 .sandbox/

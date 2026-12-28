@@ -1,178 +1,113 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { parseArgs } from "node:util";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Applier } from "./applier.ts";
 import { MAX_ARCHIVE_BYTES, pack } from "./archive.ts";
-import { backendHere, type RunScript } from "./backend.ts";
+import {
+  type Backend,
+  ContainerBackend,
+  CONTENT_TYPES,
+  filesToRead,
+  filesToWrite,
+  fullPath,
+  LocalBackend,
+} from "./backend.ts";
+import { type CommandName, type Given, HelpRequest, readCommand } from "./commands.ts";
 import { CommandError } from "./env-file.ts";
-import { Installer } from "./installer.ts";
-import { alone, isBusy } from "./lock.ts";
-import { askModules } from "./module-question.ts";
+import { alone } from "./lock.ts";
 import { variablesOf } from "./package-env.ts";
-import { FIRST_THEME, folderOf, fullName, isModule, isPackageName } from "./package-names.ts";
-import { type PackageAction, Packages, type PackageSource } from "./packages.ts";
+import { flagOf, folderOf, isModule, type PackageKind, packageOf } from "./package-names.ts";
+import { type PackageAction, Packages, type PackageTask } from "./packages.ts";
+import { ENV_FILE, stateFile } from "./paths.ts";
 import { EnvironmentPrompter, type Prompter, TerminalPrompter } from "./prompter.ts";
 import { ProcessRunner, type Runner } from "./runner.ts";
-import { forgetVariables, readEnv, setup } from "./setup.ts";
 import { readKeys } from "./signature.ts";
-import { FILE_KINDS, type FileKind, Stack } from "./stack.ts";
+import { Stack } from "./stack.ts";
+import { completeEnv, forgetVariables, readEnv } from "./store-env.ts";
+import { StoreSetup } from "./store-setup.ts";
 import { Store } from "./store.ts";
-import { Transfer } from "./transfer.ts";
 
-const USAGE = `Usage: ./moduler <command>, or node moduler <command> on Windows
-
-  setup                    write .env, with random secrets, and choose the first modules
-  deploy                   start the store, change its settings or create a new one
-  update [commit]          move to the last version, and come back if it does not answer
-  list                     show the themes and the modules, with their versions
-  add <name> …             install themes or modules, such as module-payment-paypal, or the .zip
-                           file of another author
-  update <name> …          move them to their last version for this store
-  remove <name> …          remove them, with or without their data
-  on <name> …, off <name>  use a module, or stop using it and keep it with its account;
-                           "on module-email-none" uses no module of this family
-  pack <folder>            check a theme or a module, and write its .zip file for other stores
-  import [kind] <file>     add what a .json file holds to the store, or update it. The kind is
-                           product, page or customer; without it, everything
-  export [kind] <file>     write what the store holds to a .json file, with the pictures next to it
-  installer                do what the owners of the store choose in the admin, until stopped
-  backup                   save .env and the data in .store/backups
-  restore <name>           put back a folder of .store/backups, or "latest" for the nightly backup
-
-  --delete-data            with remove: delete the data of the modules too, without a question
-  --no-questions           take the answers from environment variables
-  --allow-unsigned         let the installer take packages that npm did not sign, from a
-                           registry of your own`;
-
-/** The commands that change the themes and the modules. */
-const CHANGES: Readonly<Record<string, PackageAction>> = {
-  add: "install",
-  update: "update",
-  remove: "remove",
-};
-const LOOK_EVERY_MS = 2000;
-const BEAT_EVERY_MS = 10_000;
+const KINDS = ["module", "theme"] as const;
 
 /** What a command works with. */
 interface Context {
   root: string;
+  given: Given;
   runner: Runner;
   prompter: Prompter;
   packages: Packages;
   store: Store;
+  /** Whether the applications run in this folder, on the computer of a developer. */
+  isDeveloper: boolean;
   log: (line: string) => void;
 }
 
-/** @param root The folder of the store. @returns Whether its applications are installed here. */
-const isDevelopment = (root: string) => existsSync(join(root, "node_modules/core"));
-
-/** Write `.env`, and give a new store its first theme. A developer also chooses its modules. */
-async function runSetup({ root, prompter, packages, runner, log }: Context): Promise<void> {
-  const { isNew, added } = setup(root);
-  if (isNew) log("Created .env with random secrets.");
-  else log(added.length > 0 ? `Added to .env: ${added.join(", ")}` : ".env is complete.");
-  // The images that GitHub builds need a theme too.
-  const theme = packages.hasTheme() ? [] : [FIRST_THEME];
-  const isEmpty = packages.list().every(({ folder }) => !isModule(folder));
-  // On a server, "moduler deploy" asks.
-  const isAsked = isDevelopment(root) && isEmpty;
-  const modules = isAsked ? await askModules(prompter, packages, log, true) : [];
-  const names = [...theme, ...modules];
-  if (names.length === 0) return;
-  await packages.change("install", names);
-  if (isDevelopment(root)) await installDependencies(runner);
-  tellAdded(root, log);
-}
-
-/** Give `.env` what the packages of the store need, and name it. */
-function tellAdded(root: string, log: (line: string) => void): void {
-  const { added } = setup(root);
-  if (added.length > 0) log(`Added to .env: ${added.join(", ")}. Fill in those that are empty.`);
-}
-
-/** Give the applications what the themes and the modules need. */
-async function installDependencies(runner: Runner): Promise<void> {
-  await runner.run(["npm", "install", "--no-audit", "--no-fund"]);
-}
-
-/** Ask which of the three deployments the operator wants, then run it. */
-async function deploy(store: Store, prompter: Prompter): Promise<void> {
-  const action = await prompter.choice({
-    name: "MODULER_ACTION",
-    label: "What do you want to do?",
-    options: {
-      deploy: "Deploy with the existing .env",
-      configure: "Change the configuration, and keep the data",
-      create: "Create a new store",
-    },
-    current: "deploy",
-  });
-  if (action === "create") return store.create();
-  return action === "configure" ? store.configure() : store.deploy();
-}
-
-/** Show the themes and the modules of the store. */
-function showPackages(packages: Packages): void {
-  const list = packages.list();
-  if (list.length === 0) console.log("Nothing is installed: ./moduler add module-…");
-  for (const { folder, version, state } of list) {
-    // A copy of a theme of npm keeps its `.gitignore`, and Git would lose the work.
-    const isLost = state === "own" && packages.isIgnored(folder);
-    const own = isLost
-      ? "of this store, but Git ignores it: delete its .gitignore"
-      : "of this store";
-    const note = { own, archive: "from an archive", installed: "" }[state];
-    console.log([folder.padEnd(36), version.padEnd(10), note].join(" ").trimEnd());
-  }
-}
-
-/** @param text What the operator typed after "add". @returns The name, or what the file holds. */
-function sourceOf(text: string): PackageSource {
-  if (!text.endsWith(".zip")) return text;
-  const file = resolve(text);
+/** @param kind A flag. @param text What follows it. @returns The name, or what the file holds. */
+function sourceOf(kind: PackageKind, text: string): PackageTask["source"] {
+  if (!text.endsWith(".zip")) return packageOf(kind, text);
+  const file = fullPath(text);
   const size = statSync(file, { throwIfNoEntry: false })?.size;
   if (size === undefined) throw new CommandError(`There is no file ${text}.`);
   if (size > MAX_ARCHIVE_BYTES) throw new CommandError(`${text} is too large for a package.`);
   return readFileSync(file);
 }
 
+/** @returns What to do with the modules and the themes that the operator named. */
+function tasksOf({ all }: Given, action: PackageAction, withData = false): PackageTask[] {
+  return KINDS.flatMap((kind) =>
+    all(kind).map((text) => ({
+      action,
+      source: action === "install" ? sourceOf(kind, text) : packageOf(kind, text),
+      withData,
+    })),
+  );
+}
+
+/** @returns Whether the store of this folder runs, or ran, in the containers of this server. */
+const isServer = async ({ isDeveloper, store }: Context): Promise<boolean> =>
+  !isDeveloper && (await store.isDeployed());
+
+/** @returns The backend of the store. @throws {CommandError} If there is no store here. */
+async function backendOf(context: Context): Promise<Backend> {
+  const { root, runner, isDeveloper } = context;
+  if (isDeveloper) return new LocalBackend(runner);
+  if (await isServer(context)) {
+    return new ContainerBackend(root, runner, new Stack(readEnv(root)!, runner));
+  }
+  throw new CommandError("There is no store here yet: ./moduler deploy.");
+}
+
 /**
  * Install, update or remove themes and modules: in the folders of a developer, or in the store that
  * runs on this server.
- *
- * @param action What to do.
- * @param names The packages, or the files of archives to install.
- * @param context The store.
- * @param isDataDeleted Whether the data of what is removed goes too; asked when it is not given.
  */
-async function changePackages(
-  action: PackageAction,
-  names: readonly string[],
-  { root, prompter, packages, runner, store, log }: Context,
-  isDataDeleted?: boolean,
-): Promise<void> {
-  const sources = action === "install" ? names.map(sourceOf) : names;
-  const withData = action === "remove" && (isDataDeleted ?? (await askData(prompter)));
-  if (await isServer(root, store)) return store.change(action, sources, { withData });
-  const change = await packages.prepare(action, sources);
+async function changePackages(context: Context, tasks: readonly PackageTask[]): Promise<void> {
+  const { root, packages, runner, store, isDeveloper, log } = context;
+  if (await isServer(context)) return store.change(tasks);
+  const change = await packages.prepare(tasks);
   try {
-    if (change.names.length === 0) return;
-    const folders = change.names.map(folderOf);
-    const variables = folders.flatMap((folder) => [...variablesOf(root, folder).keys()]);
+    if (change.folders.length === 0) return;
+    const { withData } = change;
+    const variables = withData.flatMap((folder) => [...variablesOf(root, folder).keys()]);
     // Their own scripts delete the data, so they go before them.
-    if (withData && isDevelopment(root)) await backendHere(runner)("remove-data", folders);
+    if (withData.length > 0 && isDeveloper) {
+      await new LocalBackend(runner).run({ action: "remove-data", folders: withData });
+    }
     await change.apply();
-    if (withData) forgetVariables(root, variables);
+    forgetVariables(root, variables);
   } finally {
     change.dispose();
   }
-  if (isDevelopment(root)) await installDependencies(runner);
-  if (readEnv(root)) tellAdded(root, log);
-  log(isDevelopment(root) ? 'Start "npm run dev" again.' : 'Run "./moduler deploy" to use it.');
+  if (isDeveloper) await runner.run(["npm", "install", "--no-audit", "--no-fund"]);
+  const added = completeEnv(root);
+  if (added.length > 0) {
+    log(`Added to ${ENV_FILE}: ${added.join(", ")}. Fill in those that are empty.`);
+  }
+  log(isDeveloper ? 'Start "npm run dev" again.' : 'Run "./moduler deploy" to use it.');
 }
 
 /** @returns Whether the data of the packages to remove goes too. */
-async function askData(prompter: Prompter): Promise<boolean> {
+async function askData({ given, prompter }: Context): Promise<boolean> {
+  if (given.has("delete-data")) return true;
   const answer = await prompter.choice({
     name: "MODULER_DELETE_DATA",
     label: "Delete their data too: accounts, keys, variables, and the texts of a theme?",
@@ -182,103 +117,138 @@ async function askData(prompter: Prompter): Promise<boolean> {
   return answer === "delete";
 }
 
-/** @returns Whether the store of this folder runs, or ran, in the containers of this server. */
-const isServer = async (root: string, store: Store): Promise<boolean> =>
-  !isDevelopment(root) && (await store.isDeployed());
-
-/**
- * Find what runs the store: its containers, or the applications of a developer.
- *
- * @param context The store.
- * @returns The containers; null on the computer of a developer.
- * @throws {CommandError} If there is no store here.
- */
-async function containersOf({ root, runner, store }: Context): Promise<Stack | null> {
-  if (isDevelopment(root)) return null;
-  if (await isServer(root, store)) return new Stack(readEnv(root)!, runner);
-  throw new CommandError("There is no store here yet: ./moduler deploy.");
-}
-
-/** Use modules, or stop using them. @throws {CommandError} If the store refuses. */
-async function turn(state: "on" | "off", names: readonly string[], context: Context) {
-  const folders = names.map((name) => folderOf(fullName(name)));
-  if (!folders.every(isModule)) {
-    throw new CommandError("A store always shows one theme: choose another one in the admin.");
+/** Do what "remove" names: the content first, then the packages, which need a build. */
+async function remove(context: Context): Promise<void> {
+  const { given } = context;
+  const content = {
+    products: given.all("product"),
+    pages: given.all("page"),
+    categories: given.all("category"),
+    accounts: given.all("account"),
+  };
+  const isErased = given.has("privacy");
+  if (isErased && content.accounts.length === 0) {
+    throw new CommandError("--privacy goes with --account.");
   }
-  const stack = await containersOf(context);
-  const run: RunScript = stack
-    ? (name, args) => stack.script(name, args)
-    : backendHere(context.runner);
-  await run("turn", [state, ...folders]);
+  const hasPackages = KINDS.some((kind) => given.all(kind).length > 0);
+  const hasContent = Object.values(content).some((names) => names.length > 0);
+  if (!hasPackages && !hasContent) throw nothingNamed(given);
+  // Both are read before anything goes.
+  const tasks = hasPackages ? tasksOf(given, "remove", await askData(context)) : [];
+  if (hasContent) await (await backendOf(context)).run({ action: "remove", ...content, isErased });
+  if (hasPackages) await changePackages(context, tasks);
 }
 
-/**
- * Move products, pages and customers between the store and a file.
- *
- * @param action Which way.
- * @param names The file, after the kind of content if only one goes.
- * @param context The store.
- * @throws {CommandError} If there is no store here, or it cannot be done.
- */
-async function transfer(
-  action: "import" | "export",
-  names: readonly string[],
-  context: Context,
-): Promise<void> {
-  const [kind, file] = names.length > 1 ? names : [undefined, names[0]!];
-  if (kind !== undefined && !(FILE_KINDS as readonly string[]).includes(kind)) {
-    throw new CommandError(`"${kind}" is no kind of content: ${FILE_KINDS.join(", ")}.`);
+/** Do what "update" names, with one build. */
+async function update(context: Context): Promise<void> {
+  const { given, packages, store, isDeveloper } = context;
+  const isAll = given.has("all");
+  const isStore = isAll || given.has("store");
+  const [commit] = given.arguments;
+  if (commit !== undefined && !isStore) throw new CommandError("A commit goes with --store.");
+  const tasks = isAll
+    ? packages
+        .list()
+        .filter(({ state }) => state === "installed")
+        .map(({ name }): PackageTask => ({ action: "update", source: name }))
+    : tasksOf(given, "update");
+  if (!isStore && tasks.length === 0) throw nothingNamed(given);
+  if (!isStore) await changePackages(context, tasks);
+  else if (isDeveloper) {
+    throw new CommandError(
+      'On this computer, take the last version of the store with "git pull" and "npm install".',
+    );
+  } else await store.update(commit, tasks, isAll);
+}
+
+/** Use what is named, or stop using it. */
+async function turn(context: Context, isOn: boolean): Promise<void> {
+  const { given } = context;
+  const [theme, ...others] = isOn ? given.all("theme") : [];
+  if (others.length > 0) throw new CommandError("A store shows one theme: name only one.");
+  const names = {
+    modules: given.all("module").map((name) => folderOf(packageOf("module", name))),
+    products: given.all("product"),
+    pages: given.all("page"),
+    features: given.all("feature"),
+  };
+  if (!theme && Object.values(names).every((list) => list.length === 0)) throw nothingNamed(given);
+  const shown = theme && folderOf(packageOf("theme", theme)).split("/").at(-1);
+  const command = { action: "turn" as const, isOn, ...names, ...(shown && { theme: shown }) };
+  await (await backendOf(context)).run(command);
+}
+
+/** Show what is asked for: the packages are in the folders, the rest is in the store. */
+async function list(context: Context): Promise<void> {
+  const { given, packages, log } = context;
+  const types = ["product", "category", "page", "account", "feature"].filter(given.has);
+  const kinds = KINDS.filter(given.has);
+  if (types.length + kinds.length === 0) throw nothingNamed(given);
+  for (const kind of kinds) {
+    const rows = packages
+      .list()
+      .filter(({ folder }) => isModule(folder) === (kind === "module"))
+      .map(({ folder, version, state }) => {
+        // A copy of a theme of npm keeps its `.gitignore`, and Git would lose the work.
+        const isLost = state === "own" && packages.isIgnored(folder);
+        const own = isLost
+          ? "of this store, but Git ignores it: delete its .gitignore"
+          : "of this store";
+        const note = { own, archive: "from a file", installed: "" }[state];
+        const name = folder.split("/").at(-1)!;
+        return [name.padEnd(28), version.padEnd(10), note].join(" ").trimEnd();
+      });
+    if (kinds.length + types.length > 1) log(`${kind}:`);
+    log(rows.join("\n") || `Nothing yet: ./moduler add --${kind} …`);
   }
-  const { root, runner, log } = context;
-  const work = new Transfer(root, runner, await containersOf(context), log);
-  await work[action](file!, kind as FileKind | undefined);
+  if (types.length > 0) await (await backendOf(context)).run({ action: "list", types });
 }
 
-/** Check a theme or a module, and write its archive in the current folder. */
-function writeArchive(folder: string, log: (line: string) => void): void {
-  const { file, content } = pack(resolve(folder));
-  if (existsSync(file)) throw new CommandError(`${file} exists already: delete it first.`);
-  writeFileSync(file, content);
-  log(`${file} is written. In another store: ./moduler add ${file}`);
+/** Move content between the store and files. */
+async function transfer(context: Context, action: "import" | "export"): Promise<void> {
+  const { given, log } = context;
+  const named = CONTENT_TYPES.flatMap((type) => given.all(type).map((path) => ({ type, path })));
+  if (named.length === 0) throw nothingNamed(given);
+  // The files are checked before the backend starts, which takes a while.
+  const files = action === "import" ? filesToRead(named) : filesToWrite(named);
+  await (await backendOf(context))[action](files);
+  if (action === "import") return;
+  for (const { type, path } of named) {
+    const warning =
+      type === "account" ? ": it holds personal data, so keep it in a safe place" : "";
+    log(`${path} is written${warning}`);
+  }
 }
 
-/**
- * Do what the admin asks for, until the program is stopped or its own files change.
- *
- * @param root The folder of the store.
- * @param isUnsignedAllowed Whether a package may come without the signature of npm.
- */
-async function runInstaller(root: string, isUnsignedAllowed: boolean): Promise<void> {
-  const runner = new ProcessRunner(root);
-  const packagesWith = (log: (line: string) => void) =>
-    new Packages(root, runner, log, isUnsignedAllowed ? undefined : readKeys);
+/** Check a theme or a module, and write its archive. */
+function writeArchive({ given, log }: Context): void {
+  const [folder, path] = given.arguments;
+  if (!folder) throw new CommandError("Give the folder of a module or of a theme.");
+  const { name, file, content } = pack(fullPath(folder));
+  const target = path ?? file;
+  if (!target.endsWith(".zip")) throw new CommandError("Give the name of a .zip file.");
+  if (existsSync(fullPath(target))) {
+    throw new CommandError(`${target} exists already: give another name, or delete it first.`);
+  }
+  writeFileSync(fullPath(target), content);
+  const [flag] = flagOf(name).split(" ");
+  log(`${target} is written. In another store: ./moduler add ${flag} ${target}`);
+}
+
+/** @returns What does the requests of the admin. */
+function applierOf({ root, given, runner }: Context): Applier {
+  const keys = given.has("allow-unsigned") ? undefined : readKeys;
+  const packagesWith = (log: (line: string) => void) => new Packages(root, runner, log, keys);
   const silent = packagesWith(() => undefined);
-  const installer = new Installer(root, {
+  return new Applier(root, {
     search: () => silent.search(),
     catalog: (known) => silent.catalog(known),
-    change: ({ action, names, isAutomatic, withData, archive }, log) => {
-      const store = new Store(root, runner, new EnvironmentPrompter({}), {}, log);
-      const options = { packages: packagesWith(log), isLenient: isAutomatic, withData };
-      return alone(root, () => store.change(action, archive ? [archive] : names, options));
-    },
+    change: (tasks, options, log) =>
+      new Store(root, runner, new EnvironmentPrompter({}), log).change(tasks, {
+        ...{ packages: packagesWith(log), ...options },
+      }),
     nightAt: () => hourAfter(readEnv(root)?.get("BACKUP_AT") || "02:30"),
   });
-  const own = import.meta.dirname;
-  const versionOf = () =>
-    readdirSync(own)
-      .map((file) => statSync(join(own, file), { throwIfNoEntry: false })?.mtimeMs)
-      .join();
-  const version = versionOf();
-  installer.beat();
-  const heart = setInterval(() => installer.beat(), BEAT_EVERY_MS);
-  console.log("The installer waits for the admin.");
-  // An update of the store brings its own version of this program: systemd starts it again, once
-  // the update is over.
-  while (isBusy(root) || versionOf() === version) {
-    await installer.work();
-    await sleep(LOOK_EVERY_MS);
-  }
-  clearInterval(heart);
 }
 
 /** @param time A time such as `02:30`, at which the backup starts. @returns An hour later. */
@@ -287,59 +257,83 @@ function hourAfter(time: string): string {
   return `${(Number(hours) + 1) % 24}:${minutes}`;
 }
 
+/** Another version of the store takes other versions of the modules: tell the admin, if it asks. */
+async function refreshCatalog(context: Context): Promise<void> {
+  if (existsSync(stateFile(context.root))) await applierOf(context).check();
+}
+
+/** @returns The refusal of a command that has nothing to do. */
+function nothingNamed({ command }: Given): CommandError {
+  return new CommandError(`Say what to ${command}: ./moduler ${command} --help`);
+}
+
+/** What each command does. */
+const ACTIONS: Readonly<Record<CommandName, (context: Context) => Promise<void> | void>> = {
+  async setup(context) {
+    const { root, given, prompter, isDeveloper } = context;
+    if (given.has("server")) {
+      throw new CommandError("--server goes alone, on a server with Debian or Ubuntu.");
+    }
+    if (!given.has("store")) throw nothingNamed(given);
+    const variables = prompter.isInteractive ? {} : process.env;
+    await new StoreSetup({ ...context, root, isDeveloper, variables }).run();
+  },
+  async deploy(context) {
+    await context.store.deploy();
+    await refreshCatalog(context);
+  },
+  async update(context) {
+    await update(context);
+    if (await isServer(context)) await refreshCatalog(context);
+  },
+  async add(context) {
+    const tasks = tasksOf(context.given, "install");
+    if (tasks.length === 0) throw nothingNamed(context.given);
+    await changePackages(context, tasks);
+  },
+  remove,
+  activate: (context) => turn(context, true),
+  deactivate: (context) => turn(context, false),
+  list,
+  import: (context) => transfer(context, "import"),
+  export: (context) => transfer(context, "export"),
+  async backup({ store, given }) {
+    if (given.has("external")) await store.backupOutside();
+    else await store.backup(given.arguments[0]);
+  },
+  async restore({ store, given }) {
+    if (given.has("external")) await store.restoreOutside();
+    else await store.restore(given.arguments[0]);
+  },
+  pack: writeArchive,
+  apply: (context) => applierOf(context).run(),
+};
+
 /** Run the command of the arguments. */
 async function main(): Promise<void> {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      "no-questions": { type: "boolean" },
-      "allow-unsigned": { type: "boolean" },
-      "delete-data": { type: "boolean" },
-      help: { type: "boolean" },
-    },
-  });
-  const [command, ...names] = positionals;
-  const [argument] = names;
+  const given = readCommand(process.argv.slice(2));
   // The files that the operator names are in their folder, not in the one of the store.
   const root = resolve(import.meta.dirname, "../..");
   // Without a terminal, a question would wait for ever.
-  const isSilent = values["no-questions"] || !process.stdin.isTTY;
+  const isSilent = given.has("no-questions") || !process.stdin.isTTY;
   const prompter = isSilent ? new EnvironmentPrompter(process.env) : new TerminalPrompter();
   const log = (line: string) => console.log(line);
   const runner = new ProcessRunner(root);
-  const store = new Store(root, runner, prompter, isSilent ? process.env : {}, log);
-  const packages = new Packages(root, runner, log);
-  const context = { root, runner, prompter, packages, store, log };
-  if (command === "setup") return alone(root, () => runSetup(context));
-  if (command === "deploy") return alone(root, () => deploy(store, prompter));
-  if (command === "list") return showPackages(packages);
-  const isChange = command === "update" ? names.some(isPackageName) : names.length > 0;
-  if (command && Object.hasOwn(CHANGES, command) && isChange) {
-    return alone(root, () =>
-      changePackages(CHANGES[command]!, names, context, values["delete-data"]),
-    );
-  }
-  if (command === "update") return alone(root, () => store.update(argument));
-  if (command === "installer") return runInstaller(root, values["allow-unsigned"] ?? false);
-  if ((command === "on" || command === "off") && argument) {
-    return alone(root, () => turn(command, names, context));
-  }
-  if (command === "pack" && argument) return writeArchive(argument, log);
-  if ((command === "import" || command === "export") && [1, 2].includes(names.length)) {
-    return alone(root, () => transfer(command, names, context));
-  }
-  if (command === "backup") return alone(root, () => store.backup());
-  if (command === "restore" && argument) return alone(root, () => store.restore(argument));
-  console.log(USAGE);
-  if (!values.help) process.exitCode = 64;
+  const context: Context = {
+    ...{ root, given, runner, prompter, log },
+    packages: new Packages(root, runner, log),
+    store: new Store(root, runner, prompter, log),
+    isDeveloper: existsSync(resolve(root, "node_modules/core")),
+  };
+  const work = async () => ACTIONS[given.command](context);
+  if (given.command === "pack") return work();
+  // An owner who asks for a change in the admin does not have to ask again.
+  await alone(root, work, given.command === "apply");
 }
 
 main().catch((error: unknown) => {
+  if (error instanceof HelpRequest) return console.log(error.message);
   // A message is enough for what the operator can fix; the rest is a defect to report.
-  const isExpected =
-    error instanceof CommandError ||
-    String((error as { code?: string }).code).startsWith("ERR_PARSE_ARGS");
-  const [message] = String((error as Error).message).split(". To specify a positional");
-  console.error(isExpected ? `\n${message}` : error);
+  console.error(error instanceof CommandError ? `\n${error.message}` : error);
   process.exitCode = 1;
 });

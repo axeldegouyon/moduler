@@ -4,13 +4,13 @@ import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";
 
-type Props = PageProps<"/[locale]/bundles/[handle]">;
+type Props = PageProps<"/[locale]/bundles/[path]">;
 
 /** Built at the first visit, then kept and refreshed. */
 export const generateStaticParams = () => [];
 
 const load = async (props: Props) =>
-  landingView(store, await loadContext(props), (await props.params).handle);
+  landingView(store, await loadContext(props), (await props.params).path);
 export const generateMetadata = viewMetadata(load);
 
 /** The landing page of a bundle, for emails and other warm traffic. */

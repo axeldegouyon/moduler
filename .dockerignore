@@ -11,6 +11,5 @@ moduler
 **/.git
 **/.env
 **/.env.*
-.store
 **/.sandbox
 apps/core/static

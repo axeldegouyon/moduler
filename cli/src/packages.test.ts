@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CommandError } from "./env-file.ts";
-import { isPackageName } from "./package-names.ts";
-import { Packages } from "./packages.ts";
+import { flagOf, isPackageName, packageOf } from "./package-names.ts";
+import { type PackageAction, Packages, type PackageTask } from "./packages.ts";
 import type { Runner } from "./runner.ts";
 import { packed } from "./testing.ts";
 
@@ -99,6 +99,8 @@ const runner: Runner = {
     return JSON.stringify(list.length === 1 ? list[0] : list);
   },
 };
+const to = (action: PackageAction, ...sources: PackageTask["source"][]): PackageTask[] =>
+  sources.map((source) => ({ action, source }));
 const packages = () => new Packages(root, runner, (line) => messages.push(line));
 const states = () =>
   packages()
@@ -131,8 +133,45 @@ describe("the themes and the modules of a store", () => {
     expect(["a".repeat(40), "linen", "module-../x", ""].map(isPackageName)).not.toContain(true);
   });
 
+  it("are named by the flags, with or without their kind", () => {
+    const smtp = "@moduler/module-email-smtp";
+    for (const text of ["email-smtp", "module-email-smtp", smtp]) {
+      expect(packageOf("module", text)).toBe(smtp);
+    }
+    expect(packageOf("theme", "linen")).toBe(LINEN);
+    expect(packageOf("module", "@someone/email-own")).toBe("@someone/module-email-own");
+    expect([smtp, LINEN, "@someone/module-email-own"].map(flagOf)).toEqual([
+      ...["--module email-smtp", "--theme linen", "--module @someone/email-own"],
+    ]);
+    expect(() => packageOf("module", "theme-linen")).toThrow("name it with --theme");
+    expect(() => packageOf("theme", "module-email-smtp")).toThrow("name it with --module");
+    expect(() => packageOf("module", "linen")).toThrow("its name starts with payment-, email-");
+    for (const text of ["", "../x", "--registry=x", "email-smtp@1.0.0"]) {
+      expect(() => packageOf("module", text)).toThrow(CommandError);
+    }
+  });
+
+  it("changes in every way at once, and tells whose data goes", async () => {
+    await packages().change(to("install", "module-email-post", "theme-linen"));
+    published[LINEN]!["1.1.0"] = release("'later'");
+    commands.length = 0;
+    const change = await packages().prepare([
+      { action: "remove", source: POST, withData: true },
+      { action: "install", source: PIGEON, withData: true },
+      { action: "update", source: LINEN },
+    ]);
+    expect(change.withData).toEqual(["local/modules/email-post"]);
+    await change.apply();
+    change.dispose();
+    expect(states()).toEqual([
+      ["local/modules/email-pigeon", "1.0.0", "installed"],
+      ["local/themes/linen", "1.1.0", "installed"],
+    ]);
+    expect(commands.filter((line) => line.startsWith("npm install"))).toHaveLength(1);
+  });
+
   it("installs several at once, without what only their authors need", async () => {
-    expect(await packages().change("install", ["module-email-post", "theme-linen"])).toBe(true);
+    expect(await packages().change(to("install", "module-email-post", "theme-linen"))).toBe(true);
     expect(read(POST_FILE)).toBe("export default 1;\n");
     expect(JSON.parse(read("local/modules/email-post/package.json"))).toEqual({
       ...{ name: POST, version: "1.0.0" },
@@ -143,106 +182,108 @@ describe("the themes and the modules of a store", () => {
       ["local/themes/linen", "1.0.0", "installed"],
     ]);
     expect(commands.filter((line) => line.startsWith("npm install"))).toHaveLength(1);
-    expect(readdirSync(join(root, ".store"))).toEqual([]);
-    await expect(packages().change("install", ["module-email-post"])).rejects.toThrow(
-      "./moduler update module-email-post",
+    expect(readdirSync(join(root, "local/state/work"))).toEqual([]);
+    await expect(packages().change(to("install", "module-email-post"))).rejects.toThrow(
+      "./moduler update --module email-post",
     );
   });
 
   it("keeps what it downloads out of Git, unless the store wants it there", async () => {
-    await packages().change("install", ["module-email-post", "module-email-pigeon", "theme-linen"]);
+    await packages().change(
+      to("install", "module-email-post", "module-email-pigeon", "theme-linen"),
+    );
     expect(read("local/modules/email-post/.gitignore")).toMatch(/^\*$/m);
     expect(packages().isIgnored("local/themes/linen")).toBe(true);
     rmSync(join(root, "local/modules/email-post/.gitignore"));
     published[POST]!["1.1.0"] = release("2");
     published[PIGEON]!["1.1.0"] = release("2");
-    await packages().change("update", ["module-email-post", "module-email-pigeon"]);
+    await packages().change(to("update", "module-email-post", "module-email-pigeon"));
     expect(existsSync(join(root, "local/modules/email-post/.gitignore"))).toBe(false);
     expect(existsSync(join(root, "local/modules/email-pigeon/.gitignore"))).toBe(true);
   });
 
   it("updates to the last version that goes with the store", async () => {
-    await packages().change("install", ["module-email-post"]);
-    expect(await packages().change("update", ["module-email-post"])).toBe(false);
+    await packages().change(to("install", "module-email-post"));
+    expect(await packages().change(to("update", "module-email-post"))).toBe(false);
     expect(messages.at(-1)).toBe(`${POST} 1.0.0 is the last version for this store`);
     published[POST]!["1.1.0"] = release("2");
     published[POST]!["2.0.0"] = release("3", "^2.0.0");
-    expect(await packages().change("update", ["module-email-post"])).toBe(true);
+    expect(await packages().change(to("update", "module-email-post"))).toBe(true);
     expect(read(POST_FILE)).toBe("export default 2;\n");
     expect(messages.join()).toContain(`${POST} 2.0.0 needs a later store`);
     storeRuns("0.9.0");
-    await expect(packages().change("update", ["module-email-post"])).rejects.toThrow(
+    await expect(packages().change(to("update", "module-email-post"))).rejects.toThrow(
       "needs a later store",
     );
-    await expect(packages().change("update", ["theme-linen"])).rejects.toThrow(
-      "./moduler add theme-linen",
+    await expect(packages().change(to("update", "theme-linen"))).rejects.toThrow(
+      "./moduler add --theme linen",
     );
   });
 
   it("removes one", async () => {
-    await packages().change("install", ["module-email-post", "module-email-pigeon"]);
-    await packages().change("remove", ["module-email-post"]);
+    await packages().change(to("install", "module-email-post", "module-email-pigeon"));
+    await packages().change(to("remove", "module-email-post"));
     expect(states()).toEqual([["local/modules/email-pigeon", "1.0.0", "installed"]]);
     expect(messages.at(-1)).toBe("local/modules/email-post is removed");
   });
 
   it("never erases what the store wrote", async () => {
-    await packages().change("install", ["module-email-post"]);
+    await packages().change(to("install", "module-email-post"));
     published[POST]!["1.1.0"] = release("2");
     write(POST_FILE, "export default 'mine';\n");
     for (const action of ["update", "remove"] as const) {
-      await expect(packages().change(action, ["module-email-post"])).rejects.toThrow(
+      await expect(packages().change(to(action, "module-email-post"))).rejects.toThrow(
         "was changed in this store",
       );
     }
-    const lenient = await packages().prepare("update", ["module-email-post"], true);
-    expect(lenient.names).toEqual([]);
+    const lenient = await packages().prepare(to("update", "module-email-post"), true);
+    expect(lenient.folders).toEqual([]);
     lenient.dispose();
     expect(read(POST_FILE)).toContain("mine");
     // Git may write other line ends on Windows, which changes nothing.
     write(POST_FILE, "export default 1;\r\n");
-    expect(await packages().change("update", ["module-email-post"])).toBe(true);
+    expect(await packages().change(to("update", "module-email-post"))).toBe(true);
 
     write(
       "local/modules/email-pigeon/package.json",
       JSON.stringify({ name: "mine", version: "0.1.0" }),
     );
     expect(states().at(0)).toEqual(["local/modules/email-pigeon", "0.1.0", "own"]);
-    await expect(packages().change("remove", ["module-email-pigeon"])).rejects.toThrow(
+    await expect(packages().change(to("remove", "module-email-pigeon"))).rejects.toThrow(
       "belongs to this store",
     );
   });
 
   it("does not guess when npm lost the version of the store", async () => {
-    await packages().change("install", ["module-email-post"]);
+    await packages().change(to("install", "module-email-post"));
     published[POST] = { "1.1.0": release("2") };
-    await expect(packages().change("update", ["module-email-post"])).rejects.toThrow(
+    await expect(packages().change(to("update", "module-email-post"))).rejects.toThrow(
       "tells whether this store changed it",
     );
   });
 
   it("changes all of them or none", async () => {
-    await packages().change("install", ["module-email-post"]);
+    await packages().change(to("install", "module-email-post"));
     published[POST]!["1.1.0"] = release("2");
     const lock = read("package-lock.json");
     hasConflict = true;
-    await expect(packages().change("update", ["module-email-post"])).rejects.toThrow(
+    await expect(packages().change(to("update", "module-email-post"))).rejects.toThrow(
       "nothing was changed",
     );
-    await expect(packages().change("install", ["module-email-pigeon"])).rejects.toThrow(
+    await expect(packages().change(to("install", "module-email-pigeon"))).rejects.toThrow(
       "nothing was changed",
     );
     hasConflict = false;
     await expect(
-      packages().change("install", ["module-email-pigeon", "module-email-lost"]),
+      packages().change(to("install", "module-email-pigeon", "module-email-lost")),
     ).rejects.toThrow("E404");
     expect(states()).toEqual([["local/modules/email-post", "1.0.0", "installed"]]);
     expect(read("package-lock.json")).toBe(lock);
-    expect(readdirSync(join(root, ".store"))).toEqual([]);
+    expect(readdirSync(join(root, "local/state/work"))).toEqual([]);
   });
 
   it("shows those of the store next to those that it could have", async () => {
-    await packages().change("install", ["module-email-post"]);
+    await packages().change(to("install", "module-email-post"));
     published[POST]!["1.1.0"] = release("2");
     published[LINEN]!["2.0.0"] = release("3", "^2.0.0");
     write("local/themes/mine/package.json", JSON.stringify({ name: "mine", version: "0.1.0" }));
@@ -271,7 +312,7 @@ describe("the themes and the modules of a store", () => {
 
   describe("from an archive", () => {
     const OWN = "local/modules/email-own";
-    const add = (sample = {}) => packages().change("install", [packed(sample).content]);
+    const add = (sample = {}) => packages().change(to("install", packed(sample).content));
 
     it("are installed, updated by a later archive, and removed by their name", async () => {
       expect(await add()).toBe(true);
@@ -281,14 +322,14 @@ describe("the themes and the modules of a store", () => {
       expect(read(`${OWN}/package.json`)).not.toContain("postinstall");
       await expect(add()).rejects.toThrow("give a later version");
       await expect(add({ version: "0.9.0" })).rejects.toThrow("give a later version");
-      await expect(packages().change("update", ["module-email-own"])).rejects.toThrow(
-        "./moduler add <file.zip>",
+      await expect(packages().change(to("update", "module-email-own"))).rejects.toThrow(
+        "./moduler add --module <file.zip>",
       );
       const files = { "src/server.ts": "export default 2;\n" };
       await add({ version: "1.1.0", files });
       expect(read(`${OWN}/src/server.ts`)).toBe("export default 2;\n");
       expect(states()).toEqual([[OWN, "1.1.0", "archive"]]);
-      await packages().change("remove", ["module-email-own"]);
+      await packages().change(to("remove", "module-email-own"));
       expect(states()).toEqual([]);
     });
 
@@ -322,14 +363,14 @@ describe("the themes and the modules of a store", () => {
       await add();
       write(`${OWN}/src/server.ts`, "mine\n");
       await expect(add({ version: "2.0.0" })).rejects.toThrow("was changed in this store");
-      await expect(packages().change("remove", ["module-email-own"])).rejects.toThrow(
+      await expect(packages().change(to("remove", "module-email-own"))).rejects.toThrow(
         "was changed in this store",
       );
       expect(read(`${OWN}/src/server.ts`)).toBe("mine\n");
     });
 
     it("are not looked for on npm", async () => {
-      await expect(packages().change("install", ["@someone/module-email-own"])).rejects.toThrow(
+      await expect(packages().change(to("install", "@someone/module-email-own"))).rejects.toThrow(
         "give the .zip",
       );
       expect(commands).toEqual([]);
@@ -343,7 +384,7 @@ describe("the themes and the modules of a store", () => {
       () => undefined,
       async () => [],
     );
-    await expect(strict.change("install", ["module-email-post"])).rejects.toThrow("not signed");
+    await expect(strict.change(to("install", "module-email-post"))).rejects.toThrow("not signed");
     expect(states()).toEqual([]);
   });
 
@@ -358,7 +399,9 @@ describe("the themes and the modules of a store", () => {
   });
 
   it("puts back from a copy those that are missing or older, in a version for the store", async () => {
-    await packages().change("install", ["module-email-post", "module-email-pigeon", "theme-linen"]);
+    await packages().change(
+      to("install", "module-email-post", "module-email-pigeon", "theme-linen"),
+    );
     const saved = join(root, "saved");
     packages().save(saved);
     const all = ["local/modules/email-post", "local/modules/email-pigeon", "local/themes/linen"];

@@ -1,5 +1,7 @@
 node_modules/
 .medusa/
 .next/
-.store/
+local/*
+!local/modules/
+!local/themes/
 package-lock.json

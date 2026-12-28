@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXAMPLE } from "./archive.ts";
 import { EnvFile } from "./env-file.ts";
 import { isModule, prefixOf } from "./package-names.ts";
 import { foldersOf } from "./packages.ts";
+import { stateFolder } from "./paths.ts";
 
 /**
  * Read the variables that a theme or a module needs: those of its `.env.example` that start with
@@ -22,13 +23,12 @@ export function variablesOf(root: string, folder: string): Map<string, string> {
 }
 
 /**
- * Give the containers the variables of the themes and of the modules, and no other one of `.env`.
+ * Give the containers the variables of the themes and of the modules, and no other one of the store.
  *
  * @param root The folder of the store.
- * @param env Its `.env`.
+ * @param env Its variables.
  */
 export function writePackageEnv(root: string, env: EnvFile): void {
-  mkdirSync(join(root, ".store"), { recursive: true, mode: 0o700 });
   const [modules, themes] = [new EnvFile(""), new EnvFile("")];
   for (const folder of foldersOf(root)) {
     for (const name of variablesOf(root, folder).keys()) {
@@ -36,6 +36,7 @@ export function writePackageEnv(root: string, env: EnvFile): void {
       if (value !== undefined) (isModule(folder) ? modules : themes).set(name, value);
     }
   }
-  modules.save(join(root, ".store/modules.env"));
-  themes.save(join(root, ".store/themes.env"));
+  const folder = stateFolder(root);
+  modules.save(join(folder, "modules.env"));
+  themes.save(join(folder, "themes.env"));
 }

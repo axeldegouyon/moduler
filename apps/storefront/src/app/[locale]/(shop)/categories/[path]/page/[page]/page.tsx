@@ -1,28 +1,30 @@
-import { JsonLd, productView } from "@moduler/storefront/server";
+import { categoryView, JsonLd } from "@moduler/storefront/server";
 import { notFound } from "next/navigation";
 import { loadContext, viewMetadata } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";
 
-type Props = PageProps<"/[locale]/products/[handle]">;
+type Props = PageProps<"/[locale]/categories/[path]/page/[page]">;
 
 /** Built at the first visit, then kept and refreshed. */
 export const generateStaticParams = () => [];
 
-const load = async (props: Props) =>
-  productView(store, await loadContext(props), (await props.params).handle);
+const load = async (props: Props) => {
+  const { path, page } = await props.params;
+  return categoryView(store, await loadContext(props), path, Number(page));
+};
 export const generateMetadata = viewMetadata(load);
 
-/** A product, in the layout that the theme chooses for it. */
-export default async function ProductPage(props: Props) {
+/** The next pages of a category. */
+export default async function CategoryNextPage(props: Props) {
   const theme = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
-  const Product = theme.productLayout(view.props.product);
+  const Category = theme.categoryLayout(view.props.category);
   return (
     <>
       <JsonLd data={view.data} />
-      <Product {...view.props} />
+      <Category {...view.props} />
     </>
   );
 }

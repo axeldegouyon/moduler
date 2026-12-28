@@ -10,6 +10,6 @@ export const ROOT = process.env.STORE_ROOT ?? join(process.cwd(), "../..");
 /** @returns The storefront's public key, which the backend writes to a file. */
 export function publishableKey(): string {
   if (process.env.MEDUSA_PUBLISHABLE_KEY) return process.env.MEDUSA_PUBLISHABLE_KEY;
-  const file = process.env.PUBLISHABLE_KEY_FILE ?? join(ROOT, ".store/publishable-key");
+  const file = process.env.PUBLISHABLE_KEY_FILE ?? join(ROOT, "local/state/publishable-key");
   return readFileSync(/* turbopackIgnore: true */ file, "utf8").trim();
 }

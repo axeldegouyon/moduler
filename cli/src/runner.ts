@@ -2,6 +2,9 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { CommandError } from "./env-file.ts";
 
+/** What to do when a program is missing. */
+const HELP = "On a server, ./moduler setup --server installs what is missing.";
+
 export interface RunOptions {
   /** Variables the program receives, beside those of this process. */
   env?: Readonly<Record<string, string>>;
@@ -13,6 +16,8 @@ export interface RunOptions {
   output?: string;
   /** Returns what the program writes, instead of showing it. */
   capture?: boolean;
+  /** What to say when it fails, if the program says why better than its name does. */
+  failure?: string;
 }
 
 /** Port to the programs of the server: Docker, Git and npm. */
@@ -52,12 +57,13 @@ export class ProcessRunner implements Runner {
         });
         let text = "";
         child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
-        child.once("error", () =>
-          reject(new CommandError(`${program} cannot run: is it installed?`)),
-        );
+        child.once("error", () => reject(new CommandError(`${program} cannot run. ${HELP}`)));
         child.once("close", (code) => {
           if (code === 0) resolve(text.trim());
-          else reject(new CommandError(`"${program} ${args.slice(0, 3).join(" ")}" failed.`));
+          else {
+            const failure = `"${program} ${args.slice(0, 3).join(" ")}" failed.`;
+            reject(new CommandError(options.failure ?? failure));
+          }
         });
       });
     } finally {
