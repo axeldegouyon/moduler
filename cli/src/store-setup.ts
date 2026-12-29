@@ -71,7 +71,6 @@ export class StoreSetup {
     await questions.addresses();
     await questions.database();
     await questions.tools();
-    await questions.cdn();
   }
 
   /** @param questions The questions of a store that runs, of which the operator chooses some. */
@@ -80,7 +79,6 @@ export class StoreSetup {
       done: ["Nothing more", async () => undefined],
       addresses: ["Domains", () => questions.addresses()],
       tools: ["Tools next to the store, backups off this server", () => questions.tools()],
-      cdn: ["CDN, in front of the store", () => questions.cdn()],
       other: ["Another variable", () => questions.other()],
     };
     const options = Object.fromEntries(

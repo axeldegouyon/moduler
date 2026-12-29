@@ -7,14 +7,14 @@ import type { Runner, RunOptions } from "./runner.ts";
 
 /** Where the files of an import and of an export are, in a container. */
 const DATA_FOLDER = "/tmp/data";
-const SCRIPT = "medusa exec ./src/scripts/command.js";
+const PROGRAM = "node src/main.ts";
 /**
  * The files travel as an archive, because the user of the container could not read those of the
  * server, nor write there.
  */
-const IMPORT = `mkdir ${DATA_FOLDER} && tar -x -C ${DATA_FOLDER} && exec ${SCRIPT}`;
+const IMPORT = `mkdir ${DATA_FOLDER} && tar -x -C ${DATA_FOLDER} && exec ${PROGRAM} command`;
 /** The messages go aside: the archive is what this writes. */
-const EXPORT = `mkdir ${DATA_FOLDER} && ${SCRIPT} >&2 && cd ${DATA_FOLDER} && tar -c *`;
+const EXPORT = `mkdir ${DATA_FOLDER} && ${PROGRAM} command >&2 && cd ${DATA_FOLDER} && tar -c *`;
 
 /** The parts of the store itself, apart from its data and its tools. */
 const APPS = ["core", "worker", "storefront"] as const;
@@ -25,7 +25,7 @@ const TASKS: readonly string[] = ["build", "pull", "up", "ps", "run", "exec", "r
 /** The service of each tool that `COMPOSE_PROFILES` turns on. */
 const TOOLS = { monitoring: "gatus", backup: "backup" } as const;
 /** Folder of the uploaded files in the image of the core. */
-const UPLOADS = "/app/apps/core/.medusa/server/static";
+const UPLOADS = "/app/apps/core/static";
 
 /**
  * Runs in the container of the storefront, which holds the secret: it never leaves it. The
@@ -101,7 +101,7 @@ export class Stack {
       }
     } catch (error) {
       // The containers say why, and the version before takes their place next.
-      await this.#compose(["logs", "--tail", "20", "migrate", ...APPS]).catch(() => undefined);
+      await this.#compose(["logs", "--tail", "20", "prepare", ...APPS]).catch(() => undefined);
       throw error;
     }
   }
@@ -183,13 +183,12 @@ export class Stack {
   }
 
   /**
-   * Put back uploaded files, and forget what Redis keeps: the events that wait there and the
-   * answers are about the data before.
+   * Put back uploaded files, and forget what Redis keeps: the answers are about the data before.
    *
    * @param uploads The archive of {@link importDatabase}.
    */
   async importUploads(uploads: string): Promise<void> {
-    const extract = ["--entrypoint", "tar", "migrate", "x", "-C", UPLOADS];
+    const extract = ["--entrypoint", "tar", "prepare", "x", "-C", UPLOADS];
     await this.#run(["--no-deps", ...extract], { input: uploads });
     await this.#compose(["rm", "--stop", "--force", "redis"]);
     const volume = `${this.#env.get("COMPOSE_PROJECT_NAME") ?? "store"}_redis`;
@@ -200,8 +199,10 @@ export class Stack {
 
   /** @param email The operator. @param password Their password, which only this call sees. */
   async createOperator(email: string, password: string): Promise<void> {
-    const command = ["medusa", "exec", "./src/scripts/operator.js"];
-    await this.#script(command, { OPERATOR_EMAIL: email, OPERATOR_PASSWORD: password });
+    await this.#script([...PROGRAM.split(" "), "operator"], {
+      OPERATOR_EMAIL: email,
+      OPERATOR_PASSWORD: password,
+    });
   }
 
   /**
@@ -215,7 +216,10 @@ export class Stack {
     command: StoreCommand,
     variables: Readonly<Record<string, string>> = {},
   ): Promise<void> {
-    await this.#script(SCRIPT.split(" "), { ...variables, ...variablesFor(command) });
+    await this.#script([...PROGRAM.split(" "), "command"], {
+      ...variables,
+      ...variablesFor(command),
+    });
   }
 
   /** @param archive The files of content, with their pictures. @param files Where they are in it. */
@@ -292,7 +296,7 @@ export class Stack {
     options: RunOptions = {},
   ): Promise<void> {
     const names = Object.keys(variables).flatMap((variable) => ["-e", variable]);
-    await this.#run([...names, "migrate", ...command], {
+    await this.#run([...names, "prepare", ...command], {
       ...options,
       env: variables,
       failure: REFUSED,

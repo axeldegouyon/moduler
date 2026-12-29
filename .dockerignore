@@ -7,7 +7,6 @@ cli
 moduler
 **/node_modules
 **/.next
-**/.medusa
 **/.git
 **/.env
 **/.env.*

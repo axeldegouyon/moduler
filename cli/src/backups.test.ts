@@ -105,7 +105,7 @@ describe("what a backup starts with", () => {
   it("is read without the data that follows", async () => {
     const theme = "export default 1;\n".repeat(20_000);
     const files = { env: "A=1\n", "code/local/themes/a/index.ts": theme, "code/empty": "" };
-    const { env, to } = await read({ ...files, "medusa.dump": "data", "uploads/a.webp": "x" });
+    const { env, to } = await read({ ...files, "database.dump": "data", "uploads/a.webp": "x" });
     expect(env.get("A")).toBe("1");
     expect(readFileSync(join(to, "code/local/themes/a/index.ts"), "utf8")).toBe(theme);
     expect(readdirSync(to).sort()).toEqual(["code", "env"]);

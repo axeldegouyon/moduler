@@ -71,7 +71,11 @@ describe("an archive", () => {
     ],
     ["a package under another name", { manifest: { dependencies: { a: "npm:b@1" } } }, "a must be"],
     ["packages of its own", { manifest: { bundleDependencies: ["a"] } }, "bundleDependencies"],
-    ["a secret of the store", { files: { ".env.example": "JWT_SECRET=x" } }, "EMAIL_OWN_"],
+    [
+      "a secret of the store",
+      { files: { ".env.example": "MODULER_SIGNING_SECRET=x" } },
+      "EMAIL_OWN_",
+    ],
     ["a file with a strange name", { files: { "src/a:b.ts": "" } }, '"src/a:b.ts" cannot'],
   ])("is refused with %s", (_name, sample, message) => {
     expect(() => packed(sample)).toThrow(message);

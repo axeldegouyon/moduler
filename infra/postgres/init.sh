@@ -3,8 +3,8 @@
 # volume is empty.
 set -eu
 
-psql --username "$POSTGRES_USER" --set ON_ERROR_STOP=1 --set password="$MEDUSA_DB_PASSWORD" <<'SQL'
-CREATE ROLE medusa LOGIN PASSWORD :'password';
-CREATE DATABASE medusa OWNER medusa;
-REVOKE ALL ON DATABASE medusa FROM PUBLIC;
+psql --username "$POSTGRES_USER" --set ON_ERROR_STOP=1 --set password="$DATABASE_PASSWORD" <<'SQL'
+CREATE ROLE moduler LOGIN PASSWORD :'password';
+CREATE DATABASE moduler OWNER moduler;
+REVOKE ALL ON DATABASE moduler FROM PUBLIC;
 SQL

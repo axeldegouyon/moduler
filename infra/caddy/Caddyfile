@@ -5,8 +5,13 @@
 	log {
 		level WARN
 	}
-	# How to know the address of a visitor: one file for each CDN.
-	import /etc/caddy/visitors/{$CDN}.caddy
+	# The address of a visitor is the one of the connection. When the store has the module of a CDN, it
+	# is what the CDN says instead, but only from its own networks: anyone could choose theirs.
+	servers {
+		client_ip_headers {$VISITORS_HEADER:X-Forwarded-For}
+		trusted_proxies static {$VISITORS_NETWORKS}
+		trusted_proxies_strict
+	}
 }
 
 # The apps count the requests of each visitor by the last address of this header.
@@ -37,7 +42,7 @@
 	import common
 	header X-Frame-Options DENY
 
-	@core path /app /app/* /admin/* /auth/* /cloud/* /hooks/*
+	@core path /app /app/* /admin/* /auth/* /hooks/*
 	handle @core {
 		import app core:9000
 	}

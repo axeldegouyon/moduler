@@ -10,7 +10,8 @@ const inApps = (script: string): ConcurrentlyCommandInput[] =>
   APPS.map((name) => ({ name, command: `npm run ${script} -w ${name}` }));
 const STEPS: Readonly<Record<string, ConcurrentlyCommandInput[][]>> = {
   dev: [inApps("dev")],
-  start: [[{ name: "build", command: "npm run build -w core -w storefront" }], inApps("start")],
+  // The backend runs as it is: only the storefront has something to build.
+  start: [[{ name: "build", command: "npm run build -w storefront" }], inApps("start")],
 };
 
 /** @param programs What runs side by side. One that ends stops the others. @returns It. */

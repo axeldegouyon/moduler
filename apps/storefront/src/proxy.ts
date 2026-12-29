@@ -1,5 +1,5 @@
 import { storeProxy } from "@moduler/storefront/proxy";
-import { BACKEND_URL, publishableKey } from "@/lib/backend";
+import { BACKEND_URL } from "@/lib/backend";
 
 /**
  * Finds the page of an address, sends a visitor to the one in their language, and protects every
@@ -8,7 +8,6 @@ import { BACKEND_URL, publishableKey } from "@/lib/backend";
 export const proxy = storeProxy({
   isDevelopment: process.env.NODE_ENV === "development",
   backendUrl: BACKEND_URL,
-  publishableKey,
   imageHosts: (process.env.IMAGE_HOSTS ?? "").split(",").filter(Boolean),
 });
 

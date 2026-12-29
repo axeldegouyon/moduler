@@ -102,19 +102,6 @@ export class Questions {
   }
 
   /**
-   * Which CDN is in front of the store, for those whose domain goes through one: Caddy then trusts
-   * it for the addresses of the visitors. Its account is in the admin, with the other modules.
-   */
-  async cdn(): Promise<void> {
-    await this.#choice("CDN", "CDN, in front of the store", {
-      none: "None: visitors reach this server",
-      cloudflare: "Cloudflare",
-      fastly: "Fastly",
-      cloudfront: "Amazon CloudFront",
-    });
-  }
-
-  /**
    * Who receives the alerts, and through which server. They have an account of their own, because
    * they must leave when the store, which knows the account of its emails, does not answer.
    */
@@ -153,13 +140,6 @@ export class Questions {
   ): Promise<string> {
     const answer = await this.#prompter.text({ name, current: current ?? fallback, ...field });
     if (answer !== (this.#env.get(name) ?? "")) this.#env.set(name, answer);
-    return answer;
-  }
-
-  async #choice(name: string, label: string, options: Record<string, string>): Promise<string> {
-    const current = this.#env.get(name) ?? Object.keys(options)[0]!;
-    const answer = await this.#prompter.choice({ name, label, options, current });
-    this.#env.set(name, answer);
     return answer;
   }
 

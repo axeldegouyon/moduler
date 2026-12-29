@@ -10,6 +10,7 @@ import {
   filesToWrite,
   fullPath,
   LocalBackend,
+  removalOf,
 } from "./backend.ts";
 import { type CommandName, type Given, HelpRequest, readCommand } from "./commands.ts";
 import { CommandError } from "./env-file.ts";
@@ -85,11 +86,13 @@ async function changePackages(context: Context, tasks: readonly PackageTask[]): 
   const change = await packages.prepare(tasks);
   try {
     if (change.folders.length === 0) return;
-    const { withData } = change;
-    const variables = withData.flatMap((folder) => [...variablesOf(root, folder).keys()]);
-    // Their own scripts delete the data, so they go before them.
-    if (withData.length > 0 && isDeveloper) {
-      await new LocalBackend(runner).run({ action: "remove-data", folders: withData });
+    const { removed } = change;
+    const variables = removed.flatMap(({ folder, keepsData }) =>
+      keepsData ? [] : [...variablesOf(root, folder).keys()],
+    );
+    if (isDeveloper) {
+      const backend = new LocalBackend(runner);
+      for (const command of removalOf(removed)) await backend.run(command);
     }
     await change.apply();
     forgetVariables(root, variables);

@@ -48,7 +48,7 @@ describe("EnvFile", () => {
     },
   );
 
-  it.each(["it's $5", "two\nlines", "ADMIN='1'\nJWT_SECRET=x"])("refuses %j", (value) => {
+  it.each(["it's $5", "two\nlines", "ADMIN='1'\nOTHER=x"])("refuses %j", (value) => {
     expect(() => new EnvFile("").set("VALUE", value)).toThrow("VALUE cannot hold");
   });
 });

@@ -2,34 +2,22 @@
   "name": "core",
   "version": "0.0.0",
   "private": true,
-  "description": "The store's Medusa application.",
+  "description": "The backend of the store.",
+  "type": "module",
   "scripts": {
-    "dev": "medusa develop",
-    "build": "medusa build",
-    "start": "cd .medusa/server && medusa start",
-    "migrate": "medusa db:migrate --execute-safe-links",
-    "setup": "medusa exec ./src/scripts/setup.ts",
+    "dev": "node --watch --watch-preserve-output src/main.ts serve",
+    "start": "node src/main.ts serve",
+    "setup": "node src/main.ts setup",
+    "command": "node src/main.ts command",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@medusajs/admin-sdk": "2.25.4",
-    "@medusajs/cli": "2.25.4",
-    "@medusajs/framework": "2.25.4",
-    "@medusajs/icons": "2.25.4",
-    "@medusajs/medusa": "2.25.4",
-    "@medusajs/ui": "4.3.11",
     "@moduler/config": "1.0.0",
     "@moduler/core": "1.0.0",
-    "@sentry/node": "11.29.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "@sentry/node": "11.29.0"
   },
   "devDependencies": {
-    "@swc/core": "1.16.32",
     "@types/node": "22.20.8",
-    "@types/react": "19.3.4",
-    "ts-node": "10.9.2",
-    "typescript": "6.0.3",
-    "vite": "8.4.5"
+    "typescript": "6.0.3"
   }
 }

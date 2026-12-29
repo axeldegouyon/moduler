@@ -24,20 +24,17 @@ x-core: &core
     - { path: local/state/themes.env, required: false }
   environment:
     &core-environment # The database of this server is on a network without a way out: it needs no TLS.
-    DATABASE_URL: &database ${DATABASE_URL:-postgres://medusa:${MEDUSA_DB_PASSWORD:?run ./moduler setup --store}@postgres:5432/medusa?sslmode=disable}
+    DATABASE_URL: &database ${DATABASE_URL:-postgres://moduler:${DATABASE_PASSWORD:?run ./moduler setup --store}@postgres:5432/moduler?sslmode=disable}
     REDIS_URL: redis://:${REDIS_PASSWORD:?run ./moduler setup --store}@redis:6379
     STORE_DOMAIN: ${STORE_ADDRESS:?}
     ADMIN_URL: https://${ADMIN_ADDRESS:?}
     LOG_LEVEL: ${LOG_LEVEL:-info}
     CATALOG_CACHE_SECONDS: ${CATALOG_CACHE_SECONDS:-}
     RELEASE: ${RELEASE:-latest}
-    JWT_SECRET: ${JWT_SECRET:?}
-    COOKIE_SECRET: ${COOKIE_SECRET:?}
     MODULER_SIGNING_SECRET: ${MODULER_SIGNING_SECRET:?}
     MODULER_ENCRYPTION_KEY: ${MODULER_ENCRYPTION_KEY:?}
     STOREFRONT_URL: http://storefront:3000
     STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
-    PUBLISHABLE_KEY_FILE: /run/store/publishable-key
     APPLY_FOLDER: /run/apply
     # Set only what the store uses; an empty value counts as missing.
     SENTRY_DSN: ${SENTRY_DSN:-}
@@ -48,8 +45,7 @@ x-core: &core
     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
   volumes:
-    - uploads:/app/apps/core/.medusa/server/static
-    - store-key:/run/store
+    - uploads:/app/apps/core/static
 
 services:
   caddy:
@@ -64,10 +60,11 @@ services:
     environment:
       STORE_ADDRESS: ${STORE_ADDRESS:?}
       ADMIN_ADDRESS: ${ADMIN_ADDRESS:?}
-      CDN: ${CDN:-none}
+    env_file:
+      # The CDN in front of the store, as its module describes it.
+      - { path: local/state/visitors.env, required: false }
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./infra/caddy/visitors:/etc/caddy/visitors:ro
       - caddy:/data
     networks: [edge]
     depends_on:
@@ -87,26 +84,18 @@ services:
     env_file:
       - { path: local/state/themes.env, required: false }
     environment:
-      MEDUSA_URL: http://core:9000
+      CORE_URL: http://core:9000
       STOREFRONT_REVALIDATE_SECRET: ${STOREFRONT_REVALIDATE_SECRET:?}
-      PUBLISHABLE_KEY_FILE: /run/store/publishable-key
       IMAGE_HOSTS: ${IMAGE_HOSTS:-}
-    volumes:
-      - store-key:/run/store:ro
     networks: [edge, internal]
     depends_on:
       core: { condition: service_healthy }
 
   # Updates the database and fills what it lacks, then stops; the apps wait for it.
-  migrate:
+  prepare:
     <<: *core
     restart: "no"
-    command:
-      [
-        "sh",
-        "-c",
-        "medusa db:migrate --execute-safe-links && medusa exec ./src/scripts/configure.js",
-      ]
+    command: ["node", "src/main.ts", "prepare"]
     environment:
       <<: *core-environment
       # What a new store starts with. The admin changes it later.
@@ -117,9 +106,6 @@ services:
       MODULER_COMPANY_ADDRESS: ${MODULER_COMPANY_ADDRESS:-}
       MODULER_COMPANY_COUNTRY: ${MODULER_COMPANY_COUNTRY:-}
     healthcheck: { disable: true }
-    volumes:
-      - uploads:/app/apps/core/.medusa/server/static
-      - store-key:/run/store
     # Outside for a database on another server, and the rates of the supplier.
     networks: [edge, internal]
     depends_on:
@@ -132,15 +118,14 @@ services:
       <<: *core-environment
       WORKER_MODE: server
     volumes:
-      - uploads:/app/apps/core/.medusa/server/static
-      - store-key:/run/store
+      - uploads:/app/apps/core/static
       # What the admin asks infra/server/apply.mjs for, and what it answers. Nothing else of the
       # server is within reach of the store.
       - ./local/state/apply/requests:/run/apply/requests
       - ./local/state/apply/state:/run/apply/state:ro
     networks: [edge, internal]
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      prepare: { condition: service_completed_successfully }
 
   # Scheduled jobs and events, apart so that they never slow a customer down.
   worker:
@@ -148,22 +133,20 @@ services:
     environment:
       <<: *core-environment
       WORKER_MODE: worker
-      DISABLE_ADMIN: "true"
     volumes:
-      - uploads:/app/apps/core/.medusa/server/static
-      - store-key:/run/store
+      - uploads:/app/apps/core/static
       # Tells the operators when an automatic update failed.
       - ./local/state/apply/state:/run/apply/state:ro
     networks: [edge, internal]
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      prepare: { condition: service_completed_successfully }
 
   postgres:
     <<: *service
     image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./moduler setup --store}
-      MEDUSA_DB_PASSWORD: ${MEDUSA_DB_PASSWORD:?}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?}
     volumes:
       - postgres:/var/lib/postgresql/data
       - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
@@ -224,7 +207,7 @@ services:
       context: .
       dockerfile: infra/backup/Dockerfile
     environment:
-      MEDUSA_DATABASE_URL: *database
+      DATABASE_URL: *database
       BACKUP_REPORT_TOKEN: ${BACKUP_REPORT_TOKEN:?}
       BACKUP_AT: ${BACKUP_AT:-02:30}
       BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-14}
@@ -255,6 +238,5 @@ volumes:
   postgres:
   redis:
   uploads:
-  store-key:
   caddy:
   backup:

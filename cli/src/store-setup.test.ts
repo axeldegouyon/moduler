@@ -7,13 +7,12 @@ import type { PackageTask } from "./packages.ts";
 import { EnvironmentPrompter, type Prompter } from "./prompter.ts";
 import { StoreSetup } from "./store-setup.ts";
 
-const EXAMPLE = `JWT_SECRET=<random>
+const EXAMPLE = `MODULER_SIGNING_SECRET=<random>
 STORE_ADDRESS=store.localhost
 ADMIN_ADDRESS=admin.localhost
 COMPOSE_PROFILES=
 IMAGE_PREFIX=
 DATABASE_URL=
-CDN=none
 MODULER_LANGUAGE=en
 MODULER_STORE_NAME=
 MODULER_COMPANY_COUNTRY=
@@ -82,11 +81,11 @@ describe("the setup of a store", () => {
     packages.hasTheme.mockReturnValueOnce(false);
     await setup(person({ STORE_ADDRESS: "shop.example.com", MODULER_LANGUAGE: "fr" }));
     expect(asked).toEqual(
-      expect.arrayContaining(["MODULER_STORE_NAME", "DATABASE_URL", "COMPOSE_PROFILES", "CDN"]),
+      expect.arrayContaining(["MODULER_STORE_NAME", "DATABASE_URL", "COMPOSE_PROFILES"]),
     );
     expect(env()).toContain("MODULER_LANGUAGE=fr");
     expect(env()).toContain("ADMIN_ADDRESS=admin.shop.example.com");
-    expect(env()).toMatch(/^JWT_SECRET=[0-9a-f]{64}$/m);
+    expect(env()).toMatch(/^MODULER_SIGNING_SECRET=[0-9a-f]{64}$/m);
     expect(packages.change).toHaveBeenCalledWith([{ action: "install", source: "theme-linen" }]);
     expect(lines.at(-1)).toBe("Next: ./moduler deploy");
   });
@@ -104,13 +103,19 @@ describe("the setup of a store", () => {
     await setup(person({}));
     volumes = "store_postgres";
     asked = [];
-    sections = ["cdn", "other", "done"];
-    await setup(person({ CDN: "fastly", MODULER_VARIABLE: "HTTP_PORT", HTTP_PORT: "8080" }));
+    sections = ["addresses", "other", "done"];
+    await setup(
+      person({
+        STORE_ADDRESS: "shop.example.com",
+        MODULER_VARIABLE: "HTTP_PORT",
+        HTTP_PORT: "8080",
+      }),
+    );
     expect(asked).toEqual([
-      ...["MODULER_SECTION", "CDN", "MODULER_SECTION", "MODULER_VARIABLE", "HTTP_PORT"],
-      "MODULER_SECTION",
+      ...["MODULER_SECTION", "STORE_ADDRESS", "ADMIN_ADDRESS", "MODULER_SECTION"],
+      ...["MODULER_VARIABLE", "HTTP_PORT", "MODULER_SECTION"],
     ]);
-    expect(env()).toMatch(/^CDN=fastly$[^]*^HTTP_PORT=8080$/m);
+    expect(env()).toMatch(/^STORE_ADDRESS=shop.example.com$[^]*^HTTP_PORT=8080$/m);
   });
 
   it("refuses to guess the secrets of data whose variables are lost", async () => {

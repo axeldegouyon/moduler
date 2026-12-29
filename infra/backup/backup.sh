@@ -24,7 +24,7 @@ at=${BACKUP_AT:-02:30}
 work=$(mktemp -d)
 # Always the same path, so that restic compares the dump with the one of the day before.
 dumps=/tmp/dumps
-database=$MEDUSA_DATABASE_URL
+database=$DATABASE_URL
 server="$work/postgres"
 trap 'pg_ctl --pgdata "$server" --mode immediate stop >/dev/null 2>&1 || true; rm -rf "$work" "$dumps"' EXIT
 export RESTIC_CACHE_DIR=/tmp/restic-cache
@@ -39,14 +39,14 @@ report() {
 
 dump() {
   mkdir -p "$dumps"
-  pg_dump --format custom --file "$dumps/medusa.dump" "$database"
+  pg_dump --format custom --file "$dumps/database.dump" "$database"
 }
 
 query() { psql --tuples-only --no-align --command "$1" "$database"; }
 
 state() {
-  if [ "$(query "SELECT to_regclass('public.user') IS NOT NULL AND to_regclass('public.product') IS NOT NULL")" = t ]; then
-    query 'SELECT (SELECT count(*) FROM product WHERE deleted_at IS NULL) || chr(32) || (SELECT count(*) FROM "user" WHERE deleted_at IS NULL)'
+  if [ "$(query "SELECT to_regclass('public.operator') IS NOT NULL")" = t ]; then
+    query 'SELECT (SELECT count(*) FROM product WHERE deleted_at IS NULL) || chr(32) || (SELECT count(*) FROM operator)'
   else
     echo "0 0"
   fi
@@ -55,7 +55,7 @@ state() {
 # The module "payment:payPal" is in the folder "local/modules/payment-pay-pal".
 used() {
   query "SELECT 'local/modules/' || lower(regexp_replace(replace(key, ':', '-'), '([A-Z])', '-\\1', 'g'))
-    FROM store_module WHERE is_active AND deleted_at IS NULL
+    FROM store_module WHERE is_active
     UNION ALL SELECT 'local/themes/' || (value->>'theme') FROM store_setting WHERE key = 'setup'"
 }
 
@@ -66,7 +66,7 @@ code() {
 
 export_data() {
   dump
-  set -- "${1:-database}" medusa.dump
+  set -- "${1:-database}" database.dump
   # bsdtar only takes one folder, so the uploaded files are linked in it.
   if [ "$1" = all ]; then
     ln -s /uploads "$dumps/uploads"
@@ -77,19 +77,39 @@ export_data() {
   bsdtar -c -f - --format zip --options zip:compression-level=1 -L @- -C "$dumps" "$@"
 }
 
+# Replace what the database holds with a dump. It is one transaction, which only ends well when the
+# whole dump was read: a backup that is damaged leaves the data as it was. Everything goes first,
+# because a later version of the store or a module may have added tables that the dump lacks.
+replace_database() {
+  {
+    cat <<'SQL'
+BEGIN;
+SET LOCAL client_min_messages = warning;
+SELECT format('DROP SCHEMA %I CASCADE', nspname) FROM pg_namespace
+  WHERE nspname = 'pgboss' OR nspname LIKE 'module\_%' \gexec
+SELECT format('DROP TABLE public.%I CASCADE', relname) FROM pg_class
+  WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition \gexec
+SELECT format('DROP SEQUENCE public.%I', sequencename) FROM pg_sequences
+  WHERE schemaname = 'public' \gexec
+SELECT format('DROP FUNCTION %s CASCADE', p.oid::regprocedure) FROM pg_proc p
+  WHERE p.pronamespace = 'public'::regnamespace
+    AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e') \gexec
+SQL
+    if pg_restore --no-owner --file - "$1"; then echo 'COMMIT;'; else echo 'THE DUMP IS DAMAGED;'; fi
+  } | psql --quiet --no-psqlrc --set ON_ERROR_STOP=1 --output /dev/null "$database"
+}
+
 import_data() {
   mkdir "$work/data" "$work/data/uploads"
   if [ "${1:-}" = latest ]; then
     restic restore latest --quiet --host store --target "$work/restored" >&2
     # The archive has the paths of the container that made it.
-    mv "$work/restored$dumps/medusa.dump" "$work/data"
+    mv "$work/restored$dumps/database.dump" "$work/data"
     [ ! -d "$work/restored/uploads" ] || mv "$work/restored/uploads"/* "$work/data/uploads" 2>/dev/null || true
   else
     bsdtar -x -f - -C "$work/data" --exclude env --exclude 'code/*'
   fi
-  # In one transaction: a backup that cannot be read leaves the data as it was.
-  pg_restore --clean --if-exists --no-owner --single-transaction \
-    --dbname "$database" "$work/data/medusa.dump" >&2
+  replace_database "$work/data/database.dump" >&2
   tar -c -C "$work/data/uploads" .
 }
 
@@ -108,10 +128,10 @@ check() {
   initdb --pgdata "$server" --auth trust --username postgres --no-locale >/dev/null 2>&1
   pg_ctl --pgdata "$server" --wait --log "$work/log" \
     --options "-c listen_addresses= -c unix_socket_directories=$work" start >/dev/null
-  createdb --host "$work" --username postgres medusa
-  file=$(find "$work/restored" -name medusa.dump)
-  pg_restore --host "$work" --username postgres --dbname medusa --no-owner --exit-on-error "$file"
-  orders=$(psql --host "$work" --username postgres --dbname medusa --tuples-only --no-align \
+  createdb --host "$work" --username postgres store
+  file=$(find "$work/restored" -name database.dump)
+  pg_restore --host "$work" --username postgres --dbname store --no-owner --exit-on-error "$file"
+  orders=$(psql --host "$work" --username postgres --dbname store --tuples-only --no-align \
     --command 'SELECT count(*) FROM "order"')
   pg_ctl --pgdata "$server" stop >/dev/null
   echo "The last backup can be restored; it holds $orders orders."

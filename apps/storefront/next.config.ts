@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   output: process.env.STANDALONE ? "standalone" : undefined,
   outputFileTracingRoot: root,
   poweredByHeader: false,
+  // Otherwise "npm run dev" adds an AGENTS.md to the repo of the store.
+  agentRules: false,
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: imageHosts.map((hostname) => ({ protocol: "https", hostname })),

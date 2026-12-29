@@ -157,10 +157,10 @@ describe("the themes and the modules of a store", () => {
     commands.length = 0;
     const change = await packages().prepare([
       { action: "remove", source: POST, withData: true },
-      { action: "install", source: PIGEON, withData: true },
+      { action: "install", source: PIGEON },
       { action: "update", source: LINEN },
     ]);
-    expect(change.withData).toEqual(["local/modules/email-post"]);
+    expect(change.removed).toEqual([{ folder: "local/modules/email-post", keepsData: false }]);
     await change.apply();
     change.dispose();
     expect(states()).toEqual([

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, normalize, resolve } from "node:path";
 import { CommandError } from "./env-file.ts";
 import { workFolder } from "./paths.ts";
+import type { Removal } from "./packages.ts";
 import type { Runner } from "./runner.ts";
 import type { Stack } from "./stack.ts";
 
@@ -16,7 +17,7 @@ export interface ContentFile {
   path: string;
 }
 
-/** What the backend can do for a command: `services/commands/schema` of `@moduler/core` reads it. */
+/** What the backend can do for a command: `commands/schema` of `@moduler/core` reads it. */
 export type StoreCommand =
   | {
       action: "turn";
@@ -36,7 +37,7 @@ export type StoreCommand =
       isErased: boolean;
     }
   | { action: "list"; types: string[] }
-  | { action: "remove-data"; folders: string[] }
+  | { action: "remove-packages"; folders: string[]; keepsData: boolean }
   | { action: "import" | "export"; files: ContentFile[] };
 
 /** Port to the backend of the store: in a container, or in this folder. */
@@ -61,6 +62,19 @@ export const variablesFor = (command: StoreCommand): Record<string, string> => (
   LOG_LEVEL: "error",
 });
 
+/**
+ * Run the remove scripts of themes and modules: only they know what else goes with the code.
+ *
+ * @param removed What goes.
+ * @returns The commands that do it, one for the packages whose data stays and one for the others.
+ */
+export function removalOf(removed: readonly Removal[]): StoreCommand[] {
+  return [true, false].flatMap((keepsData) => {
+    const folders = removed.filter((one) => one.keepsData === keepsData).map((one) => one.folder);
+    return folders.length > 0 ? [{ action: "remove-packages", folders, keepsData }] : [];
+  });
+}
+
 /** The backend writes why, before it stops. */
 export const REFUSED = "The store could not do it: the reason is above.";
 
@@ -75,8 +89,8 @@ export class LocalBackend implements Backend {
 
   /** @inheritdoc */
   async run(command: StoreCommand): Promise<void> {
-    const script = ["medusa", "exec", "./src/scripts/command.ts"];
-    await this.#runner.run(["npm", "exec", "--no", "--workspace", "core", "--", ...script], {
+    // Without --silent, npm shows the script before what the store says.
+    await this.#runner.run(["npm", "run", "--silent", "--workspace", "core", "command"], {
       env: variablesFor(command),
       failure: REFUSED,
     });

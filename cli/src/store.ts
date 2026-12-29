@@ -1,11 +1,12 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { applyFolders } from "./applier.ts";
+import { removalOf } from "./backend.ts";
 import { Backups, CODE, ENV, readBackup } from "./backups.ts";
 import { CommandError, EnvFile } from "./env-file.ts";
 import { FIRST_THEME, flagOf, folderOf, fullName, isModule } from "./package-names.ts";
 import { variablesOf, writePackageEnv } from "./package-env.ts";
-import { Packages, type PackageTask } from "./packages.ts";
+import { Packages, type PackageTask, type Removal } from "./packages.ts";
 import { ENV_FILE, workFolder } from "./paths.ts";
 import type { Prompter } from "./prompter.ts";
 import { databaseProblem, missingIdentity } from "./questions.ts";
@@ -166,13 +167,16 @@ export class Store {
     const change = await packages.prepare(tasks, isLenient);
     try {
       if (change.folders.length === 0) return this.#log("There is nothing to change");
-      const { withData } = change;
-      const variables = withData.flatMap((one) => [...variablesOf(this.#root, one).keys()]);
+      const { removed } = change;
+      // Read now: they are in the folders that go.
+      const variables = new Map(
+        removed.map(({ folder }) => [folder, [...variablesOf(this.#root, folder).keys()]]),
+      );
       await this.#replace("modules", {
         change: change.apply,
         undo: async (copy) => this.#packages.restore(copy),
-        ...(withData.length > 0 && {
-          finish: (release: string) => this.#deleteData(withData, variables, release),
+        ...(removed.length > 0 && {
+          finish: (release: string) => this.#runRemoval(removed, variables, release),
         }),
       });
       this.#log("The store runs with this change");
@@ -333,27 +337,38 @@ export class Store {
   }
 
   /**
-   * Delete the data of themes and modules that the store does not have any more. Their own scripts
-   * do it, which only the version before has. The store works in any case.
+   * Run the remove scripts of themes and modules that the store does not have any more. Only the
+   * version before has these scripts. The store works in any case.
    *
-   * @param folders Their folders.
-   * @param variables Their variables, which the store forgets.
+   * @param removed The themes and the modules.
+   * @param variables Their variables, by folder. The store forgets those whose data goes.
    * @param release The version before.
    */
-  async #deleteData(
-    folders: string[],
-    variables: readonly string[],
+  async #runRemoval(
+    removed: readonly Removal[],
+    variables: ReadonlyMap<string, readonly string[]>,
     release: string,
   ): Promise<void> {
-    this.#log(`Deleting the data of ${folders.join(", ")}`);
     const env = this.#env();
-    const values = Object.fromEntries(variables.map((name) => [name, env.get(name) ?? ""]));
+    const values = Object.fromEntries(
+      [...variables.values()].flat().map((name) => [name, env.get(name) ?? ""]),
+    );
+    const gone = removed.filter(({ keepsData }) => !keepsData).map(({ folder }) => folder);
+    if (gone.length > 0) this.#log(`Deleting the data of ${gone.join(", ")}`);
     try {
-      const command = { action: "remove-data" as const, folders };
-      await this.#stack(env).command(command, { ...values, RELEASE: release });
-      forgetVariables(this.#root, variables);
+      for (const command of removalOf(removed)) {
+        await this.#stack(env).command(command, { ...values, RELEASE: release });
+      }
+      forgetVariables(
+        this.#root,
+        gone.flatMap((folder) => variables.get(folder)!),
+      );
     } catch {
-      this.#log("The data is still there. To delete it: add them again, then remove them.");
+      this.#log(
+        gone.length > 0
+          ? "The data is still there. To delete it: add them again, then remove them."
+          : "A remove script failed. The store works, and its data is still there.",
+      );
     }
   }
 

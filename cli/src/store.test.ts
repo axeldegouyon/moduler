@@ -16,13 +16,13 @@ import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandError, EnvFile } from "./env-file.ts";
 import { EnvironmentPrompter } from "./prompter.ts";
-import type { PackageTask } from "./packages.ts";
+import type { PackageTask, Removal } from "./packages.ts";
 import type { Runner, RunOptions } from "./runner.ts";
 import { completeEnv, forgetVariables, newEnv, saveEnv } from "./store-env.ts";
 import { Store } from "./store.ts";
 
-const EXAMPLE = `JWT_SECRET=<random>
-MEDUSA_DB_PASSWORD=<random>
+const EXAMPLE = `MODULER_SIGNING_SECRET=<random>
+DATABASE_PASSWORD=<random>
 STORE_ADDRESS=store.localhost
 ADMIN_ADDRESS=admin.localhost
 COMPOSE_PROFILES=
@@ -128,7 +128,7 @@ class FakeServer implements Runner {
       .map((entry) => join(entry.parentPath, entry.name));
     const entries = files.map((file) => [relative(folder, file), readFileSync(file)] as const);
     rmSync(folder, { recursive: true });
-    return zipSync({ ...Object.fromEntries(entries), "medusa.dump": strToU8("data") });
+    return zipSync({ ...Object.fromEntries(entries), "database.dump": strToU8("data") });
   }
 
   /** @returns The commands that hold one of these texts, in order. */
@@ -167,7 +167,7 @@ afterEach(() => {
 describe("the variables of a store", () => {
   it("have random secrets that only the owner reads, and get what they miss", () => {
     setup();
-    expect(env()).toMatch(/^JWT_SECRET=[0-9a-f]{64}$/m);
+    expect(env()).toMatch(/^MODULER_SIGNING_SECRET=[0-9a-f]{64}$/m);
     expect(statSync(join(root, "local/.env")).mode & 0o777).toBe(0o600);
     const before = env();
     expect(completeEnv(root)).toEqual([]);
@@ -188,7 +188,7 @@ describe("the private files of a store", () => {
     const modeOf = (path: string) => statSync(join(root, path)).mode & 0o777;
     expect(["local/state", "local/backups"].map(modeOf)).toEqual([0o700, 0o700]);
     expect(readdirSync(join(root, "local/state")).sort()).toEqual([
-      ...["apply", "modules.env", "themes.env", "work"],
+      ...["apply", "modules.env", "themes.env", "visitors.env", "work"],
     ]);
     expect(readdirSync(join(root, "local/state/work"))).toEqual([]);
   });
@@ -267,11 +267,11 @@ describe("a deployment", () => {
     await storeWith(OPERATOR).deploy();
     expect(env()).toContain(`RELEASE=${OLD}`);
     expect(env()).not.toContain("a long password");
-    const steps = server.that(" build ", " up ", "operator.js");
-    expect(steps.map((line) => / build | up |operator\.js/.exec(line)![0].trim())).toEqual([
-      ...["build", "build", "up", "operator.js"],
+    const steps = server.that(" build ", " up ", "main.ts operator");
+    expect(steps.map((line) => / build | up |main\.ts operator/.exec(line)![0].trim())).toEqual([
+      ...["build", "build", "up", "main.ts operator"],
     ]);
-    const creation = server.commands.find(({ line }) => line.includes("operator.js"))!;
+    const creation = server.commands.find(({ line }) => line.includes("main.ts operator"))!;
     expect(creation.line).not.toContain("a long password");
     expect(creation.options.env).toMatchObject({ OPERATOR_PASSWORD: "a long password" });
   });
@@ -287,7 +287,7 @@ describe("a deployment", () => {
     setup();
     server.state = "12 1";
     await storeWith().deploy();
-    expect(server.that("operator.js", "import")).toEqual([]);
+    expect(server.that("main.ts operator", "import")).toEqual([]);
     expect(server.that(" up ")).toHaveLength(1);
   });
 
@@ -295,7 +295,7 @@ describe("a deployment", () => {
     setup();
     server.state = "12 0";
     await storeWith(OPERATOR).deploy();
-    expect(server.that("operator.js")).toHaveLength(1);
+    expect(server.that("main.ts operator")).toHaveLength(1);
   });
 
   it("leaves the store that runs with its images when the build fails", async () => {
@@ -359,7 +359,7 @@ describe("an update", () => {
     server.failing = [`${COMPOSE} up`];
     await expect(storeWith().update()).rejects.toThrow("previous version again");
     const lines = server.commands.map(({ line }) => line);
-    const [said, back] = ["logs --tail 20 migrate", "up"].map((task) =>
+    const [said, back] = ["logs --tail 20 prepare", "up"].map((task) =>
       lines.findLastIndex((line) => line.startsWith(`${COMPOSE} ${task}`)),
     );
     expect(said).toBeGreaterThan(0);
@@ -446,7 +446,7 @@ describe("a change of the modules on the server", () => {
   const packages = {
     prepare: vi.fn(async (_tasks: readonly PackageTask[], _isLenient?: boolean) => ({
       folders: ["local/modules/email-post"],
-      withData: [] as string[],
+      removed: [] as Removal[],
       apply: async () => {
         write(root, FILE, "{}");
         server.changes = "!! local/modules/email-post/";
@@ -494,7 +494,7 @@ describe("a change of the modules on the server", () => {
   });
 
   it("saves and builds nothing when everything is already right", async () => {
-    const nothing = { folders: [], withData: [], apply: vi.fn(), dispose };
+    const nothing = { folders: [], removed: [], apply: vi.fn(), dispose };
     packages.prepare.mockResolvedValueOnce(nothing);
     const tasks: PackageTask[] = [{ action: "update", source: NAME }];
     await storeWith().change(tasks, { packages, isLenient: true });
@@ -505,9 +505,9 @@ describe("a change of the modules on the server", () => {
 
   it("deletes the data once the new version is in service, with the version before", async () => {
     write(root, FILE, JSON.stringify({ name: NAME, version: "1.0.0" }));
-    const example = "EMAIL_POST_KEY=<random>\nEMAIL_POST_PLACE=eu\nJWT_SECRET=mine\n";
+    const example = "EMAIL_POST_KEY=<random>\nEMAIL_POST_PLACE=eu\nMODULER_SIGNING_SECRET=mine\n";
     write(root, "local/modules/email-post/.env.example", example);
-    const secret = /^JWT_SECRET=(.*)$/m.exec(env())![1];
+    const secret = /^MODULER_SIGNING_SECRET=(.*)$/m.exec(env())![1];
     // A deployment gives the module its variables, and nothing else.
     server.state = "1 1";
     setup({ EMAIL_POST_PLACE: "us" });
@@ -515,35 +515,51 @@ describe("a change of the modules on the server", () => {
     const key = /^EMAIL_POST_KEY=([0-9a-f]{64})$/m.exec(env())![1]!;
     const given = () => readFileSync(join(root, "local/state/modules.env"), "utf8").trim();
     expect(given()).toBe(`EMAIL_POST_KEY=${key}\nEMAIL_POST_PLACE=us`);
-    expect(env()).toContain(`JWT_SECRET=${secret}`);
+    expect(env()).toContain(`MODULER_SIGNING_SECRET=${secret}`);
     const release = /^RELEASE=(.*)$/m.exec(env())![1]!;
 
     const folders = ["local/modules/email-post"];
     const remover = {
       prepare: async () => ({
-        ...{ folders, withData: folders },
+        ...{ folders, removed: [{ folder: folders[0]!, keepsData: false }] },
         apply: async () => rmSync(join(root, "local/modules/email-post"), { recursive: true }),
         dispose,
       }),
     };
     server.commands.length = 0;
     await storeWith().change(removal(NAME), { packages: remover });
-    const steps = server.that(" up ", "command.js", "image ls");
+    const steps = server.that(" up ", "main.ts command", "image ls");
     expect(steps[1]).toBe(
-      `${COMPOSE} run --rm -T -e EMAIL_POST_KEY -e EMAIL_POST_PLACE -e RELEASE -e STORE_COMMAND -e LOG_LEVEL migrate medusa exec ./src/scripts/command.js`,
+      `${COMPOSE} run --rm -T -e EMAIL_POST_KEY -e EMAIL_POST_PLACE -e RELEASE -e STORE_COMMAND -e LOG_LEVEL prepare node src/main.ts command`,
     );
     expect([steps[0], steps[2]]).toEqual([
       expect.stringContaining(" up "),
       expect.stringContaining("image ls"),
     ]);
-    const { options } = server.commands.find(({ line }) => line.includes("command.js"))!;
+    const { options } = server.commands.find(({ line }) => line.includes("main.ts command"))!;
     expect(options.env).toEqual({
       ...{ EMAIL_POST_KEY: key, EMAIL_POST_PLACE: "us", RELEASE: release, LOG_LEVEL: "error" },
       COMPOSE_PROGRESS: "quiet",
-      STORE_COMMAND: JSON.stringify({ action: "remove-data", folders }),
+      STORE_COMMAND: JSON.stringify({ action: "remove-packages", folders, keepsData: false }),
     });
     expect(env()).not.toContain("EMAIL_POST");
     expect(given()).toBe("");
+  });
+
+  it("keeps the variables with the data of a module, for the day it comes back", async () => {
+    write(root, FILE, JSON.stringify({ name: NAME, version: "1.0.0" }));
+    write(root, "local/modules/email-post/.env.example", "EMAIL_POST_PLACE=eu\n");
+    setup({ EMAIL_POST_PLACE: "us" });
+    const change = await packages.prepare([]);
+    const [folder] = change.folders;
+    packages.prepare.mockResolvedValueOnce({
+      ...change,
+      removed: [{ folder: folder!, keepsData: true }],
+    });
+    await storeWith().change([{ action: "remove", source: NAME }], { packages });
+    const { options } = server.commands.find(({ line }) => line.includes("main.ts command"))!;
+    expect(JSON.parse(options.env!.STORE_COMMAND!)).toMatchObject({ keepsData: true });
+    expect(env()).toContain("EMAIL_POST_PLACE=us");
   });
 
   it("keeps the variables of a module whose data could not be deleted", async () => {
@@ -552,9 +568,12 @@ describe("a change of the modules on the server", () => {
     setup({ EMAIL_POST_PLACE: "us" });
     server.failing = [`${COMPOSE} run --rm -T -e EMAIL_POST_PLACE -e RELEASE`];
     const change = await packages.prepare([]);
-    packages.prepare.mockResolvedValueOnce({ ...change, withData: change.folders });
+    packages.prepare.mockResolvedValueOnce({
+      ...change,
+      removed: [{ folder: change.folders[0]!, keepsData: false }],
+    });
     await storeWith().change(removal(NAME), { packages });
-    expect(server.that("command.js")).toHaveLength(1);
+    expect(server.that("main.ts command")).toHaveLength(1);
     expect(env()).toContain("EMAIL_POST_PLACE=us");
   });
 
@@ -591,8 +610,8 @@ describe("the pages", () => {
     new Store(root, server, new EnvironmentPrompter(answers), (line) => messages.push(line));
   const steps = () =>
     server
-      .that(" up ", "operator.js", " exec -T ")
-      .map((line) => / up |operator\.js| exec -T /.exec(line)![0].trim());
+      .that(" up ", "main.ts operator", " exec -T ")
+      .map((line) => / up |main\.ts operator| exec -T /.exec(line)![0].trim());
   beforeEach(() => {
     messages.length = 0;
     setup();
@@ -604,7 +623,7 @@ describe("the pages", () => {
     expect(steps()).toEqual(["up", "exec -T"]);
     const [line] = server.that(" exec -T ");
     expect(line).toContain(`${COMPOSE} exec -T storefront node -e`);
-    expect(line).not.toContain(/^JWT_SECRET=(.*)$/m.exec(env())![1]);
+    expect(line).not.toContain(/^MODULER_SIGNING_SECRET=(.*)$/m.exec(env())![1]);
     expect(messages).toContain("Pages ready: 12");
   });
 
@@ -612,7 +631,7 @@ describe("the pages", () => {
     server.state = "0 0";
     setup(IDENTITY);
     await store(OPERATOR).deploy();
-    expect(steps()).toEqual(["up", "operator.js", "exec -T"]);
+    expect(steps()).toEqual(["up", "main.ts operator", "exec -T"]);
     server.commands.length = 0;
     await store().update(NEW);
     expect(steps()).toEqual(["up", "exec -T"]);
@@ -670,13 +689,13 @@ describe("a restoration", () => {
     expect(server.that(" import", " rm --stop", "volume rm", " tar ", " up ")).toEqual([
       `${COMPOSE} rm --stop --force core worker storefront`,
       DATABASE,
-      `${COMPOSE} run --rm -T --no-deps --entrypoint tar migrate x -C /app/apps/core/.medusa/server/static`,
+      `${COMPOSE} run --rm -T --no-deps --entrypoint tar prepare x -C /app/apps/core/static`,
       `${COMPOSE} rm --stop --force redis`,
       "docker volume rm store_redis",
       `${COMPOSE} up --detach --remove-orphans`,
       `${COMPOSE} --profile * rm --stop --force gatus backup`,
     ]);
-    expect(server.that("operator.js")).toEqual([]);
+    expect(server.that("main.ts operator")).toEqual([]);
   });
 
   it("starts the store as it was when the data cannot be read", async () => {
@@ -711,7 +730,7 @@ describe("a restoration", () => {
     server.commands.length = 0;
     await storeWith().restore(path);
     expect(env()).toContain("STORE_ADDRESS=shop.example.com");
-    for (const name of ["JWT_SECRET", "EMAIL_POST_KEY"]) {
+    for (const name of ["MODULER_SIGNING_SECRET", "EMAIL_POST_KEY"]) {
       const line = new RegExp(`^${name}=\\w{64}$`, "m");
       expect(line.exec(env())![0]).toBe(line.exec(before)![0]);
     }

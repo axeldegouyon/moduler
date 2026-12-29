@@ -35,13 +35,6 @@ describe("Questions", () => {
     expect(none.env.toString()).toContain("COMPOSE_PROFILES=\n");
   });
 
-  it("asks which CDN Caddy trusts, and refuses one it does not know", async () => {
-    const { env, questions } = ask({});
-    await questions.cdn();
-    expect(env.get("CDN")).toBe("none");
-    await expect(ask({ CDN: "own" }).questions.cdn()).rejects.toThrow("to: none, cloudflare");
-  });
-
   it("keeps what a new store starts with, and names what is missing", async () => {
     const answers = {
       MODULER_STORE_NAME: "Harbour",

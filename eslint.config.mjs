@@ -7,7 +7,6 @@ import tseslint from "typescript-eslint";
 export default defineConfig(
   globalIgnores([
     "**/.next/",
-    "**/.medusa/",
     "**/next-env.d.ts",
     // The private files of the store: a backup has a copy of its modules.
     "local/*",

@@ -5,15 +5,15 @@ services:
   postgres:
     image: postgres:17.12-alpine
     environment:
-      POSTGRES_USER: medusa
-      POSTGRES_PASSWORD: medusa
-      POSTGRES_DB: medusa
+      POSTGRES_USER: moduler
+      POSTGRES_PASSWORD: moduler
+      POSTGRES_DB: moduler
     ports:
       - "127.0.0.1:5442:5432"
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U medusa"]
+      test: ["CMD-SHELL", "pg_isready -U moduler"]
       interval: 2s
       retries: 20
 

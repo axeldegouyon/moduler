@@ -14,11 +14,12 @@ A store copies this template once: later versions do not reach it. `version` in 
 - The variables that a module or a theme asks for in its `.env.example` go to `local/.env`. The containers read them in `local/state/modules.env` and `local/state/themes.env`.
 - The stack only holds the store. A tool that you host, such as Umami or Dittofeed, has a server and backups of its own.
 - The settings, the regions, the languages, the texts and the pages are in the database. `local/.env` only has what the server needs to start.
-- `CDN` in `local/.env` names the CDN in front of the store. `infra/caddy/visitors` has a file for each CDN, which says how to know the address of a visitor.
+- The module of a CDN says, in its `visitors.json`, how to know the address of a visitor behind it. `./moduler` writes it in `local/state/visitors.env`, which Caddy reads.
+- `apps/core` runs the backend with `node src/main.ts <program>`: `serve`, `prepare`, `setup`, `operator` or `command`. In `compose.yaml`, the service `prepare` updates the database before the store starts.
 - The uptime checks have an SMTP account of their own, `ALERT_SMTP_…`.
 - The template has no sample product and no test: `npx @moduler/store-testkit` tests a store, or adds the samples to a new one, and `npx @moduler/theme-testkit` checks its themes.
 - `./moduler import` and `./moduler export` move the products, the categories, the pages and the accounts, one file for each type. `./moduler remove` deletes them, and `./moduler list` shows them.
 - `./moduler backup` writes one `.zip` file with the whole store, which is not encrypted, and `./moduler restore` puts it back. `--external` does it off the server.
 - Redis is needed on a server. In development, `npm run services` starts it with PostgreSQL, and an empty `REDIS_URL` runs the store without it. It keeps the answers about the catalog for five minutes at most (`CATALOG_CACHE_SECONDS`).
 - `DATABASE_URL` is empty for the PostgreSQL that runs in Docker, on a computer and on a server. Set it for a server of your own.
-- On your computer, `npm run setup` prepares the database and asks for the owner of the store, `npm start` builds the store and starts it, and `npm stop` stops it with PostgreSQL and Redis. `medusa user` creates an account without a role, which cannot open the admin.
+- On your computer, `npm run setup` prepares the database and asks for the owner of the store, `npm start` builds the store and starts it, and `npm stop` stops it with PostgreSQL and Redis.

@@ -17,6 +17,7 @@ import {
   filesToRead,
   filesToWrite,
   LocalBackend,
+  removalOf,
 } from "./backend.ts";
 import { ProcessRunner, type RunOptions } from "./runner.ts";
 
@@ -98,13 +99,27 @@ it("gives a command to the backend of this folder, out of sight of the other use
   await backend.run({ action: "remove", ...nothing, accounts, isErased: true });
   await backend.import([product("/tmp/shop.json")]);
   await backend.export([product("/tmp/copy.json")]);
-  const script = "npm exec --no --workspace core -- medusa exec ./src/scripts/command.ts";
+  const script = "npm run --silent --workspace core command";
   expect(run.mock.calls.map(([command]) => command.join(" "))).toEqual([script, script, script]);
   const given = run.mock.calls.map(([, options]) => JSON.parse(options!.env!.STORE_COMMAND!));
   expect(given).toEqual([
     { action: "remove", ...nothing, accounts, isErased: true },
     { action: "import", files: [product("/tmp/shop.json")] },
     { action: "export", files: [product("/tmp/copy.json")] },
+  ]);
+});
+
+it("runs the remove scripts of what keeps its data apart from the others", () => {
+  const [kept, gone] = ["local/modules/email-own", "local/themes/dune"] as [string, string];
+  expect(removalOf([])).toEqual([]);
+  expect(
+    removalOf([
+      { folder: gone, keepsData: false },
+      { folder: kept, keepsData: true },
+    ]),
+  ).toEqual([
+    { action: "remove-packages", folders: [kept], keepsData: true },
+    { action: "remove-packages", folders: [gone], keepsData: false },
   ]);
 });
 

@@ -77,12 +77,19 @@ export interface CatalogEntry extends Found {
   state: PackageState["state"] | "available";
 }
 
+/** A theme or a module that goes. */
+export interface Removal {
+  folder: string;
+  /** Whether what it wrote in the database stays, for the day it comes back. */
+  keepsData: boolean;
+}
+
 /** A change that is downloaded and checked, and that the store does not have yet. */
 interface PackageChange {
   /** The folders that change. Those that are already right are not there. */
   folders: string[];
-  /** Among those that go, the ones whose data goes too. */
-  withData: string[];
+  /** Among them, those that go. */
+  removed: Removal[];
   /** Put it in the store: all of it, or nothing. */
   apply: () => Promise<void>;
   /** Delete the downloads. */
@@ -223,13 +230,14 @@ export class Packages {
   async prepare(tasks: readonly PackageTask[], isLenient = false): Promise<PackageChange> {
     const work = workFolder(this.#root, "package");
     const steps = new Map<string, Step>();
-    const withData = new Set<string>();
+    const removed = new Map<string, Removal>();
     try {
       for (const task of tasks) {
         const step = await this.#stepOf(task, mkdtempSync(join(work, "one-")), isLenient);
         if (!step) continue;
         steps.set(step.folder, step);
-        if (task.action === "remove" && task.withData) withData.add(step.folder);
+        if (task.action !== "remove") continue;
+        removed.set(step.folder, { folder: step.folder, keepsData: !task.withData });
       }
     } catch (error) {
       rmSync(work, { recursive: true, force: true });
@@ -237,7 +245,7 @@ export class Packages {
     }
     return {
       folders: [...steps.keys()],
-      withData: [...withData],
+      removed: [...removed.values()],
       apply: () => this.#apply([...steps.values()], work),
       dispose: () => rmSync(work, { recursive: true, force: true }),
     };
