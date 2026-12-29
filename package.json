@@ -2,7 +2,7 @@
   "name": "moduler",
   "version": "1.0.0",
   "private": true,
-  "description": "An online store built with Moduler.",
+  "description": "Online store built with Moduler Core.",
   "workspaces": [
     "local/modules/*",
     "local/themes/*",
