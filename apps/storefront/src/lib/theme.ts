@@ -1,6 +1,6 @@
 import "server-only";
 import type { BuiltTheme } from "@moduler/storefront/theme";
-import { themes } from "@/generated/themes";
+import { themes } from "@dist/themes";
 import { store } from "./storefront";
 
 /**

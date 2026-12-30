@@ -4,7 +4,7 @@
 import { resolve } from "node:path";
 import "../../cli/ready.js";
 
-const { applyRequests } = await import("../../cli/src/apply.ts");
+const { applyRequests } = await import("../../cli/src/server/apply.ts");
 await applyRequests(resolve(import.meta.dirname, "../.."), {
   isUnsignedAllowed: process.argv.includes("--allow-unsigned"),
 });

@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import concurrently, { type ConcurrentlyCommandInput } from "concurrently";
-import { CommandError } from "./env-file.ts";
-import { runApps, type Running, stopApps } from "./local-apps.ts";
+import { CommandError } from "./errors.ts";
+import { runApps, type Running, stopApps } from "./server/local-apps.ts";
 
 // The programs behind `npm run dev`, `npm start` and `npm stop`, on the computer of a developer. A
 // server has `./moduler deploy` instead.
@@ -10,8 +10,8 @@ const inApps = (script: string): ConcurrentlyCommandInput[] =>
   APPS.map((name) => ({ name, command: `npm run ${script} -w ${name}` }));
 const STEPS: Readonly<Record<string, ConcurrentlyCommandInput[][]>> = {
   // Next builds its pages as they are opened. The admin has to be there before the backend starts.
-  dev: [[{ name: "admin", command: "npm run build -w core" }], inApps("dev")],
-  start: [[{ name: "build", command: "npm run build -w core -w storefront" }], inApps("start")],
+  dev: [[{ name: "admin", command: "npm run build -w admin" }], inApps("dev")],
+  start: [[{ name: "build", command: "npm run build -w admin -w storefront" }], inApps("start")],
 };
 
 /** @param programs What runs side by side. One that ends stops the others. @returns It. */

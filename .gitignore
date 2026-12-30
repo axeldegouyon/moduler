@@ -7,13 +7,18 @@ dist/
 next-env.d.ts
 *.tsbuildinfo
 
-# What the build writes from `local/modules/` and `local/themes/`
-apps/core/.admin/
-apps/storefront/src/generated/
+# The pages of the modules, which the build writes. Next only finds those that are in `src/app/`.
 apps/storefront/src/app/**/(modules)/
 
 # Pictures uploaded in development
 apps/core/static/
+
+# Of `local/`, Git keeps the themes and the modules of this store. The rest is private: `.env` and
+# its secrets, `state/`, `backups/` with the data of the customers, and the files of an export.
+# What `./moduler add` installs has a .gitignore of its own.
+/local/*
+!/local/modules/
+!/local/themes/
 
 # Secrets and local settings
 .env

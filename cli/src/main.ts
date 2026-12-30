@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createApplier } from "./apply.ts";
-import { MAX_ARCHIVE_BYTES, pack } from "./archive.ts";
+import { createApplier } from "./server/apply.ts";
+import { MAX_ARCHIVE_BYTES, pack } from "./packages/archive.ts";
 import {
   type Backend,
   ContainerBackend,
@@ -11,20 +11,26 @@ import {
   fullPath,
   LocalBackend,
   removalOf,
-} from "./backend.ts";
+} from "./server/backend.ts";
 import { type CommandName, type Given, HelpRequest, readCommand } from "./commands.ts";
-import { CommandError } from "./env-file.ts";
-import { alone } from "./lock.ts";
-import { variablesOf } from "./package-env.ts";
-import { flagOf, folderOf, isModule, type PackageKind, packageOf } from "./package-names.ts";
-import { type PackageAction, Packages, type PackageTask } from "./packages.ts";
-import { ENV_FILE, stateFile } from "./paths.ts";
-import { EnvironmentPrompter, type Prompter, TerminalPrompter } from "./prompter.ts";
-import { ProcessRunner, type Runner } from "./runner.ts";
-import { Stack } from "./stack.ts";
-import { completeEnv, forgetVariables, readEnv } from "./store-env.ts";
-import { StoreSetup } from "./store-setup.ts";
-import { Store } from "./store.ts";
+import { CommandError } from "./errors.ts";
+import { alone } from "./server/lock.ts";
+import { variablesOf } from "./packages/package-env.ts";
+import {
+  flagOf,
+  folderOf,
+  isModule,
+  type PackageKind,
+  packageOf,
+} from "./packages/package-names.ts";
+import { type PackageAction, Packages, type PackageTask } from "./packages/packages.ts";
+import { ENV_FILE, stateFile } from "./store/paths.ts";
+import { EnvironmentPrompter, type Prompter, TerminalPrompter } from "./prompts/prompter.ts";
+import { ProcessRunner, type Runner } from "./server/runner.ts";
+import { Stack } from "./server/stack.ts";
+import { completeEnv, forgetVariables, readEnv } from "./store/store-env.ts";
+import { StoreSetup } from "./store/store-setup.ts";
+import { Store } from "./store/store.ts";
 
 const KINDS = ["module", "theme"] as const;
 

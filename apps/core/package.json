@@ -6,11 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch --watch-preserve-output src/main.ts serve",
-    "build": "moduler-admin build",
     "start": "node src/main.ts serve",
     "setup": "node src/main.ts setup",
     "command": "node src/main.ts command",
-    "admin": "moduler-admin dev",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,7 +17,6 @@
     "@sentry/node": "11.29.0"
   },
   "devDependencies": {
-    "@moduler/admin": "1.0.0",
     "@types/node": "22.20.8",
     "typescript": "6.0.3"
   }

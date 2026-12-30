@@ -1,5 +1,5 @@
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
-import { CommandError } from "./env-file.ts";
+import { CommandError } from "./errors.ts";
 
 /** The letters of the flags that have one. */
 const SHORTS: Readonly<Record<string, string>> = {

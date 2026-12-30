@@ -1,9 +1,0 @@
-# What belongs to this store: its themes and its modules. Git ignores the rest, which is private:
-#   .env      the variables, with the secrets
-#   state/    what the commands keep for themselves
-#   backups/  what `./moduler backup` writes, with the secrets and the data
-# and the files of `./moduler export`. What `./moduler add` installs has a .gitignore of its own.
-/*
-!/.gitignore
-!/modules/
-!/themes/

@@ -1,6 +1,6 @@
 import "server-only";
 import { createStorefront } from "@moduler/storefront/server";
-import { modules } from "@/generated/modules";
+import { modules } from "@dist/modules";
 import { BACKEND_URL, ROOT } from "./backend";
 
 /** The store's config and settings, catalog, pages and API: everything a view reads from. */

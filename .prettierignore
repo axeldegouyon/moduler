@@ -1,7 +1,6 @@
 node_modules/
 .next/
-apps/core/.admin/
-apps/storefront/src/generated/
+dist/
 apps/storefront/src/app/**/(modules)/
 local/*
 !local/modules/

@@ -7,7 +7,7 @@ import { loadPage } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";
 import "@moduler/storefront/styles.css";
-import "@/generated/modules.css";
+import "@dist/modules.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = await store.readConfig();

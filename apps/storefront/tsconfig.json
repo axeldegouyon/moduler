@@ -10,16 +10,15 @@
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [{ "name": "next" }],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": { "@/*": ["./src/*"], "@dist/*": ["./dist/*"] }
   },
   "include": [
     "next-env.d.ts",
     "src",
+    "dist",
     "../../local/modules/*/src/browser.ts",
     "../../local/modules/*/src/browser.tsx",
     "../../local/modules/*/src/shop",
-    "../../local/modules/*/src/admin.ts",
-    "../../local/modules/*/src/admin.tsx",
     "../../local/themes",
     "next.config.ts",
     ".next/types/**/*.ts",

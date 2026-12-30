@@ -8,8 +8,7 @@ export default defineConfig(
   globalIgnores([
     "**/.next/",
     "**/next-env.d.ts",
-    "apps/core/.admin/",
-    "apps/storefront/src/generated/",
+    "**/dist/",
     "apps/storefront/src/app/**/(modules)/",
     // The private files of the store: a backup has a copy of its modules.
     "local/*",

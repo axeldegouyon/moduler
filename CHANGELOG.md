@@ -4,11 +4,10 @@ A store copies this template once: later versions do not reach it. `version` in 
 
 ## 1.0.0
 
-- First version.
 - The design is in `local/themes/`, one folder for each theme. It is empty at first: `./moduler setup --store` and `./moduler deploy` download Linen, and Git leaves it out. The admin chooses the one in use, for the shop and for the emails; the page files only load the data and give it to the theme.
 - `local/` holds everything that belongs to the store: `themes/`, `modules/`, and private files, which Git and the images leave out: the variables in `.env`, the backups in `backups/`, and what the commands keep for themselves in `state/`. Docker Compose does not find `local/.env` by itself: `docker compose --env-file local/.env …`.
-- What a store does besides the essential is in `local/modules/`, one folder for each module: the kinds of product, the reviews, the promotions, the payments, the suppliers, the analytics… It is empty at first: `./moduler setup --store` asks which ones to download, and takes `physical` when nobody answers. Git leaves them out. The admin turns them on, with the keys of their accounts. A store needs at least one kind of product.
-- The pages of the modules are written by the build of the storefront, in `src/app/[locale]/(modules)`, and what each theme shows in `src/generated/`. `apps/core/.admin` is the admin, built with the screens of the modules. Git leaves all three out.
+- What a store does besides the essential is in `local/modules/`, one folder for each module: the kinds of product, the reviews, the promotions, the payments, the suppliers, the analytics… It is empty at first: `./moduler setup --store` asks which ones to download, and takes `product-physical` when nobody answers. Git leaves them out. The admin turns them on, with the keys of their accounts. A store needs at least one kind of product.
+- The pages of the modules are written by the build of the storefront, in `src/app/[locale]/(modules)`, and what each theme shows in `apps/storefront/dist/`. `apps/admin` builds the admin with the screens of the modules, in its `dist/`, and the backend serves it. Git leaves all three out.
 - A new store has no checkout, and no payment: it tells its visitors so, until its operator opens it in the settings of the admin.
 - `./moduler`, whose code is in `cli/`, holds every command of the store: `./moduler --help` lists them. On a server, it needs neither a build nor the packages of the apps. `moduler.cmd` stands for it on Windows.
 - `./moduler setup --server` prepares a server with Debian or Ubuntu, `./moduler setup --store` asks what the store needs and writes `local/.env`, and `./moduler deploy` starts it.

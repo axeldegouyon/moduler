@@ -4,6 +4,7 @@ FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 STANDALONE=1
 COPY package.json package-lock.json .npmrc ./
+COPY apps/admin/package.json apps/admin/
 COPY apps/core/package.json apps/core/
 COPY apps/storefront/package.json apps/storefront/
 COPY local local

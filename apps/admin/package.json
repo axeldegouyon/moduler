@@ -1,0 +1,21 @@
+{
+  "name": "admin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The admin of the store, built with its modules. The backend serves it at /app.",
+  "type": "module",
+  "scripts": {
+    "dev": "moduler-admin dev",
+    "build": "moduler-admin build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@moduler/admin": "1.0.0",
+    "@moduler/sdk": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3"
+  }
+}

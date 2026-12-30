@@ -4,13 +4,13 @@ local/*
 !local/themes
 # The commands run on the server, not in the containers.
 cli
+tests
 moduler
 **/node_modules
 **/.next
 **/.git
 **/.env
 **/.env.*
-apps/core/.admin
+apps/*/dist
 apps/core/static
-apps/storefront/src/generated
 apps/storefront/src/app/**/(modules)

@@ -2,6 +2,7 @@
   "name": "moduler",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Online store built with Moduler Core.",
   "workspaces": [
     "local/modules/*",
@@ -18,8 +19,8 @@
     "start": "node cli/src/develop.ts start",
     "stop": "node cli/src/develop.ts stop && docker compose -f compose.dev.yaml stop",
     "restart": "npm stop && npm run services && npm start",
-    "lint": "prettier --check . && eslint . && tsc -p cli && npm run typecheck -w core -w storefront",
-    "test": "vitest run --root cli",
+    "lint": "prettier --check . && eslint . && tsc -p cli && npm run typecheck -w core -w storefront -w admin",
+    "test": "vitest run --dir tests",
     "audit": "npm audit --audit-level=high",
     "format": "prettier --write ."
   },
