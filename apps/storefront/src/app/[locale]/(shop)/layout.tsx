@@ -7,6 +7,6 @@ export default async function ShopLayout(props: {
   children: ReactNode;
   params: Promise<{ locale: string }>;
 }) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   return <theme.Layout context={await loadContext(props)}>{props.children}</theme.Layout>;
 }

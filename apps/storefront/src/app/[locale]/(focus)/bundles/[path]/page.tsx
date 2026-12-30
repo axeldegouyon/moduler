@@ -15,7 +15,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** The landing page of a bundle, for emails and other warm traffic. */
 export default async function BundlePage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   return <theme.Landing {...view.props} />;

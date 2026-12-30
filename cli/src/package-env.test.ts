@@ -21,8 +21,8 @@ afterEach(() => rmSync(root, { recursive: true }));
 
 it("believes only the networks of the CDN that the store has", () => {
   expect(read()).toEqual([undefined, undefined]);
-  install("cdn-sandbox");
-  install("email-smtp", { networks: ["203.0.113.0/24"] });
+  install("cdn-cloudfront");
+  install("payment-stripe", { networks: ["203.0.113.0/24"] });
   expect(read()).toEqual([undefined, undefined]);
   install("cdn-plain", { networks: ["198.51.100.0/24", "2001:db8::/32"] });
   expect(read()).toEqual(["X-Forwarded-For", "198.51.100.0/24 2001:db8::/32"]);

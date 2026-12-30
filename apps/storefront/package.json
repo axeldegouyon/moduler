@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@moduler/config": "1.0.0",
+    "@moduler/sdk": "1.0.0",
     "@moduler/storefront": "1.0.0",
     "next": "16.5.3",
     "react": "19.3.1",

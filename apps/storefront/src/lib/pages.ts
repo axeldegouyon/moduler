@@ -1,6 +1,12 @@
 import "server-only";
 import type { MessageKey } from "@moduler/storefront";
-import { pageMetadata, readContext, type View } from "@moduler/storefront/server";
+import {
+  type ModuleRoute,
+  modulePage as pageOf,
+  pageMetadata,
+  readContext,
+  type View,
+} from "@moduler/storefront/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { store } from "./storefront";
@@ -21,17 +27,21 @@ export async function loadPage({ params }: LocaleParams) {
   const { locale } = await params;
   const { locales } = await store.readConfig();
   if (!locales.includes(locale)) notFound();
-  const { content } = await loadTheme();
-  const { t } = await store.readShop(locale, content);
+  const { theme } = await loadTheme();
+  const { t } = await store.readShop(locale, theme.content);
   return { locale, t };
 }
 
 /** @param props The props of a page. @returns What the theme receives in all its parts. */
 export async function loadContext(props: LocaleParams) {
   const { locale } = await loadPage(props);
-  const { content } = await loadTheme();
-  return readContext(store, { locale, content });
+  const { theme, parts } = await loadTheme();
+  return readContext(store, { locale, content: theme.content, parts });
 }
+
+/** @param route The page of a module, as the build found it. @returns What the file of the page exports. */
+export const modulePage = (route: ModuleRoute) =>
+  pageOf({ loadContext, readThemeName: async () => (await store.readTheme()).name }, route);
 
 /**
  * Build the metadata of a page that the theme draws.

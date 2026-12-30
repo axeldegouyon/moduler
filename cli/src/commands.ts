@@ -9,7 +9,6 @@ const SHORTS: Readonly<Record<string, string>> = {
   page: "g",
   category: "c",
   account: "a",
-  feature: "f",
   store: "s",
   server: "r",
   external: "e",
@@ -36,7 +35,7 @@ interface Command {
 }
 
 const SILENT = { about: "Take the answers from environment variables, and ask nothing" };
-const MODULE = { value: "<name>", about: "A module, such as email-smtp" };
+const MODULE = { value: "<name>", about: "A module, such as payment-paypal" };
 const THEME = { value: "<name>", about: "A theme, such as linen" };
 const PRODUCT = { value: "<id>", about: "A product: its id, or its name in an address" };
 const PAGE = { value: "<id>", about: "A page: its id, or its address, such as our-story" };
@@ -81,17 +80,17 @@ one that is given.`,
       theme: THEME,
       all: { about: "The store, every module and every theme" },
     },
-    examples: ["update --store", "update -m email-smtp -t linen", "update --all"],
+    examples: ["update --store", "update -m payment-paypal -t linen", "update --all"],
   },
   add: {
     summary: "install modules and themes",
     about: `They come from npm, or from the .zip file of another author. Everything that is named comes
 with one build. Then use them: ./moduler activate, or the admin.`,
     flags: {
-      module: { value: "<name>", about: "A module, such as email-smtp, or its .zip file" },
+      module: { value: "<name>", about: "A module, such as payment-paypal, or its .zip file" },
       theme: { value: "<name>", about: "A theme, such as linen, or its .zip file" },
     },
-    examples: ["add -m payment-stripe -m email-smtp", "add --theme ./theme-harbour-1.0.0.zip"],
+    examples: ["add -m payment-stripe -m reviews", "add --theme ./theme-harbour-1.0.0.zip"],
   },
   remove: {
     summary: "remove modules, themes and content",
@@ -108,20 +107,19 @@ their orders; --privacy erases everything else that names them, as the law lets 
       privacy: { about: "With --account: erase the data of the customer too" },
       "delete-data": { about: "With --module or --theme: delete its data, without a question" },
     },
-    examples: ["remove -m email-smtp", "remove -c cups", "remove -a ada@example.com --privacy"],
+    examples: ["remove -m payment-paypal", "remove -c cups", "remove -a ada@example.com --privacy"],
   },
   activate: {
-    summary: "use modules, a theme or features, and publish products and pages",
+    summary: "use modules and a theme, and publish products and pages",
     about: `It takes effect at once. The account of a module is in the admin.
-"-m email-none" uses no module of a family.`,
+"-m payment-none" uses no module of a family.`,
     flags: {
       module: MODULE,
       theme: THEME,
       product: PRODUCT,
       page: PAGE,
-      feature: { value: "<name>", about: "reviews, affiliates, subscriptions or oneClickBuy" },
     },
-    examples: ["activate -m payment-stripe -t linen", "activate -p blue-mug -f reviews"],
+    examples: ["activate -m payment-stripe -t linen", "activate -p blue-mug"],
   },
   deactivate: {
     summary: "stop using them, and keep everything",
@@ -130,7 +128,6 @@ their orders; --privacy erases everything else that names them, as the law lets 
       module: MODULE,
       product: PRODUCT,
       page: PAGE,
-      feature: { value: "<name>", about: "reviews, affiliates, subscriptions or oneClickBuy" },
     },
     examples: ["deactivate -m payment-stripe", "deactivate -p blue-mug"],
   },
@@ -144,7 +141,6 @@ their orders; --privacy erases everything else that names them, as the law lets 
       category: { about: "The categories" },
       page: { about: "The pages" },
       account: { about: "The operators and the customers" },
-      feature: { about: "The features, on or off" },
     },
     examples: ["list -m -t", "list --product"],
   },

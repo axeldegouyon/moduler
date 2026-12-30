@@ -1,17 +1,15 @@
 import "server-only";
-import type { Theme } from "@moduler/storefront/theme";
+import type { BuiltTheme } from "@moduler/storefront/theme";
+import { themes } from "@/generated/themes";
 import { store } from "./storefront";
 
 /**
- * Read the design of the store. Every folder of `local/themes/` is in the build, and the admin chooses
- * one of them while the store runs.
+ * Read the design of the store. Every folder of `local/themes/` is in the build, and the admin
+ * chooses one of them while the store runs.
  *
- * @returns The theme.
+ * @returns The theme, with the screens that it replaces and what the modules show.
  */
-export async function loadTheme(): Promise<Theme<string>> {
+export async function loadTheme(): Promise<BuiltTheme> {
   const { name } = await store.readTheme();
-  const file = (await import(`../../../../local/themes/${name}/index.ts`)) as {
-    default: Theme<string>;
-  };
-  return file.default;
+  return (await themes[name]!()).default;
 }

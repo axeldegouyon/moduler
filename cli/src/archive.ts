@@ -23,6 +23,8 @@ const MAX_FILES = 2000;
 /** What a store writes in the folder of a package that came from an archive. */
 export const MARKER = ".archive.json";
 export const EXAMPLE = ".env.example";
+/** The parts of a store that a module cannot take the name of. */
+const RESERVED = new Set(["core", "admin", "storefront"]);
 /** What belongs to the computer of the author. */
 const LEFT_OUT = ["node_modules", "coverage"];
 /** Every archive of the same files is the same. */
@@ -35,7 +37,10 @@ const MODULE_FILES = [
   ["src/index.ts"],
   ["src/install.ts"],
   ["src/remove.ts"],
-  ["src/server.ts", "src/browser.ts", "src/browser.tsx"],
+  [
+    ...["src/server.ts", "src/browser.ts", "src/browser.tsx"],
+    ...["src/shop/index.ts", "src/admin.ts", "src/admin.tsx"],
+  ],
 ];
 const THEME_FILES = [
   ["index.ts"],
@@ -176,12 +181,10 @@ function manifestIn(files: Files): Manifest {
 function aboutName(name: string, folder: string): string[] {
   if (isOfficial(name)) return ["@moduler is the scope of Moduler: use yours, or none"];
   if (!isModule(folder)) return [];
-  const family = familyOf(folder);
-  const own = folder.slice(`local/modules/${family}-`.length);
-  if (!Object.hasOwn(FAMILIES, family) || !own) {
-    return [`the name is module-<family>-<name>, with one of: ${Object.keys(FAMILIES).join(", ")}`];
-  }
-  return own === NO_MODULE ? [`"${NO_MODULE}" is a name of Moduler`] : [];
+  const own = folder.slice("local/modules/".length);
+  // The core and the applications of the store have these names already.
+  if (Object.hasOwn(FAMILIES, own) || RESERVED.has(own)) return [`"${own}" is a name of Moduler`];
+  return own === `${familyOf(folder)}-${NO_MODULE}` ? [`"${NO_MODULE}" is a name of Moduler`] : [];
 }
 
 /** @returns The files that are missing, and those that have no place in a package. */
@@ -212,9 +215,9 @@ function aboutPackages(manifest: Manifest): string[] {
   ];
   const isBundled = manifest.bundleDependencies || manifest.bundledDependencies;
   return [
-    ...(peers["@moduler/config"]
+    ...(peers["@moduler/sdk"]
       ? []
-      : ['peerDependencies needs "@moduler/config", with the versions that it goes with']),
+      : ['peerDependencies needs "@moduler/sdk", with the versions that it goes with']),
     // An address could give another code every day, and npm would check nothing.
     ...all
       .filter(([, range]) => typeof range !== "string" || semver.validRange(range) === null)

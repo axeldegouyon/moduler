@@ -8,5 +8,10 @@
     "noEmit": true
   },
   "include": ["src", "../../local/modules/*/src/*.ts"],
-  "exclude": ["node_modules", "**/*.test.ts", "../../local/modules/*/src/browser.ts"]
+  "exclude": [
+    "node_modules",
+    "**/*.test.ts",
+    "../../local/modules/*/src/browser.ts",
+    "../../local/modules/*/src/admin.ts"
+  ]
 }

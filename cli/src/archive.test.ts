@@ -55,14 +55,14 @@ describe("an archive", () => {
   it.each<[string, Sample, string]>([
     ["the scope of Moduler", { name: "@moduler/module-email-own" }, "scope of Moduler"],
     ["another kind of name", { name: "email-own" }, "must be like module-email-post"],
-    ["an unknown family", { name: "module-weather-own" }, "module-<family>-<name>"],
-    ["a family without a name", { name: "module-email" }, "module-<family>-<name>"],
+    ["a family without a name", { name: "module-email" }, '"email" is a name of Moduler'],
+    ["the name of the core", { name: "module-core" }, '"core" is a name of Moduler'],
     ["the name of no module", { name: "module-email-none" }, "name of Moduler"],
     ["no version", { version: "latest" }, "is no version"],
     ["no script", { files: { "src/remove.ts": null } }, "src/remove.ts is missing"],
-    ["nothing that runs", { files: { "src/server.ts": null } }, "src/browser.tsx is missing"],
+    ["nothing that runs", { files: { "src/server.ts": null } }, "src/admin.tsx is missing"],
     ["a theme without a design", { name: "theme-a", files: { "index.ts": "" } }, "theme.css"],
-    ["no version of the store", { manifest: { peerDependencies: {} } }, "@moduler/config"],
+    ["no version of the store", { manifest: { peerDependencies: {} } }, "@moduler/sdk"],
     ["a package from Git", { manifest: { dependencies: { a: "someone/a" } } }, "a must be a ver"],
     [
       "a package from an address",

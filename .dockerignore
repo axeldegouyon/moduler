@@ -10,5 +10,7 @@ moduler
 **/.git
 **/.env
 **/.env.*
-**/.sandbox
+apps/core/.admin
 apps/core/static
+apps/storefront/src/generated
+apps/storefront/src/app/**/(modules)

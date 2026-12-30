@@ -11,7 +11,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** Every article: a new one shows by itself. */
 export default async function ArticlesPage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   return (

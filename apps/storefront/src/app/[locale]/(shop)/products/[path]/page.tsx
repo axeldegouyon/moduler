@@ -15,7 +15,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** A product, in the layout that the theme chooses for it. */
 export default async function ProductPage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   const Product = theme.productLayout(view.props.product);

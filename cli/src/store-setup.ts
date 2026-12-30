@@ -105,11 +105,11 @@ export class StoreSetup {
 
   /** @returns The modules that a new store starts with. */
   async #askModules(env: EnvFile): Promise<string[]> {
-    const { prompter, packages, log, isDeveloper } = this.#deps;
+    const { prompter, packages, log } = this.#deps;
     const isAsked = packages.list().every(({ folder }) => !isModule(folder));
     // The images of a registry have the modules of the repository.
     if (!isAsked || env.get("IMAGE_PREFIX")?.includes("/")) return [];
-    return askModules(prompter, packages, log, isDeveloper);
+    return askModules(prompter, packages, log);
   }
 
   /** @param modules What to install; a store without any theme gets the first one too. */

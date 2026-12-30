@@ -13,9 +13,16 @@ const helpOf = (...args: string[]) => {
 
 describe("the commands", () => {
   it("take the flags again and again, by their name or their letter", () => {
-    const given = readCommand(["add", "-m", "email-smtp", "--module", "cdn-fastly", "-t=linen"]);
+    const given = readCommand([
+      "add",
+      "-m",
+      "payment-stripe",
+      "--module",
+      "cdn-fastly",
+      "-t=linen",
+    ]);
     expect(given.command).toBe("add");
-    expect(given.all("module")).toEqual(["email-smtp", "cdn-fastly"]);
+    expect(given.all("module")).toEqual(["payment-stripe", "cdn-fastly"]);
     expect(given.all("theme")).toHaveLength(1);
     expect(given.has("no-questions")).toBe(false);
     const update = readCommand(["update", "-s", "a".repeat(40)]);
@@ -25,7 +32,7 @@ describe("the commands", () => {
   it.each([
     [["remove-all"], 'no command "remove-all"'],
     [["constructor"], "no command"],
-    [["add", "email-smtp"], "such as --module email-smtp"],
+    [["add", "payment-stripe"], "such as --module payment-stripe"],
     [["add", "-m"], "./moduler add --help"],
     [["add", "--page", "x"], "./moduler add --help"],
     [["deactivate", "--theme", "linen"], "./moduler deactivate --help"],

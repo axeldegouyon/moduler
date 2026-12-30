@@ -1,11 +1,4 @@
-import {
-  CartDrawer,
-  ConsentBanner,
-  directionOf,
-  messagesFor,
-  StoreProvider,
-  TrackingScripts,
-} from "@moduler/storefront";
+import { directionOf, StoreProvider, TrackingScripts } from "@moduler/storefront";
 import { storeUrl } from "@moduler/storefront/server";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -14,6 +7,7 @@ import { loadPage } from "@/lib/pages";
 import { store } from "@/lib/storefront";
 import { loadTheme } from "@/lib/theme";
 import "@moduler/storefront/styles.css";
+import "@/generated/modules.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = await store.readConfig();
@@ -24,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 export async function generateViewport(): Promise<Viewport> {
-  return { themeColor: (await loadTheme()).color };
+  return { themeColor: (await loadTheme()).theme.color };
 }
 
 /** Pages are built at their first visit, because the backend does not run during the build. */
@@ -37,6 +31,8 @@ export default async function RootLayout(props: {
 }) {
   const { locale, t } = await loadPage(props);
   const { stylesheet } = await store.readTheme();
+  const { Slots, screens } = await loadTheme();
+  const [CartDrawer, ConsentBanner] = [screens["cart-drawer"], screens.consent];
   return (
     <html lang={locale} dir={directionOf(locale)}>
       <body>
@@ -48,14 +44,16 @@ export default async function RootLayout(props: {
         <StoreProvider
           config={await store.readPublicConfig()}
           locale={locale}
-          messages={messagesFor(locale)}
+          messages={await store.readMessages(locale)}
           policyVersion={await store.pages.policyVersion(locale)}
           loadModule={loadModule}
         >
-          {props.children}
-          <CartDrawer />
-          <ConsentBanner policyPath={await store.pages.pathOf(locale, "cookies")} />
-          <TrackingScripts />
+          <Slots>
+            {props.children}
+            <CartDrawer />
+            <ConsentBanner policyPath={await store.pages.pathOf(locale, "cookies")} />
+            <TrackingScripts />
+          </Slots>
         </StoreProvider>
       </body>
     </html>

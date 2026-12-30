@@ -17,7 +17,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** The next pages of a category. */
 export default async function CategoryNextPage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   const Category = theme.categoryLayout(view.props.category);

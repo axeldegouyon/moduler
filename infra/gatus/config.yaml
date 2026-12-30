@@ -40,9 +40,9 @@ endpoints:
       - "[STATUS] == 200"
     alerts:
       - type: email
-  # Refused because it is not signed, which shows that signed ones are read.
+  # What a supplier sends. Refused because it is not signed, which shows that signed ones are read.
   - name: callbacks
-    url: "http://core:9000/hooks/moduler/supplier"
+    url: "http://core:9000/hooks/product-physical"
     method: POST
     body: "{}"
     headers:

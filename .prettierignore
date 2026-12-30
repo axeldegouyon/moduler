@@ -1,5 +1,8 @@
 node_modules/
 .next/
+apps/core/.admin/
+apps/storefront/src/generated/
+apps/storefront/src/app/**/(modules)/
 local/*
 !local/modules/
 !local/themes/

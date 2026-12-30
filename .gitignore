@@ -7,11 +7,13 @@ dist/
 next-env.d.ts
 *.tsbuildinfo
 
+# What the build writes from `local/modules/` and `local/themes/`
+apps/core/.admin/
+apps/storefront/src/generated/
+apps/storefront/src/app/**/(modules)/
+
 # Pictures uploaded in development
 apps/core/static/
-
-# What the sandboxes receive in development
-.sandbox/
 
 # Secrets and local settings
 .env

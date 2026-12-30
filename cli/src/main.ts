@@ -172,7 +172,6 @@ async function turn(context: Context, isOn: boolean): Promise<void> {
     modules: given.all("module").map((name) => folderOf(packageOf("module", name))),
     products: given.all("product"),
     pages: given.all("page"),
-    features: given.all("feature"),
   };
   if (!theme && Object.values(names).every((list) => list.length === 0)) throw nothingNamed(given);
   const shown = theme && folderOf(packageOf("theme", theme)).split("/").at(-1);
@@ -183,7 +182,7 @@ async function turn(context: Context, isOn: boolean): Promise<void> {
 /** Show what is asked for: the packages are in the folders, the rest is in the store. */
 async function list(context: Context): Promise<void> {
   const { given, packages, log } = context;
-  const types = ["product", "category", "page", "account", "feature"].filter(given.has);
+  const types = ["product", "category", "page", "account"].filter(given.has);
   const kinds = KINDS.filter(given.has);
   if (types.length + kinds.length === 0) throw nothingNamed(given);
   for (const kind of kinds) {

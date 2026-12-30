@@ -15,7 +15,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** The first page of a category, in the layout that the theme chooses for it. */
 export default async function CategoryPage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   const Category = theme.categoryLayout(view.props.category);

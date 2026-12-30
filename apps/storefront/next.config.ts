@@ -1,6 +1,9 @@
 import { root } from "./env.ts";
-import { securityHeaders } from "@moduler/storefront/next-config";
+import { securityHeaders, writeShop } from "@moduler/storefront/next-config";
 import type { NextConfig } from "next";
+
+// The pages of the modules, and what each theme shows. Next finds them as if they were written here.
+writeShop(root);
 
 const imageHosts = (process.env.IMAGE_HOSTS ?? "").split(",").filter(Boolean);
 

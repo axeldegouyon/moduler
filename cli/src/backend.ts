@@ -26,7 +26,6 @@ export type StoreCommand =
       theme?: string;
       products: string[];
       pages: string[];
-      features: string[];
     }
   | {
       action: "remove";

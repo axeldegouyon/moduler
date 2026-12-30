@@ -15,7 +15,7 @@ export const generateMetadata = viewMetadata(load);
 
 /** A page written in the admin: legal pages, articles and any other. */
 export default async function ContentPage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const view = await load(props);
   if (!view) notFound();
   return (

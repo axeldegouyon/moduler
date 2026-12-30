@@ -8,9 +8,11 @@ const entry = (name: string, more: Partial<CatalogEntry> = {}): CatalogEntry => 
   ...{ description: "", version: null, latest: "1.0.0", next: null, state: "available", ...more },
 });
 const search = vi.fn(async () => [
-  entry("module-email-smtp"),
+  entry("module-email-pigeon"),
+  entry("module-product-physical"),
+  entry("module-reviews"),
   entry("module-payment-post", { latest: "2.0.0" }),
-  entry("module-payment-sandbox"),
+  entry("module-payment-wire"),
   entry("module-cdn-fastly", { state: "installed" }),
   entry("module-cdn-late", { latest: null, next: "2.0.0" }),
   entry("theme-linen", { folder: "local/themes/linen" }),
@@ -35,25 +37,26 @@ describe("the first modules of a store", () => {
     answers = {};
   });
 
-  it("are chosen in each family, among those that it can have, and none by default", async () => {
-    expect(await askModules(prompter, { search }, log)).toEqual([]);
-    expect(optionsOf()).toEqual([
-      ["Payment", ["none", "payment-post"]],
-      ["Emails", ["none", "email-smtp"]],
+  it("are chosen in each family, among those that it can have", async () => {
+    // A new store sells products that are delivered, and the rest is up to its operator.
+    expect(await askModules(prompter, { search }, log)).toEqual([
+      "@moduler/module-product-physical",
     ]);
-    asked = [];
+    expect(optionsOf()).toEqual([
+      ["What the store sells", ["none", "product-physical"]],
+      ["What the store does", ["none", "reviews"]],
+      ["Payment", ["none", "payment-post", "payment-wire"]],
+      ["Emails", ["none", "email-pigeon"]],
+    ]);
     answers = {
-      Emails: "email-smtp",
-      Payment: "payment-sandbox,payment-post",
+      "What the store sells": "none",
+      Emails: "email-pigeon",
+      Payment: "payment-wire,payment-post",
     };
-    expect(await askModules(prompter, { search }, log, true)).toEqual([
-      "@moduler/module-payment-sandbox",
+    expect(await askModules(prompter, { search }, log)).toEqual([
+      "@moduler/module-payment-wire",
       "@moduler/module-payment-post",
-      "@moduler/module-email-smtp",
-    ]);
-    expect(optionsOf()).toEqual([
-      ["Payment", ["none", "payment-post", "payment-sandbox"]],
-      ["Emails", ["none", "email-smtp"]],
+      "@moduler/module-email-pigeon",
     ]);
   });
 
@@ -69,9 +72,10 @@ describe("the first modules of a store", () => {
     search.mockClear();
     const silent = (text?: string) =>
       askModules(new EnvironmentPrompter({ MODULER_MODULES: text }), { search }, log);
-    expect(await silent()).toEqual([]);
-    expect(await silent("email-smtp, @you/module-cdn-own")).toEqual([
-      ...["@moduler/module-email-smtp", "@you/module-cdn-own"],
+    expect(await silent()).toEqual(["@moduler/module-product-physical"]);
+    expect(await silent("none")).toEqual([]);
+    expect(await silent("payment-stripe, @you/module-cdn-own")).toEqual([
+      ...["@moduler/module-payment-stripe", "@you/module-cdn-own"],
     ]);
     await expect(silent("theme-linen")).rejects.toThrow("is no module");
     expect(search).not.toHaveBeenCalled();

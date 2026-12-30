@@ -1,15 +1,24 @@
 # syntax=docker/dockerfile:1
 # Built from the root of the repo: docker compose build core
-FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b AS dependencies
+FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b AS files
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 COPY apps/core/package.json apps/core/
 COPY apps/storefront/package.json apps/storefront/
 COPY local local
-# The packages of the backend and of each module, if there is one. The sign-in also works inside
-# Next.js and Vitest, so npm brings them from the storefront: the backend never loads them.
+
+# The pages of the admin, with those of the modules.
+FROM files AS admin
+RUN --mount=type=cache,target=/root/.npm npm ci -w core $(find local/modules -mindepth 2 -maxdepth 2 -name package.json -printf '-w %h ') --no-audit
+COPY apps/core apps/core
+RUN npm run build -w core
+
+# The packages of the backend and of each module, if there is one. The modules also name those that
+# build and draw the pages: the backend never loads them.
+FROM files AS dependencies
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev -w core $(find local/modules -mindepth 2 -maxdepth 2 -name package.json -printf '-w %h ') --no-audit \
-    && rm -rf node_modules/next node_modules/@next node_modules/@rolldown
+    && cd node_modules && rm -rf next @next @rolldown rolldown vite @tailwindcss tailwindcss \
+      lightningcss* lucide-react radix-ui @radix-ui @moduler/admin @moduler/storefront
 
 FROM node:26.15.1-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b
 # Security updates since the base image, without the package managers the app never runs.
@@ -19,10 +28,11 @@ ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps
 WORKDIR /app/apps/core
 COPY --from=dependencies /app/node_modules /app/node_modules
 COPY --from=dependencies /app/local /app/local
-# Node.js runs these files as they are, by removing their types: there is nothing to build.
+# Node.js runs these files as they are, by removing their types: only the admin is built.
 COPY apps/core ./
-# The app only writes the uploads, which a volume covers, and what the sandboxes receive.
-RUN mkdir -p static .sandbox && chown node:node static .sandbox
+COPY --from=admin /app/apps/core/.admin .admin
+# The app only writes the uploads, which a volume covers.
+RUN mkdir -p static && chown node:node static
 USER 1000
 EXPOSE 9000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=6 \

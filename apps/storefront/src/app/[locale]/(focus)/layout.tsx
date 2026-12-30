@@ -8,7 +8,7 @@ export default async function FocusLayout(props: {
   children: ReactNode;
   params: Promise<{ locale: string }>;
 }) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   const context = await loadContext(props);
   return (
     <CheckoutLayout context={context} logo={<theme.Logo context={context} />}>

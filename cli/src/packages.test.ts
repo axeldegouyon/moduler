@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CommandError } from "./env-file.ts";
-import { flagOf, isPackageName, packageOf } from "./package-names.ts";
+import { familyOf, flagOf, isPackageName, packageOf } from "./package-names.ts";
 import { type PackageAction, Packages, type PackageTask } from "./packages.ts";
 import type { Runner } from "./runner.ts";
 import { packed } from "./testing.ts";
@@ -50,8 +50,8 @@ const storeRuns = (version: string) =>
     JSON.stringify({
       packages: {
         "": { version: "9.9.9" },
-        "node_modules/@moduler/config": { version },
-        "node_modules/x/node_modules/@moduler/config": { version: "0.0.1" },
+        "node_modules/@moduler/sdk": { version },
+        "node_modules/x/node_modules/@moduler/sdk": { version: "0.0.1" },
       },
     }),
   );
@@ -64,7 +64,7 @@ function pack(spec: string, folder: string): void {
   if (!release) throw new CommandError("E404");
   const about = {
     ...{ name, version, scripts: { test: "x" }, devDependencies: { vitest: "1" } },
-    peerDependencies: { "@moduler/config": release.config },
+    peerDependencies: { "@moduler/sdk": release.config },
   };
   const source = mkdtempSync(join(tmpdir(), "published-"));
   mkdirSync(join(source, "package/src"), { recursive: true });
@@ -94,7 +94,7 @@ const runner: Runner = {
     if (releases.length === 0) throw new CommandError("E404");
     const list = releases.map(([version, { config }]) => ({
       version,
-      peerDependencies: { "@moduler/config": config },
+      peerDependencies: { "@moduler/sdk": config },
     }));
     return JSON.stringify(list.length === 1 ? list[0] : list);
   },
@@ -129,24 +129,30 @@ afterEach(() => rmSync(root, { recursive: true }));
 
 describe("the themes and the modules of a store", () => {
   it("tells their names from the id of a commit", () => {
-    expect(["theme-linen", "module-email-smtp", POST].map(isPackageName)).not.toContain(false);
+    expect(["theme-linen", "module-payment-stripe", POST].map(isPackageName)).not.toContain(false);
     expect(["a".repeat(40), "linen", "module-../x", ""].map(isPackageName)).not.toContain(true);
   });
 
   it("are named by the flags, with or without their kind", () => {
-    const smtp = "@moduler/module-email-smtp";
-    for (const text of ["email-smtp", "module-email-smtp", smtp]) {
-      expect(packageOf("module", text)).toBe(smtp);
+    const stripe = "@moduler/module-payment-stripe";
+    for (const text of ["payment-stripe", "module-payment-stripe", stripe]) {
+      expect(packageOf("module", text)).toBe(stripe);
     }
     expect(packageOf("theme", "linen")).toBe(LINEN);
     expect(packageOf("module", "@someone/email-own")).toBe("@someone/module-email-own");
-    expect([smtp, LINEN, "@someone/module-email-own"].map(flagOf)).toEqual([
-      ...["--module email-smtp", "--theme linen", "--module @someone/email-own"],
+    expect([stripe, LINEN, "@someone/module-email-own"].map(flagOf)).toEqual([
+      ...["--module payment-stripe", "--theme linen", "--module @someone/email-own"],
     ]);
     expect(() => packageOf("module", "theme-linen")).toThrow("name it with --theme");
-    expect(() => packageOf("theme", "module-email-smtp")).toThrow("name it with --module");
-    expect(() => packageOf("module", "linen")).toThrow("its name starts with payment-, email-");
-    for (const text of ["", "../x", "--registry=x", "email-smtp@1.0.0"]) {
+    expect(() => packageOf("theme", "module-payment-stripe")).toThrow("name it with --module");
+    // A module that adds something to the store has a name of its own.
+    expect(packageOf("module", "reviews")).toBe("@moduler/module-reviews");
+    expect(
+      ["reviews", "gift-cards", "payment-post", "email"].map((name) =>
+        familyOf(`local/modules/${name}`),
+      ),
+    ).toEqual([...["feature", "feature", "payment", "feature"]]);
+    for (const text of ["", "../x", "--registry=x", "payment-stripe@1.0.0"]) {
       expect(() => packageOf("module", text)).toThrow(CommandError);
     }
   });
@@ -175,7 +181,7 @@ describe("the themes and the modules of a store", () => {
     expect(read(POST_FILE)).toBe("export default 1;\n");
     expect(JSON.parse(read("local/modules/email-post/package.json"))).toEqual({
       ...{ name: POST, version: "1.0.0" },
-      peerDependencies: { "@moduler/config": "^1.0.0" },
+      peerDependencies: { "@moduler/sdk": "^1.0.0" },
     });
     expect(states()).toEqual([
       ["local/modules/email-post", "1.0.0", "installed"],
@@ -349,7 +355,7 @@ describe("the themes and the modules of a store", () => {
     });
 
     it("must go with the store, also after an update of the store", async () => {
-      const manifest = { peerDependencies: { "@moduler/config": "^2.0.0" } };
+      const manifest = { peerDependencies: { "@moduler/sdk": "^2.0.0" } };
       await expect(add({ manifest })).rejects.toThrow("needs another version of the store");
       await add();
       const saved = join(root, "saved");

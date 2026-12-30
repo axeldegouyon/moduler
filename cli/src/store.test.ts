@@ -371,15 +371,15 @@ describe("an update", () => {
   });
 
   describe("of a server with modules of its own", () => {
-    const code = "local/modules/email-smtp/src/index.ts";
+    const code = "local/modules/payment-stripe/src/index.ts";
     const read = () => readFileSync(join(root, code), "utf8");
     const put = (version: string, text: string) => {
-      const about = { name: "@moduler/module-email-smtp", version };
-      write(root, "local/modules/email-smtp/package.json", JSON.stringify(about));
+      const about = { name: "@moduler/module-payment-stripe", version };
+      write(root, "local/modules/payment-stripe/package.json", JSON.stringify(about));
       write(root, code, text);
     };
     beforeEach(() => {
-      server.changes = "!! local/modules/email-smtp/";
+      server.changes = "!! local/modules/payment-stripe/";
       put("1.2.0", "installed here");
     });
 

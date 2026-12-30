@@ -127,28 +127,30 @@ describe("the setup of a store", () => {
   });
 
   it("asks a developer for the store only, and installs what it chose", async () => {
-    const answers = { MODULER_MODULES: "email-smtp" };
+    const answers = { MODULER_MODULES: "payment-stripe" };
     const prompter = { ...person({}), isInteractive: false, text: person(answers).text };
     await setup(prompter, { isDeveloper: true });
     expect(asked).not.toContain("STORE_ADDRESS");
     expect(run.mock.calls.map(([command]) => command[0])).toEqual(["npm"]);
     expect(packages.change).toHaveBeenCalledWith([
-      { action: "install", source: "@moduler/module-email-smtp" },
+      { action: "install", source: "@moduler/module-payment-stripe" },
     ]);
   });
 
   it("takes everything from the environment when nobody is asked", async () => {
     await silent({ HTTP_PORT: "8080", OTHER: "x", MODULER_STORE_NAME: "Harbour" });
+    expect(packages.change).toHaveBeenCalledOnce();
+    packages.change.mockClear();
     expect(env()).toContain("HTTP_PORT=8080");
     expect(env()).toContain("MODULER_STORE_NAME=Harbour");
     expect(env()).not.toContain("OTHER");
     await expect(silent({ STORE_ADDRESS: "https://x" })).rejects.toThrow("Set STORE_ADDRESS");
     expect(env()).toContain("STORE_ADDRESS=store.localhost");
-    const wrong = silent({ STORE_ADDRESS: "a.example.com", MODULER_MODULES: "linen" });
-    await expect(wrong).rejects.toThrow('"linen" is no module');
+    const wrong = silent({ STORE_ADDRESS: "a.example.com", MODULER_MODULES: "theme-linen" });
+    await expect(wrong).rejects.toThrow('"theme-linen" is no module');
     expect(env()).toContain("STORE_ADDRESS=store.localhost");
     // Those of a registry have the modules of the repository.
-    await silent({ IMAGE_PREFIX: "ghcr.io/a/b", MODULER_MODULES: "email-smtp" });
+    await silent({ IMAGE_PREFIX: "ghcr.io/a/b", MODULER_MODULES: "payment-stripe" });
     expect(packages.change).not.toHaveBeenCalled();
   });
 });

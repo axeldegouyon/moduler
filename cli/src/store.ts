@@ -87,6 +87,9 @@ export class Store {
     if (operator) await stack.createOperator(operator.email, operator.password);
     await this.#openPages(stack);
     this.#tellAddresses(env);
+    if (operator) {
+      this.#log("Nobody can order yet: turn a payment on, then open the checkout in the settings.");
+    }
   }
 
   /**

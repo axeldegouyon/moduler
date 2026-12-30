@@ -10,9 +10,9 @@ const registryWith = (answers: Record<string, unknown>) => {
   };
   return new Registry(runner);
 };
-const store = new Map([["@moduler/config", "1.4.0"]]);
+const store = new Map([["@moduler/sdk", "1.4.0"]]);
 const release = (version: string, config: string, more = {}) => ({
-  ...{ version, peerDependencies: { "@moduler/config": config } },
+  ...{ version, peerDependencies: { "@moduler/sdk": config } },
   ...more,
 });
 
@@ -23,7 +23,6 @@ describe("the packages on npm", () => {
         { name: NAME, version: "1.1.0", description: "Emails by post." },
         { name: "@moduler/theme-linen" },
         { name: "@moduler/core" },
-        { name: "@moduler/theme-testkit" },
         { name: "module-email-other" },
         { name: "@someone/module-email-other" },
       ],
@@ -63,11 +62,11 @@ describe("the packages on npm", () => {
 
   it("go with a store that has what they expect, or that says nothing of it", () => {
     expect(fits(undefined, store)).toBe(true);
-    expect(fits({ "@moduler/config": "^1.0.0", react: "^19.0.0" }, store)).toBe(true);
-    expect(fits({ "@moduler/config": "^1.5.0" }, store)).toBe(false);
-    expect(
-      fits({ "@moduler/config": "^1.0.0" }, new Map([["@moduler/config", "1.5.0-beta.1"]])),
-    ).toBe(true);
+    expect(fits({ "@moduler/sdk": "^1.0.0", react: "^19.0.0" }, store)).toBe(true);
+    expect(fits({ "@moduler/sdk": "^1.5.0" }, store)).toBe(false);
+    expect(fits({ "@moduler/sdk": "^1.0.0" }, new Map([["@moduler/sdk", "1.5.0-beta.1"]]))).toBe(
+      true,
+    );
   });
 
   it("lose what only their authors need", () => {

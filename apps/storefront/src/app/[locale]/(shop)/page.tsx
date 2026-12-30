@@ -10,6 +10,6 @@ export const generateMetadata = viewMetadata(load);
 
 /** The home page. */
 export default async function HomePage(props: Props) {
-  const theme = await loadTheme();
+  const { theme } = await loadTheme();
   return <theme.Home {...(await load(props)).props} />;
 }

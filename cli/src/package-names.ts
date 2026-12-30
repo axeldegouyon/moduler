@@ -3,17 +3,21 @@ import { CommandError } from "./env-file.ts";
 const SCOPE = "@moduler/";
 /** What a store without any theme starts with: nothing can be shown without one. */
 export const FIRST_THEME = "theme-linen";
-/** The scope of an author, then the kind and the name. `theme-testkit` tests the themes, and is none. */
-const NAME = /^(?:@[a-z0-9][\w.-]*\/)?(theme|module)-((?!testkit$)[a-z0-9]+(?:-[a-z0-9]+)*)$/;
+/** The scope of an author, then the kind and the name. */
+const NAME = /^(?:@[a-z0-9][\w.-]*\/)?(theme|module)-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
-/** What the modules are for, as `@moduler/config` knows them. */
+/** The family of the modules that add something to the store: their name does not start with it. */
+const FEATURE = "feature";
+/** What the modules are for, as `@moduler/sdk` knows them. */
 export const FAMILIES: Readonly<Record<string, { label: string; isSingle: boolean }>> = {
+  product: { label: "What the store sells", isSingle: false },
+  [FEATURE]: { label: "What the store does", isSingle: false },
   payment: { label: "Payment", isSingle: false },
   email: { label: "Emails", isSingle: true },
-  marketing: { label: "Marketing", isSingle: true },
+  marketing: { label: "Marketing", isSingle: false },
   analytics: { label: "Analytics", isSingle: false },
   supplier: { label: "Suppliers", isSingle: false },
-  cdn: { label: "CDN", isSingle: true },
+  cdn: { label: "CDN", isSingle: false },
 };
 /** The choice of no module in a family. */
 export const NO_MODULE = "none";
@@ -31,7 +35,9 @@ export const isOfficial = (name: string): boolean => name.startsWith(SCOPE) && N
  */
 export function fullName(text: string): string {
   if (!NAME.test(text)) {
-    throw new CommandError(`"${text}" is no theme and no module. Type a name such as email-smtp.`);
+    throw new CommandError(
+      `"${text}" is no theme and no module. Type a name such as payment-stripe.`,
+    );
   }
   return text.startsWith("@") ? text : `${SCOPE}${text}`;
 }
@@ -43,7 +49,7 @@ export type PackageKind = "module" | "theme";
  * Find the package that an operator names with a flag.
  *
  * @param kind The flag.
- * @param text What follows it, such as `email-smtp` or `@someone/module-email-own`.
+ * @param text What follows it, such as `payment-stripe` or `@someone/module-email-own`.
  * @returns Its full name.
  * @throws {CommandError} If it cannot be one.
  */
@@ -53,12 +59,7 @@ export function packageOf(kind: PackageKind, text: string): string {
   if (name.startsWith(`${other}-`)) {
     throw new CommandError(`"${text}" is no ${kind}: name it with --${other}.`);
   }
-  const full = fullName(`${scope}${name.startsWith(`${kind}-`) ? "" : `${kind}-`}${name}`);
-  if (kind === "module" && !Object.hasOwn(FAMILIES, familyOf(folderOf(full)))) {
-    const starts = Object.keys(FAMILIES).join("-, ");
-    throw new CommandError(`"${text}" is no module: its name starts with ${starts}-.`);
-  }
-  return full;
+  return fullName(`${scope}${name.startsWith(`${kind}-`) ? "" : `${kind}-`}${name}`);
 }
 
 /** @param name A theme or a module. @returns The flag that names it in a command. */
@@ -80,10 +81,13 @@ export function folderOf(name: string): string {
 /** @param folder The folder of a theme or a module. @returns Whether it is one of a module. */
 export const isModule = (folder: string): boolean => folder.startsWith("local/modules/");
 
-/** @param folder The folder of a module. @returns Its family, such as `payment`. */
-export const familyOf = (folder: string): string => folder.split("/")[2]!.split("-")[0]!;
+/** @param folder The folder of a module. @returns Its family: `payment` for `payment-stripe`, `feature` for `reviews`. */
+export function familyOf(folder: string): string {
+  const [start = "", ...rest] = folder.split("/")[2]!.split("-");
+  return rest.length > 0 && start !== FEATURE && Object.hasOwn(FAMILIES, start) ? start : FEATURE;
+}
 
-/** @param folder A theme or a module. @returns The start of its variables, such as `EMAIL_SMTP_`. */
+/** @param folder A theme or a module. @returns The start of its variables, such as `PAYMENT_STRIPE_`. */
 export function prefixOf(folder: string): string {
   const [, , name = ""] = folder.split("/");
   const start = isModule(folder) ? "" : "THEME_";
